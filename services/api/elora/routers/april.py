@@ -181,7 +181,7 @@ async def speak(body: SpeakIn, me: Me, db: DB):
 async def _tts(db: DB, me: uuid.UUID, text: str) -> Response:
     await provider.spend(me)
     lang = await db.scalar(select(UserProfile.communication_language).where(UserProfile.user_id == me))
-    audio = b"".join([c async for c in provider.speak_stream(text, lang, codec="mp3")])
+    audio = b"".join([c async for c in provider.speak_stream(text, provider.read_in(text, lang), codec="mp3")])
     return Response(audio, media_type="audio/mpeg", headers={"x-elora-synthetic": "true"})
 
 
@@ -239,7 +239,8 @@ async def catch_up(conversation_id: uuid.UUID, me: Me, db: DB):
     names = await reconnect.names(db, {m.sender_id for m in lines} | {me.id})
     lang = await db.scalar(select(UserProfile.communication_language).where(UserProfile.user_id == me.id))
     text = await provider.chat([
-        {"role": "system", "content": prompts.CATCH_UP.format(name=names[me.id], language=orchestrator.LANG[lang])},
+        {"role": "system", "content": prompts.CATCH_UP.format(name=names[me.id], language=orchestrator.LANG[lang])
+         + prompts.everyday(lang)},
         {"role": "user", "content": "\n".join(f"[{m.created_at:%d %b}] {names.get(m.sender_id, 'Someone')}: {m.body[:400]}"
                                               for m in lines)}], max_tokens=600)
     return CatchUp(text=text.strip(), messages=len(lines))

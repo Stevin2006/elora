@@ -51,7 +51,7 @@ If you've turned check-ins on, April may notice that a chat became tense. She te
 
 <details><summary><b>5. Practise the hard conversation first</b></summary><br>
 
-Every one-to-one chat has Rehearse. The partner is simulated and labelled on every line. Nothing reaches your relative.
+Every one-to-one chat has Rehearse. The partner is simulated and labelled on every line. Nothing reaches the real person.
 
 <img src="docs/screenshots/rehearsal.webp" alt="Practising how to tell Suresh about leaving a job, with a labelled simulated reply" width="820">
 </details>
@@ -152,7 +152,7 @@ The installable file appears in `apps/mobile/apk`. The phone must be on the same
 | Chat | `sarvam-105b` | Answers, notes from calls and chats, rehearsal partner, calm rewording |
 | Chat for conversation | `sarvam-105b-conversations` | Replies in a spoken conversation |
 | Speech to text | `saaras:v4` | April Voice, call transcripts, recorded stories |
-| Text to speech | `bulbul:v3` | April's voice, and a different stock voice for the rehearsal partner |
+| Text to speech | `bulbul:v4-flash` | A voice made for each of the eleven languages, and a different one for the rehearsal partner. Punjabi uses `bulbul:v3` for April |
 | Embeddings | `embeddinggemma-2` | Search by meaning across four languages |
 | Translation | `sarvam-translate:v1` | Stories and chats in the reader's language |
 | Translation of Indian words typed in English letters | `mayura:v1` | Chats in the reader's language |

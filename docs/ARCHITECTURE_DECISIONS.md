@@ -30,6 +30,9 @@
 | People who aren't relatives are found only by the whole username. First usernames end in random digits | A search by name would let anyone browse strangers, and a bare first name could be guessed | You have to be told someone's username |
 | A declined request is kept for 30 days, and the sender isn't told | Asking again and again is a way to pester | The sender sees that they can't ask yet, if they try |
 | The server's daily AI limit is counted where requests leave for Sarvam, not where people ask | Background work such as embeddings and transcripts costs money too, and a per-person limit doesn't stop many sign-ups | One busy person can use up a small server's day for everyone |
+| Each language has its own voice, chosen in code instead of one setting | One voice read all eleven languages, and Sarvam says voices aren't equally strong in each | Changing a voice needs an update, and April sounds like a different person in each language |
+| April is given examples of everyday speech for each language | Asked only to be "warm and brief", she wrote newspaper Tamil | A longer instruction with each request |
+| Rehearsal is open to anyone you have a one-to-one chat with | People also have hard talks with friends. It uses only the name you already see | Copying their style or voice still needs their own permission |
 | Only friends in common are shown, never a full list | A list of someone's friends says a lot about them | None |
 
 ## Changing the design safely

@@ -27,6 +27,12 @@ sequenceDiagram
 - **Kinship, dates, commitments.** Computed or read from the database.
 - **Actions.** Reminders, message drafts, calls and rehearsals come back as a card. Nothing happens until you confirm it.
 
+## How she talks
+
+`prompts.everyday()` is added wherever April writes for a person: answers, voice, rehearsals, talks after an argument, summaries and drafts. It asks for the language as it is spoken at home, with examples of what to say and what to avoid for each of the eleven languages, and rules out stock assistant lines. In Tamil that means "நல்லா இருக்காங்க", not "நலமாக இருக்கிறார்". The examples haven't been checked by native speakers.
+
+If the thinking model uses up its room before saying anything, the same question goes to the quicker conversation model.
+
 ## Text that tries to give April orders
 
 Evidence is JSON-encoded, so text in a post can't close the block, and the instructions say to treat it as information only. The real protection is that the model has no tools and no access: at worst, a hostile post could produce a badly worded answer to someone who could already read that post.

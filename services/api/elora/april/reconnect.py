@@ -190,6 +190,7 @@ async def prepare(db: AsyncSession, me: uuid.UUID, session_id: uuid.UUID, text: 
         return t
     p = await db.get(UserProfile, me)
     system = prompts.RECONNECT.format(name=p.display_name, language=orchestrator.LANG[p.communication_language])
+    system += prompts.everyday(provider.written_in(text), p.communication_language)
     if t.blocked:
         system += "\nThe user has blocked this person. Respect that: do not suggest contact, a call or a message."
     elif other and (chat := await _recent(db, me, other)):

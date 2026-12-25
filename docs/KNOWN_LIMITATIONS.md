@@ -15,13 +15,16 @@
 - She can mishear names and dishes. In one test "her knee" became "Herney"; she said she couldn't find it.
 - She can get details wrong when translating. Check a recipe or a date in its source.
 - Noticing a tense chat is a guess. It can be wrong and can miss things.
-- Rehearsal shows one way a talk might go. It can't predict a person.
+- Rehearsal shows one way a talk might go. It can't predict a person, and the partner may still invent a detail or mix up who did what.
 - She needs a Sarvam key and credits. Where people allow it, noticing and note-taking also use credits in the background.
+
+- Her everyday wording and her voices haven't been judged by native speakers. She still slips into a formal word now and then.
 
 ## Translated chats
 
 - Nothing is translated until the author allows it, not even when a reader chooses Translate. Older messages catch up only for the last 20 messages in the last 10 chats.
 - Translations contain mistakes, most often in short messages and in Tamil or Hindi typed in English letters. The original is one press away.
+- Translations are more formal than April's own words, because Sarvam's more exact translator offers only a formal style.
 - The translator doesn't know who is older. From English it often picks the informal "you" (நீ), even to a grandparent, and it can mishear names such as Paatti.
 - Voice messages too short to copy, and Urdu or Assamese, don't get the author's voice.
 - Push alerts and search use the original words.

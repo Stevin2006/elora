@@ -196,3 +196,22 @@ async def test_family_members_need_no_friendship(family, signup):
     await befriend(a, c)
     await join(a, c, fam["id"])
     assert (await profile(a, c))["in_my_networks"]
+
+
+async def test_a_friend_can_be_rehearsed_with_but_only_from_a_chat_and_without_their_style(signup, stub):
+    a, b, stranger = await signup("Rehearser"), await signup("Goodfriend"), await signup("Nobody")
+    await befriend(a, b)
+    body = {"scenario": "I want to ask for my money back", "person_id": b.person}
+    await a.post("/simulations", body, expect=404)  # no chat with them yet
+    conv = await dm(a, b)
+    s = await a.post("/simulations", body)
+    assert s["person_name"] == "Goodfriend" and not s["personalized"]
+    stub.replies = ["Sure, how much was it?"]
+    await a.post(f"/simulations/{s['id']}/messages", {"text": "You owe me for the trip"})
+    asked = stub.chats[-1]["messages"][0]["content"]
+    assert "Goodfriend" in asked and "STYLE NOTES (quoted" not in asked
+    assert (await b.get(f"/conversations/{conv}/messages"))["items"] == [] and await b.get("/simulations") == []
+    await a.post("/simulations", {**body, "personalize": True}, expect=403)  # that takes the friend's own permission
+    await a.post("/simulations", {**body, "person_id": stranger.person}, expect=404)
+    await b.put(f"/privacy/blocks/{a.id}")
+    await a.post("/simulations", body, expect=404)

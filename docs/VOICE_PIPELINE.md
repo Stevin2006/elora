@@ -25,6 +25,8 @@ stateDiagram-v2
 
 **Two languages.** A person can choose a second language in Settings. Recognition then works out the language of each thing said (`language_code=auto`), and April answers in it. If it hears a third language, she keeps the one before. Sarvam stays with the first language it hears, so the server sends `config.update` after every sentence to make it listen afresh.
 
+**Voices.** `provider.VOICES` holds two stock voices for each language: April's, and the rehearsal partner's, which never sounds like hers. Almost all are Bulbul v4 Flash voices recorded for that language. Sarvam ranks voices only for English and Hindi; for the others we took its conversational or customer-care voices. It has no such woman's voice for Punjabi, so April uses the Bulbul v3 voice recommended for it. A typed answer that is read aloud uses the voice of the language it is written in. On 25 December 2026 each voice said one line and Sarvam's own recognition got the words back. That checks clarity, not how pleasant they sound.
+
 **Interrupting.** Every reply has a number. When you speak, the number changes and any late audio with the old one is thrown away. The saved conversation holds only the sentences you actually heard.
 
 **On Android** this is half-duplex: while April speaks the microphone sends silence, and you tap to interrupt. Phone echo would otherwise make her interrupt herself.

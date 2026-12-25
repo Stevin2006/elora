@@ -17,7 +17,7 @@ import { ThemeButton } from "@/components/theme-button";
 import { Avatar, Button, Dialog, Empty, Field, IconButton, Input, Loaded, LoadFailed, SkeletonList, Textarea } from "@/components/ui";
 import { useRecorder } from "@/lib/audio";
 import { cn } from "@/lib/cn";
-import { api, failed, ok, useAct, useMe, useInFamily } from "@/lib/data";
+import { api, failed, ok, useAct, useMe } from "@/lib/data";
 import { clock, dayLabel, duration } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import { sendLive, useLive } from "@/lib/live";
@@ -61,14 +61,14 @@ function Chat({ id, focus }: { id: string; focus: number | null }) {
   const typing = useLive((s) => s.typing[id]), [now, setNow] = useState(0);
   useEffect(() => { if (!typing) return; const a = setTimeout(() => setNow(Date.now()), 0), b = setTimeout(() => setNow(Date.now()), 4200); return () => { clearTimeout(a); clearTimeout(b); }; }, [typing]);
   const typers = Object.entries(typing ?? {}).filter(([, t]) => now > 0 && now - t < 4000).map(([u]) => c?.members.find((m) => m.user.id === u)?.user.name.split(" ")[0]).filter(Boolean);
-  const other = c?.type === "DIRECT" ? c.members.find((m) => m.user.id !== me.id) : null, family = useInFamily(other?.user.person_id);
+  const other = c?.type === "DIRECT" ? c.members.find((m) => m.user.id !== me.id) : null;
   if (conv.error && !c) return <div className="p-6"><LoadFailed error={conv.error} retry={() => void conv.refetch()}><Link href="/messages" className="font-semibold underline">Back to messages</Link></LoadFailed></div>;
   return (
     <div className="flex h-dvh flex-col lg:h-[calc(100dvh-var(--top)-var(--dock))]">
       <header className="flex items-center gap-2 border-b border-line px-3 py-2 sm:px-5">
         <Link href="/messages" aria-label="Back to messages" className="-ml-1 grid size-11 place-items-center rounded-full text-muted hover:bg-sunken lg:hidden"><ChevronLeft aria-hidden /></Link>
         <button type="button" onClick={() => setDetails(true)} className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1 text-left">{other && <Avatar id={other.user.id} name={other.user.name} url={other.user.avatar_url} online={other.online} size={42} />}<span className="min-w-0"><span className="block truncate text-[1.12rem] font-semibold leading-tight">{c?.title}</span><span aria-live="polite" className="block truncate text-[0.93rem] leading-tight text-muted">{typers.length ? `${typers.join(", ")} ${typers.length > 1 ? "are" : "is"} typing` : other ? (other.online ? "Online" : other.user.relationship?.label ?? "") : c ? `${c.members.length} people` : ""}</span></span></button>
-        {other && family && <Link href={`/messages/${id}/rehearse`} aria-label="Rehearse" title={`Rehearse a conversation with ${other.user.name.split(" ")[0]}`} className="flex h-11 shrink-0 items-center gap-2 rounded-control px-3 font-semibold text-primary hover:bg-tint"><Drama className="size-5" aria-hidden /><span className="max-sm:hidden">Rehearse</span></Link>}
+        {other && <Link href={`/messages/${id}/rehearse`} aria-label="Rehearse" title={`Rehearse a conversation with ${other.user.name.split(" ")[0]}`} className="flex h-11 shrink-0 items-center gap-2 rounded-control px-3 font-semibold text-primary hover:bg-tint"><Drama className="size-5" aria-hidden /><span className="max-sm:hidden">Rehearse</span></Link>}
         <IconButton label="Call" icon={Phone} onClick={() => setCalling(true)} disabled={!c} /><IconButton label="Chat details" icon={Info} onClick={() => setDetails(true)} disabled={!c} /><ThemeButton className="max-lg:hidden" />
       </header>
       {other?.user.person_id && <CheckIns person={other.user.person_id} />}

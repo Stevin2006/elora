@@ -14,7 +14,8 @@ test("two people outside each other's families become friends, talk, and part", 
   await expect(joel.getByText("Your friend", { exact: true })).toBeVisible();
   await joel.getByRole("button", { name: "Message", exact: true }).click(); await joel.waitForURL(/\/messages\/.+/);
   await joel.getByLabel("Write a message").fill("Ride on Sunday?"); await joel.keyboard.press("Enter"); await expect(joel.getByRole("log").getByText("Ride on Sunday?")).toBeVisible();
-  await expect(joel.getByRole("link", { name: "Rehearse" })).toHaveCount(0);
+  await joel.getByRole("link", { name: "Rehearse" }).click(); await expect(joel.getByRole("heading", { name: "Rehearse for Farah" })).toBeVisible(); await settle(joel); if (process.env.E2E_SHOTS) await joel.screenshot({ path: `${process.env.E2E_SHOTS}/friend-rehearse.png` });
+  await joel.getByRole("link", { name: "Back to the chat" }).click();
   await joel.getByRole("button", { name: "Call", exact: true }).click(); await expect(joel.getByRole("button", { name: "Voice call" })).toBeVisible();
   await expect(joel.getByText("Before you call")).toHaveCount(0); await expect(joel.getByRole("alertdialog")).toHaveCount(0); await joel.keyboard.press("Escape");
   await farah.getByRole("region", { name: "Your friends" }).getByRole("link", { name: /Joel/ }).click();

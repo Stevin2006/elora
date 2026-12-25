@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from ..april import orchestrator, prompts, provider
 from ..april.retrieval import _author_consents
-from ..authz import is_blocked, message_visible, require_person
+from ..authz import is_blocked, message_visible, rehearsable, require_person
 from ..consent import active
 from ..deps import DB, Me
 from ..errors import conflict, forbidden, invalid, not_found
@@ -105,7 +105,7 @@ async def list_sessions(me: Me, db: DB):
 @router.post("", response_model=SessionView, status_code=201)
 async def create(body: SessionIn, me: Me, db: DB):
     provider.require()
-    person = await require_person(db, me.id, body.person_id) if body.person_id else None
+    person = await require_person(db, me.id, body.person_id, rehearsable(me.id)) if body.person_id else None
     grant = await _personal_consent(db, me.id, person) if body.personalize else None
     if body.personalize and not grant:
         raise forbidden("They haven't allowed personalised practice with you. You can still use a general partner.")
@@ -151,9 +151,10 @@ async def _context(db: DB, me: uuid.UUID, s: SimulationSession) -> str:
 
 async def _system(db: DB, me: uuid.UUID, s: SimulationSession, style: str) -> str:
     p, them = await db.get(UserProfile, me), await db.get(Person, s.person_id) if s.person_id else None
-    return prompts.REHEARSE.format(name=p.display_name, part=them.display_name if them else "the relative", scenario=s.scenario, style=style.lower(),
+    return prompts.REHEARSE.format(name=p.display_name, part=them.display_name if them else "the other person", scenario=s.scenario, style=style.lower(),
                                    style_note=prompts.STYLES[style], context=await _context(db, me, s),
-                                   language=orchestrator.LANG[p.communication_language])
+                                   language=orchestrator.LANG[p.communication_language]) \
+        + prompts.everyday(p.communication_language)
 
 
 async def _history(db: DB, sid: uuid.UUID) -> list[dict]:
@@ -173,8 +174,9 @@ async def say(session_id: uuid.UUID, body: LineIn, me: Me, db: DB):
         s.reaction_style = body.reaction_style
     system = await _system(db, me.id, s, s.reaction_style)
     await provider.spend(me.id)
+    # Without thinking first: in Tamil trials the thinking model more often mixed up which of the two did what.
     reply = await provider.chat([{"role": "system", "content": system}, *(await _history(db, s.id))[-16:],
-                                 {"role": "user", "content": body.text}], max_tokens=700, temperature=0.7)
+                                 {"role": "user", "content": body.text}], max_tokens=700, temperature=0.7, direct=True)
     db.add(SimulationMessage(session_id=s.id, role="USER", body=body.text, created_at=now()))
     await db.flush()
     line = SimulationMessage(id=uuid.uuid4(), session_id=s.id, role="SIMULATED", body=reply.strip(), created_at=now())
@@ -224,7 +226,8 @@ async def finish(session_id: uuid.UUID, me: Me, db: DB):
         said = "\n".join(f"{p.display_name if m['role'] == 'user' else 'Practice partner'}: {m['content']}" for m in history)
         s.guidance = (await provider.chat([
             {"role": "system", "content": prompts.GUIDANCE.format(name=p.display_name,
-                                                                 language=orchestrator.LANG[p.communication_language])},
+                                                                 language=orchestrator.LANG[p.communication_language])
+             + prompts.everyday(p.communication_language)},
             {"role": "user", "content": f"Scenario: {s.scenario}\n\n{said}"}])).strip()
     s.ended_at = s.ended_at or now()
     await db.commit()

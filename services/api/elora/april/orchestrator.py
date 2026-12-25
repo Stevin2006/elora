@@ -139,6 +139,7 @@ def evidence_block(turn: Turn) -> str:
 def messages_for(turn: Turn, history: list[dict], extra: str = "") -> list[dict]:
     today = datetime.now(ZoneInfo(turn.tz)).strftime("%A %d %B %Y")
     system = prompts.APRIL.format(language=LANG.get(turn.language, "English"), today=today, name=turn.name) + extra
+    system += prompts.everyday(provider.written_in(turn.question), turn.language)
     if turn.proposal:
         system += ("\nThe app is showing a confirmation card for: "
                    f"{turn.proposal.title} Reply with one short sentence that says they can check and confirm it below. "

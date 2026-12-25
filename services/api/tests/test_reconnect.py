@@ -163,6 +163,7 @@ async def test_voice_talk_keeps_the_safety_rule_and_rehearsal_is_saved(family, s
     s = await a.post("/simulations", {"scenario": "I want to tell him I am moving away", "person_id": b.person})
     stub.replies = ["When did you decide this?"]
     _, said = await spoken(uuid.UUID(a.id), voice.RehearsalTalk(uuid.UUID(s["id"])), "I got a job in Pune")
+    assert stub.voices[-1] == "shubh_hi_customer"  # the partner never has April's voice
     lines = (await a.get(f"/simulations/{s['id']}"))["messages"]
     assert [(x["role"], x["body"]) for x in lines] == [("USER", "I got a job in Pune"),
                                                        ("SIMULATED", "When did you decide this?")]

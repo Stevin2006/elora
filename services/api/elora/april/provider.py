@@ -181,7 +181,11 @@ async def chat_stream(messages: list[dict], *, model: str | None = None, max_tok
                             AI_LATENCY.labels("first_token").observe(time.perf_counter() - start)
                             first = False
                         yield text
-        if first:
+        if first and model == st.sarvam_llm_model != st.sarvam_voice_llm_model:  # it thought until the room ran out
+            async for text in chat_stream(messages, model=st.sarvam_voice_llm_model, max_tokens=max_tokens,
+                                          temperature=temperature):
+                yield text
+        elif first:
             raise _no_answer("chat_stream")
     except httpx.HTTPError as exc:
         AI_CALLS.labels("chat_stream", "network").inc()
@@ -209,11 +213,24 @@ async def transcribe(audio: bytes, content_type: str, language: str = "unknown")
     return data.get("transcript") or "", data.get("language_code")
 
 
+# A voice made for each language, from Sarvam's list: April's, then the rehearsal partner's, who must never sound like
+# her. The language is the middle part of a Bulbul v4 name; Shubh is the man's voice Sarvam ranks first for friendly English. Punjabi has no conversational woman's voice there, so April
+# keeps the Bulbul v3 one Sarvam recommends for it.
+VOICES = {"en-IN": ("aparna_en_companion", "shubh_hi_customer"), "hi-IN": ("aparna_hi_customer", "shubh_hi_customer"),
+          "ta-IN": ("nila_ta_customer", "arun_ta_customer"), "te-IN": ("sravani_te_companion", "charan_te_companion"),
+          "kn-IN": ("chaitra_kn_conversation", "chetan_kn_conversation"),
+          "ml-IN": ("anagha_ml_companion", "midhun_ml_companion"),
+          "mr-IN": ("ishita_mr_conversational", "nilesh_mr_conversation"),
+          "gu-IN": ("pooja_gu_conversational", "bhavik_gu_conversation"),
+          "bn-IN": ("roopa_bn_conversational", "arnab_bn_conversation"), "pa-IN": ("roopa", "anand_pa_conversation"),
+          "od-IN": ("rashmita_or_companion", "niranjan_or_companion")}
+
+
 async def speak_stream(text: str, language: str, *, pace: float = 1.0, codec: str = "linear16",
-                       rate: int = 24000, speaker: str | None = None) -> AsyncIterator[bytes]:
-    st = get_settings()
-    body = {"text": text[:3500], "language_code": language, "model": st.sarvam_tts_model,
-            "speaker": speaker or st.sarvam_tts_speaker, "pace": pace, "output_audio_codec": codec, "speech_sample_rate": rate}
+                       rate: int = 24000, partner: bool = False) -> AsyncIterator[bytes]:
+    speaker = VOICES[language][partner]
+    body = {"text": text[:3500], "language_code": language, "speaker": speaker, "pace": pace,
+            "model": "bulbul:v4-flash" if "_" in speaker else "bulbul:v3", "enable_preprocessing": True, "output_audio_codec": codec, "speech_sample_rate": rate}
     await reserve("tts")
     start, first = time.perf_counter(), True
     try:
@@ -261,6 +278,14 @@ def written_in(text: str) -> str | None:
     if indian and sum(indian.values()) * 3 >= seen.get("latin", 0):  # "doctor" inside a Tamil line is still Tamil
         return max(indian, key=indian.get)
     return "latin" if seen else None
+
+
+def read_in(text: str, expected: str) -> str:
+    """The voice to read a whole reply in: people may ask April in another language than the one they chose."""
+    script = written_in(text)
+    if script in (None, "latin"):
+        return "en-IN" if script else expected
+    return expected if (script, expected) == ("hi-IN", "mr-IN") else script  # Hindi and Marathi share their letters
 
 
 async def detect(text: str) -> str | None:

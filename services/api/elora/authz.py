@@ -159,11 +159,22 @@ def person_visible(user_id: uuid.UUID) -> ColumnElement[bool]:
                     or_(Person.user_id.is_(None), not_blocked(user_id, Person.user_id))))
 
 
-async def require_person(db: AsyncSession, user_id: uuid.UUID, person_id: uuid.UUID) -> Person:
-    p = await db.scalar(select(Person).where(Person.id == person_id, person_visible(user_id)))
+async def require_person(db: AsyncSession, user_id: uuid.UUID, person_id: uuid.UUID,
+                         rule: ColumnElement[bool] | None = None) -> Person:
+    p = await db.scalar(select(Person).where(Person.id == person_id, person_visible(user_id) if rule is None else rule))
     if not p:
         raise not_found("Relative")
     return p
+
+
+def rehearsable(user_id: uuid.UUID) -> ColumnElement[bool]:
+    """People I may name in a rehearsal: my relatives, and whoever I already have a one-to-one chat with, such as a
+    friend. It opens nothing about them: a rehearsal uses their name, and their style or voice only with their consent."""
+    mine, theirs = aliased(ConversationMember), aliased(ConversationMember)
+    chat = exists().where(Conversation.type == "DIRECT", mine.conversation_id == Conversation.id,
+                          mine.user_id == user_id, mine.left_at.is_(None),
+                          theirs.conversation_id == Conversation.id, theirs.user_id == Person.user_id)
+    return or_(person_visible(user_id), and_(chat, not_blocked(user_id, Person.user_id)))
 
 
 NOTHING = false()

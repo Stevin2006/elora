@@ -268,7 +268,7 @@ def test_routing_time_and_segmentation():
 
 async def test_an_empty_model_answer_is_an_error_not_a_blank_reply(family):
     _, (a, _) = await family("Asha", "Bala")
-    state.replies = [""]
+    state.replies = ["", ""]  # neither with thinking nor without it
     raw = (await a.post("/april/ask/stream", {"text": "hello"})).decode()
     assert "event: error" in raw and "ai_empty" in raw and "event: done" not in raw
     raw = (await a.post("/april/ask/stream", {"text": "hello"})).decode()
@@ -331,3 +331,32 @@ async def test_signing_up_keeps_a_known_time_zone_and_replaces_an_unknown_one(ht
         assert (await http.get("/api/v1/users/me", headers=head)).json()["time_zone"] == kept
         r = await http.post("/api/v1/april/ask", json={"text": "What is happening this week?"}, headers=head)
         assert r.status_code == 200, r.text
+
+
+def test_every_language_has_its_own_everyday_wording_and_two_voices():
+    from elora.april import prompts, provider
+    assert set(provider.VOICES) == set(provider.SPOKEN) == set(prompts.EVERYDAY)
+    for lang, (april, partner) in provider.VOICES.items():
+        assert april.split("_")[0] != partner.split("_")[0]  # nobody may take the rehearsal partner for April
+        own = {"od-IN": "or"}.get(lang, lang[:2])
+        assert all(v.split("_")[1] == own for v in (april, partner) if "_" in v and lang != "en-IN")
+    assert provider.read_in("பாட்டி நல்லா இருக்காங்க, doctor சொன்னாங்க", "en-IN") == "ta-IN"
+    assert provider.read_in("She is fine", "ta-IN") == "en-IN" and provider.read_in("आजी बरी आहे", "mr-IN") == "mr-IN"
+    assert provider.read_in("दादी ठीक हैं", "ta-IN") == "hi-IN" and provider.read_in("123", "ta-IN") == "ta-IN"
+
+
+async def test_april_is_told_to_speak_the_everyday_form_of_the_language_asked_in(family, stub):
+    _, (a, _) = await family("Asker", "Other")
+    r = await a.post("/april/ask", {"text": "பாட்டி எப்படி இருக்காங்க?"})
+    told = stub.chats[-1]["messages"][0]["content"]
+    assert "பேச்சுத் தமிழ்" in told and "In English, use contractions" in told
+    stub.replies = []
+    await a.post("/april/speak", {"message_id": r["id"]})
+    assert stub.voices[-1] == "aparna_en_companion"  # the stub answered in English
+
+
+async def test_an_answer_lost_to_thinking_is_asked_for_again_without_it(family, stub):
+    _, (a, _) = await family("Asker", "Other")
+    stub.replies = ["", "She is fine."]
+    assert (await a.post("/april/ask", {"text": "How is everyone?"}))["body"] == "She is fine."
+    assert [c["model"] for c in stub.chats[-2:]] == ["sarvam-105b", "sarvam-105b-conversations"]

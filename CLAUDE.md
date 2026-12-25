@@ -27,6 +27,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Side effects go through `infra.enqueue` in the same transaction. Job handlers re-read state and must be safe to run twice.
 - Don't log message text, transcripts, audio or tokens.
 - Without a key or provider, say the feature is unavailable. Don't fake it.
+- Anything April writes for a person gets `prompts.everyday()`, so she uses the spoken form of the language. Stock voices come from `provider.VOICES`, one pair per language; Bulbul v4 and v3 refuse each other's names.
 - No endpoint may speak arbitrary text in a cloned voice.
 - Every request to Sarvam goes through `provider.reserve()`, which holds the server's daily limit. A new call that skips `_send` must call it itself.
 - Take Sarvam model names and parameters from its documentation, not memory.

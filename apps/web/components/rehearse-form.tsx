@@ -25,7 +25,7 @@ export function RehearseForm({ person: fixed, onStart }: { person?: string | nul
         <fieldset><legend className="mb-2 font-semibold">How should they respond?</legend><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{STYLES.map(([v, n, d]) => <button key={v} type="button" aria-pressed={style === v} onClick={() => setStyle(v)} className={cn("rounded-card p-4 text-left ring-1", style === v ? "bg-tint text-on-tint ring-2 ring-fill" : "bg-surface ring-line hover:bg-sunken")}><span className="block font-semibold">{n}</span><span className="text-[0.95rem] opacity-80">{d}</span></button>)}</div></fieldset>
         {who?.user_id && <div><Toggle label={`Borrow how ${who.name.split(" ")[0]} writes`} hint="Only works if they've allowed it for you." checked={personal} onChange={setPersonal} />{theirs && <Toggle label={`Use ${who.name.split(" ")[0]}'s AI voice`} hint="They gave you permission for this. Always marked as computer-made." checked={voice} onChange={(v) => { setVoice(v); if (v) setPersonal(true); }} />}</div>}
         <Button type="submit" busy={start.isPending} disabled={!ready || scenario.trim().length < 10}>Start rehearsing</Button>
-        <p className="-mt-3 text-[0.95rem] text-muted">Your partner is simulated. It can't predict what anyone will really say, and nothing reaches your relative.</p>
+        <p className="-mt-3 text-[0.95rem] text-muted">Your partner is simulated. It can't predict what anyone will really say, and nothing you say here is sent to them.</p>
       </form>
   </>;
 }

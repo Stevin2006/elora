@@ -90,7 +90,7 @@ class Generation:
 class AprilTalk:
     """Who is speaking and what they may use. The base is April herself, answering about the family."""
 
-    speaker: str | None = None
+    partner = False  # the rehearsal partner's voice instead of April's
     mode, title = "VOICE", "Voice conversation"
     meta: dict = {}
     record: uuid.UUID
@@ -126,7 +126,7 @@ class RehearsalTalk(AprilTalk):
     """The practice partner, in a stock voice. Consent for a relative's style is re-checked on every line."""
 
     def __init__(self, session_id: uuid.UUID):
-        self.record, self.speaker = session_id, get_settings().sarvam_partner_speaker
+        self.record, self.partner = session_id, True
 
     async def open(self, db, me):
         from ..routers.simulations import _session
@@ -311,7 +311,8 @@ class VoiceSession:
             extra, pace = emotion.style(emotion.read(audio, text)) if self.adapt else ("", 1.0)
             if len(self.languages) > 1:
                 spoken = provider.SPOKEN[self.language]
-                extra += f"\nThe user is speaking {spoken} now, so reply in {spoken}, whatever language came before."
+                extra += f"\nThe user is speaking {spoken} now, so reply in {spoken}, whatever language came before." \
+                    + prompts.everyday(self.language)
             r0 = time.perf_counter()
             async with session() as db:
                 turn, stream = await self.talk.reply(db, self.user_id, text, list(self.history), prompts.VOICE + extra)
@@ -372,7 +373,7 @@ class VoiceSession:
             gen.spoken.append((clean, 0))
             tail = b""
             async for chunk in provider.speak_stream(clean, self.language, pace=pace, rate=OUT_RATE,
-                                                       speaker=self.talk.speaker):
+                                                       partner=self.talk.partner):
                 if gen is not self.generation:
                     return
                 if first:

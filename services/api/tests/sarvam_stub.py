@@ -35,6 +35,7 @@ class State:
         self.drop_next_stt = False
         self.stt_connections = 0
         self.spoken_in: list[str] = []
+        self.voices: list[str] = []
         self.stt_languages: list[str] = []  # as asked for, on connecting and after
         self.live_language = "en-IN"  # what the live line hears when it has to work it out
 
@@ -105,6 +106,9 @@ async def stt(request: Request):
 @app.post("/text-to-speech/stream")
 async def tts(body: dict):
     assert body["text"] and body["language_code"] and body["output_audio_codec"] in ("linear16", "mp3")
+    who = body["speaker"].split("_")  # Bulbul v4 names say their language; each model refuses the other's names
+    assert body["model"] == ("bulbul:v4-flash" if len(who) == 3 else "bulbul:v3")
+    state.voices.append(body["speaker"])
     state.spoken.append(body["text"])
     state.spoken_in.append(body["language_code"])
 
