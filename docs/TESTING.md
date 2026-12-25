@@ -18,11 +18,11 @@ If sign-in is refused with "Too many attempts", run `scripts/reset-login-limits.
 
 - **Sarvam.** Backend tests use a small local server that copies the documented request and response shapes (`services/api/tests/sarvam_stub.py`). They prove our handling, not Sarvam's behaviour or quality.
 - **Speaker verification** uses `dev_mock`.
-- **Android tests** replace phone hardware: microphone, call media, video, secure storage, animations. They don't prove that calls, audio or push work on a phone.
+- **Android tests** replace phone hardware: microphone, call media, video, secure storage, animations. They don't prove that calls, audio or push work on a phone. The app was also driven by hand-written scripts on an Android 16 emulator on 25 December 2026; those aren't part of the project.
 - **Browser calls** use Chrome's fake microphone, but real LiveKit.
 
 All test people are invented.
 
 ## Still to be done by hand
 
-With a phone: install, sign in, receive a call with the app open and closed, record with consent, April Voice, camera upload, font scaling, TalkBack. With a Sarvam key: answers and speech in all four languages, and voice delay.
+On an emulator, done: install, sign in, chat, make and receive calls, leave the app during a call, record with consent, dark mode, large text. On a real phone, done: install, sign in, voice and video calls, earpiece and speaker, leaving the app during a call. Still to do: how calls sound to a person, Bluetooth, recording, a call with the app closed, April Voice, camera upload, TalkBack. With a Sarvam key: answers and speech in all four languages, and voice delay.

@@ -10,11 +10,13 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect } from "react";
+import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { CallLayer } from "@/components/call";
 import { go } from "@/components/parts";
 import { loadTheme, Toaster, useC } from "@/components/ui";
+import { useCall } from "@/lib/call";
 import { queries, useMe } from "@/lib/data";
 import { startLive } from "@/lib/live";
 import { onPushTap, registerPush } from "@/lib/push";
@@ -30,15 +32,16 @@ export default function Root() {
   return <GestureHandlerRootView style={{ flex: 1 }}><KeyboardProvider><QueryClientProvider client={queries}><Shell /></QueryClientProvider></KeyboardProvider></GestureHandlerRootView>;
 }
 function Shell() {
-  const c = useC(), signedIn = useSession((s) => s.state) === "in";
+  const c = useC(), signedIn = useSession((s) => s.state) === "in", covered = useCall((s) => !!(s.incoming || (s.call && !s.minimised)));
   useEffect(() => { void SystemUI.setBackgroundColorAsync(c.bg); }, [c.bg]);
   useEffect(() => { if (!signedIn) queries.clear(); }, [signedIn]);
   return <><StatusBar style={c.isDark ? "light" : "dark"} />
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: "slide_from_right" }}>
+    {/* While a call covers the screen, a screen reader must not read what is underneath. */}
+    <View style={{ flex: 1 }} importantForAccessibility={covered ? "no-hide-descendants" : "auto"}><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: "slide_from_right" }}>
       <Stack.Protected guard={!signedIn}><Stack.Screen name="(auth)" /></Stack.Protected>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />{["onboarding", "join", "messages/[id]", "posts/[id]", "people/[id]", "call/[id]", "calls/index", "calls/[id]", "heritage/index", "heritage/new", "heritage/[id]", "families/index", "families/[id]", "reconnect/index", "reconnect/[id]", "echo/index", "echo/practice/index", "echo/practice/[id]", "events", "memories", "notifications", "search", "settings", "april/voice"].map((n) => <Stack.Screen key={n} name={n} options={n === "april/voice" ? { animation: "fade_from_bottom" } : undefined} />)}
-      </Stack.Protected></Stack>
+      </Stack.Protected></Stack></View>
     {signedIn && <Signed />}<Toaster /></>;
 }
 function Signed() {

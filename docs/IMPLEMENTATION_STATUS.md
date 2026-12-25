@@ -7,7 +7,7 @@ Last updated 25 December 2026.
 | Area | State |
 |---|---|
 | Backend, web app, container stack | Built and tested on this machine |
-| Android app | All screens built; bundles for release; screens tested off-device. **Never installed on a phone or emulator** |
+| Android app | Release build runs on an Android 16 emulator: sign-in, chat, April, voice and video calls, consented recording. On a real phone (Nothing A059, Android 17): sign-in, voice and video calls both ways |
 | April with Sarvam | Built to the published documentation and tested against a stand-in. **Never run against the real service** |
 | Voice cloning | Consent protocol built; **switched off**, because there's no speaker verification |
 | Production | Configuration written and validated. **Never deployed** |
@@ -22,7 +22,8 @@ Last updated 25 December 2026.
 | Android screens drawn from the live API | 30 passed |
 | Shared package tests | 27 passed |
 | Type checks, web lint, Python lint | Clean |
-| Android release bundle, native project generation | Succeed |
+| Android release build, installed on an emulator | Works; 16 main screens opened with no errors |
+| Calls on a real phone, same Wi-Fi | Microphone, echo removal, earpiece and speaker, video up to 720p at 30 fps, leaving and returning: work. No packets lost |
 | CI workflow | Written, **never run** (no repository yet) |
 
 Response times, 5 people at once on a 16-core computer, no AI provider time included:
@@ -65,9 +66,12 @@ This isn't a load test.
 ## Known gaps
 
 **Android**
+- Only one phone model tried, on fast Wi-Fi. Not tried: Bluetooth headsets, mobile data, slow phones, battery use, long calls, recording on a real phone. How natural a voice sounds hasn't been judged by a person.
+- The app holds the server's address from when it was built. After changing networks, run `scripts/set-address.sh` and build again.
 - With the app closed, an incoming call is a loud notification, not a full-screen ringing screen. It needs push to be set up.
-- A call may lose its microphone when the app goes to the background, because there's no foreground service yet.
-- Recording during a call uses a second recorder alongside LiveKit. This may not work on every phone, so test it first.
+- Recording during a call uses a second recorder alongside LiveKit. It worked on the emulator but may not on every phone, so test it first.
+- With a physical keyboard attached, April's question box is partly hidden.
+- Installable builds are signed with a test key, so they can't be published.
 - April Voice is tap-to-interrupt. Adding a story from an existing audio file is web only.
 
 **Everywhere**
@@ -98,9 +102,9 @@ Security and privacy limits are in `SECURITY_MODEL.md` and `PRIVACY_MODEL.md`. A
 
 ## Next
 
-1. Run the Android app on a phone and fix what appears, starting with calls.
+1. Try the Android app on more phones, with Bluetooth and on mobile data.
 2. Add a Sarvam key; check answers and speech in all four languages; measure voice delay.
 3. Native-speaker review.
-4. Android ringing screen and foreground service.
+4. Android ringing screen for when the app is closed.
 5. Choose speaker verification, or leave cloning out.
 6. Legal review before any real family uses it.

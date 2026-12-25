@@ -13,4 +13,5 @@ jest.mock("react-native-keyboard-controller", () => require("react-native-keyboa
 jest.mock("expo-video", () => ({ useVideoPlayer: () => ({}), VideoView: () => null }));
 jest.mock("@/lib/push", () => ({ registerPush: async () => null, onPushTap: () => () => undefined }));
 jest.mock("@react-native-community/datetimepicker", () => ({ __esModule: true, default: () => null }));
+jest.mock("expo-notifications", () => ({ getPermissionsAsync: async () => ({ granted: false, canAskAgain: false }), requestPermissionsAsync: async () => ({ granted: false }) }));
 jest.mock("@livekit/react-native-webrtc", () => ({ mediaDevices: {}, permissions: {} }));

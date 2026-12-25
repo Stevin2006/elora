@@ -1,9 +1,12 @@
 import { ApiFailure } from "@elora/api-client";
 import type { Call, JoinInfo } from "@elora/shared-types";
-import { AudioSession } from "@livekit/react-native";
+import { AndroidAudioTypePresets, AudioSession } from "@livekit/react-native";
 import { AudioModule, RecordingPresets, requestRecordingPermissionsAsync, type AudioRecorder } from "expo-audio";
-import { Room, RoomEvent } from "livekit-client";
+import { Room, RoomEvent, type RemoteTrackPublication } from "livekit-client";
+import * as Notifications from "expo-notifications";
+import { AppState } from "react-native";
 import { create } from "zustand";
+import { callService } from "@/modules/call-service";
 import { api, ok, say, toast, upload } from "./data";
 import { keepLiveWhile } from "./live";
 
@@ -14,6 +17,26 @@ export const useCall = create<S>(() => ({ ...idle, incoming: null, tick: 0 }));
 const set = useCall.setState, get = useCall.getState, bump = () => set((s) => ({ tick: s.tick + 1 }));
 const at = (call_id: string) => ({ params: { path: { call_id } } });
 keepLiveWhile(() => !!get().call);
+
+// Android takes the camera away when the app is left, and doesn't give it back. So it's paused, then turned on again.
+// Other people's video is stopped too, to save data. LiveKit can do that by itself (adaptiveStream), but on Android it
+// stayed black after coming back.
+let away = false;
+const showVideo = (room: Room, on: boolean) => room.remoteParticipants.forEach((p) => p.videoTrackPublications.forEach((t) => (t as RemoteTrackPublication).setEnabled(on)));
+AppState.addEventListener("change", (s) => {
+  const { room, camera } = get();
+  if (!room || (s === "background") === away || (s !== "background" && s !== "active")) return;
+  away = s === "background"; showVideo(room, !away);
+  if (camera) void room.localParticipant.setCameraEnabled(!away).then(bump, () => { if (!away) set({ camera: false }); });
+});
+/** If the other person's app dies, nobody hangs up for them. Give them time to come back, then end the call. */
+const ALONE = 30_000;
+let alone: ReturnType<typeof setTimeout> | undefined;
+const watchAlone = (room: Room) => {
+  clearTimeout(alone); alone = undefined;
+  if (room.remoteParticipants.size) return;
+  alone = setTimeout(() => { const { call } = get(); if (get().room === room && call?.status === "ACTIVE" && !room.remoteParticipants.size) { toast(`${call.title} lost their connection`); void hangUp(); } }, ALONE);
+};
 
 // Recording captures only this phone's own microphone, and only while everyone has agreed.
 let recorder: { rec: AudioRecorder; offset_ms: number; call: string } | null = null, changing: Promise<void> = Promise.resolve();
@@ -39,24 +62,35 @@ const stopRecording = () => serially(async () => {
   } catch (e) { toast(`Your side of the recording couldn't be saved. ${say(e)}`, true); }
 });
 
+/** Keeps the microphone working when the app is left, with a notice to return by. */
+const stayOn = (call: Call) => { try { callService?.start(call.title, "Your call is still on. Tap to return.", "Calls"); } catch { /* the call still works while the app is open */ } };
 async function connect(info: JoinInfo) {
-  const room = new Room({ adaptiveStream: { pixelDensity: "screen" }, dynacast: true }), video = info.call.kind === "VIDEO";
+  const room = new Room({ dynacast: true }), video = info.call.kind === "VIDEO";
   set({ ...idle, call: info.call, room, incoming: null, phase: info.call.status === "ACTIVE" ? "live" : "connecting", camera: video, speaker: video });
   for (const e of [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.ActiveSpeakersChanged, RoomEvent.LocalTrackPublished, RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed] as const) room.on(e, bump);
+  room.on(RoomEvent.ParticipantDisconnected, () => watchAlone(room)); room.on(RoomEvent.ParticipantConnected, () => watchAlone(room));
   room.on(RoomEvent.Reconnecting, () => set({ phase: "reconnecting" }));
   room.on(RoomEvent.Reconnected, () => set({ phase: "live" }));
   room.on(RoomEvent.Disconnected, () => { if (get().room === room) void hangUp(); });
   try {
+    // Set before starting: LiveKit starts late, ignores a choice made meanwhile, and would then use the loudspeaker.
+    await AudioSession.configureAudio({ android: { preferredOutputList: ["bluetooth", "headset", ...(video ? ["speaker", "earpiece"] as const : ["earpiece", "speaker"] as const)], audioTypeOptions: AndroidAudioTypePresets.communication } });
     await AudioSession.startAudioSession();
-    await AudioSession.selectAudioOutput(video ? "speaker" : "earpiece").catch(() => null);
     await room.connect(info.url, info.token);
     if (get().room !== room) return void room.disconnect();
     set({ phase: get().call?.status === "ACTIVE" ? "live" : "ringing" });
   } catch { toast("The call couldn't connect. Check your connection and try again.", true); return hangUp(); }
-  if ((await requestRecordingPermissionsAsync()).granted) await room.localParticipant.setMicrophoneEnabled(true).catch(() => set({ mic: false }));
+  if ((await requestRecordingPermissionsAsync()).granted) {
+    if (get().room !== room) return;
+    stayOn(info.call);
+    await room.localParticipant.setMicrophoneEnabled(true).catch(() => set({ mic: false }));
+  }
   else set({ mic: false, problem: "Elora can't use your microphone. Allow it in your phone's settings for Elora." });
   if (video) await room.localParticipant.setCameraEnabled(true).catch(() => set({ camera: false }));
   bump();
+  // Android hides the "still on" notice until notifications are allowed. Asked once the call is already running.
+  const before = await Notifications.getPermissionsAsync().catch(() => null);
+  if (before && !before.granted && before.canAskAgain && (await Notifications.requestPermissionsAsync().catch(() => null))?.granted && get().room === room && get().mic) stayOn(info.call);
 }
 export async function startCall(conversation_id: string, kind: "AUDIO" | "VIDEO") {
   if (get().call) return toast("You're already in a call");
@@ -71,14 +105,18 @@ export async function declineCall(id: string) { set({ incoming: null }); await o
 export async function hangUp() {
   const { call, room } = get();
   if (!call) return;
-  set(idle);
+  set(idle); clearTimeout(alone); away = false; callService?.stop();
   const saving = stopRecording();
   void ok(api.POST("/api/v1/calls/{call_id}/leave", at(call.id))).catch(() => null);
   await room?.disconnect(); await AudioSession.stopAudioSession(); await saving;
 }
 export async function toggleMic() { const { room, mic } = get(); try { await room?.localParticipant.setMicrophoneEnabled(!mic); set({ mic: !mic, problem: null }); } catch { set({ problem: "Elora can't use your microphone. Check your phone's settings." }); } }
 export async function toggleCamera() { const { room, camera } = get(); try { await room?.localParticipant.setCameraEnabled(!camera); set({ camera: !camera }); } catch { toast("Elora can't use your camera. Check your phone's settings.", true); } }
-export async function toggleSpeaker() { const speaker = !get().speaker; await AudioSession.selectAudioOutput(speaker ? "speaker" : "earpiece").catch(() => null); set({ speaker }); }
+export async function toggleSpeaker() {
+  const speaker = !get().speaker, has = await AudioSession.getAudioOutputs().catch(() => [] as string[]);
+  // Turning the speaker off goes back to a connected headset, if there is one.
+  await AudioSession.selectAudioOutput(speaker ? "speaker" : has.includes("bluetooth") ? "bluetooth" : has.includes("headset") ? "headset" : "earpiece").catch(() => null); set({ speaker });
+}
 /** The server decides who is in the call and whether recording may run. This applies its latest answer. */
 export const applyCall = (call: Call) => { if (get().call?.id !== call.id) return; set({ call }); void (call.recording.active ? record(call) : stopRecording()); };
 export async function syncCall(id: string, me: string) {

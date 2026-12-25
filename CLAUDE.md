@@ -7,6 +7,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Stack: `docker compose up -d --build`. API 8000, web 3000, Postgres 5440, Redis 6390, Neo4j 7690, MinIO 9010
 - Backend tools run through `scripts/dev.sh`, e.g. `cd services/api && ../../scripts/dev.sh pytest -q -n 4 --dist loadfile`
 - Lint: same folder, `../../scripts/dev.sh ruff check elora tests ../../database ../../scripts ../../tests/security`
+- Android app: `scripts/build-android.sh` (phone) or `scripts/build-android.sh x86_64` (emulator)
 - Clients: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm e2e`, `pnpm --filter @elora/mobile bundle`
 - After changing API shapes: `pnpm types`, then `scripts/dev.sh python scripts/generate-docs.py`
 - "Too many attempts" in tests: `scripts/reset-login-limits.sh`
@@ -28,7 +29,11 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 
 ## Traps
 
-- On an NTFS drive: run `node scripts/check-links.mjs --fix` after every `pnpm install`, or Metro says "Unable to resolve module". Turbopack doesn't work there either, hence `--webpack`.
+- On an NTFS drive Linux lists some package links as files. `apps/mobile/metro.config.js` corrects this for Metro; don't remove it. Turbopack doesn't work there, hence `--webpack`.
+- `localhost` in `.env` means the phone itself on Android. `scripts/set-address.sh` sets the network address; the app must then be rebuilt.
+- Android native code of our own is in `apps/mobile/modules/call-service` (keeps the call's microphone on when the app is left).
+- LiveKit's `adaptiveStream` leaves video black after returning to the Android app; `lib/call.ts` pauses video itself.
+- Choose earpiece or speaker with `AudioSession.configureAudio` before `startAudioSession`. `selectAudioOutput` right after starting is ignored, and the loudspeaker wins.
 - React Native packages are pinned in `pnpm-workspace.yaml` overrides; Expo decides the versions.
 - `apps/mobile/android` is generated. Change `app.config`/plugins instead.
 - API `link` fields use web paths. On Android open them with `go()` from `components/parts.tsx`, which maps `/tree` to `/roots`.

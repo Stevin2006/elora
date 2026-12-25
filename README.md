@@ -32,7 +32,7 @@ Everything except April's writing and speech works without any key. For those, p
 
 ## What works today
 
-[docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) says what's finished, what's a stand-in and what hasn't been tested. In short: the web app and backend are tested end to end. The Android app builds its bundle and its screens are tested, but **it hasn't run on a phone**. April **hasn't been tried against the real Sarvam service**.
+[docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) says what's finished, what's a stand-in and what hasn't been tested. In short: the web app and backend are tested end to end. The Android app works on an emulator and on one real phone, calls included. April **hasn't been tried against the real Sarvam service**.
 
 ## Read more
 

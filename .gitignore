@@ -7,11 +7,13 @@ __pycache__/
 .next/
 .expo/
 dist/
-android/
-ios/
+apps/mobile/android/
+apps/mobile/ios/
 *.tsbuildinfo
 .pytest_cache/
 .ruff_cache/
 test-results/
 playwright-report/
 next-env.d.ts
+*.apk
+apps/mobile/modules/*/android/build/

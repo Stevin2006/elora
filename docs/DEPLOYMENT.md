@@ -59,19 +59,33 @@ After changing the API's shapes, run `pnpm types` and `scripts/dev.sh python scr
 
 ## Android
 
-You need Android Studio (SDK and an emulator, or a phone with USB debugging). Expo Go doesn't work, because calls need native code.
+You need the Android SDK in `~/Android/Sdk` (or `ANDROID_HOME`) and a JDK, 17 or newer. JDK 26 works. The SDK needs `platform-tools`, `platforms/android-37.0`, `build-tools/37.0.0` and `36.0.0`, `ndk/27.1.12297006` and `cmake/3.22.1`. Expo Go doesn't work, because calls need native code.
+
+Photos and calls come straight from your computer, so a phone needs its network address, not `localhost`. This sets it in `.env` and restarts three services. `scripts/set-address.sh local` undoes it.
 
 ```bash
-pnpm dev:android
+scripts/set-address.sh
 ```
 
-This generates `apps/mobile/android`, builds a development app and installs it. The emulator reaches your computer at `10.0.2.2`, which is already in `.env.example`; also set `S3_PUBLIC_ENDPOINT=http://10.0.2.2:9010`, `LIVEKIT_URL=ws://10.0.2.2:7880` and `LIVEKIT_NODE_IP=10.0.2.2` so media and calls work. For a real phone, use your computer's network address in all of them.
+Build an app for a phone (add `x86_64` for the emulator):
 
-Expo reads `EXPO_PUBLIC_*` from the shell or `apps/mobile/.env`, not the root `.env`.
+```bash
+scripts/build-android.sh
+```
+
+Connect a phone with USB debugging on, or an emulator, and install:
+
+```bash
+~/Android/Sdk/platform-tools/adb install -r apps/mobile/apk/elora-arm64-v8a.apk
+```
+
+The phone must be on the same Wi-Fi, and a firewall must allow ports 8000, 9010, 7880, 7881 and UDP 50000-50040. The address is built into the app, so after changing networks do the first two steps again. Traffic isn't encrypted in this setup: use it only with demo data on a network you trust.
+
+For live reloading while developing, use `pnpm dev:android`. Expo reads `EXPO_PUBLIC_*` from the shell or `apps/mobile/.env`, not the root `.env`.
 
 Push notifications also need a Firebase project and an Expo project id. Without them, calls and messages arrive only while the app is open.
 
-**On an NTFS or exFAT drive:** run `node scripts/check-links.mjs --fix` after every `pnpm install`, or the Android bundler reports "Unable to resolve module". The web app uses `--webpack` for a similar reason. A normal Linux filesystem needs neither.
+**On an NTFS drive** Linux sometimes lists package links as plain files. `apps/mobile/metro.config.js` works around it, so the Android build needs no extra step. `scripts/check-links.mjs --fix` repairs the links for other tools, but only until the drive's cache is cleared. The web app uses `--webpack` for a similar reason.
 
 ## Production on one server
 

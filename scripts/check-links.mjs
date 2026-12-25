@@ -1,6 +1,7 @@
 // On some NTFS mounts a directory listing doesn't mark every symlink as a symlink. Metro trusts the listing, so it skips
 // those packages and reports "Unable to resolve module". This finds such links and recreates them.
-// Run after installing on an NTFS drive: node scripts/check-links.mjs --fix
+// The repair lasts only until the drive's cache is cleared; apps/mobile/metro.config.js copes without it.
+// node scripts/check-links.mjs --fix
 import { lstatSync, readdirSync, readlinkSync, symlinkSync, unlinkSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
