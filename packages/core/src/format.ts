@@ -16,6 +16,14 @@ export function ago(iso: string, now = new Date()): string {
   if (days < 7) return d.toLocaleDateString("en-IN", { weekday: "short" });
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() && { year: "numeric" }) });
 }
+/** `ago` in the reader's language. Falls back to the short English form where the device can't do it. */
+export function when(iso: string, lang = "en-IN", now = new Date()): string {
+  if (lang === "en-IN" || typeof Intl.RelativeTimeFormat !== "function") return ago(iso, now);
+  const min = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000), days = daysApart(now, new Date(iso)), say = new Intl.RelativeTimeFormat(lang, { numeric: "auto", style: "narrow" });
+  if (min < 60) return say.format(-Math.max(min, 0), "minute");
+  if (days < 7) return days ? say.format(-days, "day") : say.format(-Math.floor(min / 60), "hour");
+  return new Date(iso).toLocaleDateString(lang, { day: "numeric", month: "short" });
+}
 /** The same moment inside a sentence: "talked 12 h ago", "talked on 13 Dec". */
 export function since(iso: string, now = new Date()): string {
   const a = ago(iso, now);

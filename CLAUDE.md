@@ -1,6 +1,6 @@
 # Elora
 
-Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is April (Sarvam AI). Current state and gaps: `docs/IMPLEMENTATION_STATUS.md`; update it after each milestone.
+Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is April (Sarvam AI). Current state and gaps: `docs/IMPLEMENTATION_STATUS.md`, `docs/WORKFLOW_TEST_REPORT.md` and `docs/KNOWN_LIMITATIONS.md`; update them after each milestone. Decisions go in `docs/ARCHITECTURE_DECISIONS.md`.
 
 ## Commands
 
@@ -39,11 +39,20 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - API `link` fields use web paths. On Android open them with `go()` from `components/parts.tsx`, which maps `/tree` to `/roots`.
 - Expo replaces `fetch` in Jest; `test/before.js` and `test/setup.ts` put Node's back. expo-router's test kit fakes the clock, so use the `until` helper instead of `waitFor`.
 - With `SARVAM_API_KEY` in `.env`, browser and Android tests make real, paid calls. Start the API with an empty key for tests.
+- Ask the model for notes as numbered plain lines, not forced JSON: JSON came back empty, wrong or accusing. Quarrels never become notes.
+- Sarvam makes speech faster than it plays. April's voice turn ends when the client reports it played, not when `reply_done` is sent.
+- Refresh tokens rotate, and browsers offer `navigator.locks` only on https and localhost, so tabs retry in `lib/session.ts`. Don't clear the cookie on a 401.
+- `ruff --fix` strips the needed `noqa` in `database/migrations/env.py`; restore it.
+- Don't run the browser and Android tests at the same time: they share the sign-in limit.
 - `sarvam-105b` thinks before answering and that counts towards `max_tokens`; `provider.py` adds `THINKING_ROOM`.
 - Playwright needs `E2E_CHANNEL=chrome` to use an installed Chrome.
 
 ## Design
 
-One vivid purple `#7C3AED` on black (dark) or white (light) with plain greys, and turmeric `#DFA013` for small marks. The user chose this from a picture and doesn't want green; only the Answer button is green. Corners are 12 (controls) and 18 (cards). Arima for page titles, Mukta for everything else. Elora's mark is the heart with two relatives; April's is the four-pointed sparkle. The user doesn't want an avatar or face for April. On a computer navigation is a fixed left sidebar (`components/sidebar.tsx`), with April most prominent and Simulations and Reconnect folded under her; the top bar holds only search, notifications and the avatar. The user cares about alignment: sidebar rows share one three-column grid (`ROW` in `sidebar.tsx`) so marks and names each sit on one line, and on a computer search, page titles and sub-section tabs share one left edge. Phones keep the five-tab floating dock (`components/dock.tsx`), where Messages is called Chats. Every place and its sub-sections come from one list, `apps/web/lib/nav.ts`; sub-sections live in the address as `?view=` and `Page` draws the row. Full-height pages subtract `--top` and `--dock` (zero on a computer). Tokens are in `packages/design-tokens`: `primary` colours text and lines, `fill` goes behind white text. The user asked for a look that doesn't seem AI-made: no gradients, glows or pill buttons. Plain words, no guilt, no exclamation marks.
+Elora's identity is a marigold garland (toran): relatives hang from it on the home page, couples in the tree are joined by it, and a flower marks the current place in the menu. Rani pink `#C2185B` for actions, marigold `#F2A516` for the garland and small marks, near-black plum in dark mode. All type is Anek, which covers Latin, Tamil, Malayalam and Devanagari. Corners are 12 (controls) and 20 (cards). It replaced the purple design, which is at the tag `before-redesign`. The user doesn't want green (only the Answer button is green) or a face for April: Elora's mark is the heart with two relatives, April's is the four-pointed sparkle.
+
+Five places everywhere: Home, Chats, April, Family, Memories. The web list with its sub-sections is `apps/web/lib/nav.ts`; sub-sections live in the address, some as `?view=`. Computers have a narrow rail (`components/rail.tsx`), phones a bar at the bottom. On Android, Family is the tab `roots` and Memories is `heritage`. Every page is 56rem wide except Home, the tree and chats, so titles and tabs share one left edge; the user cares about alignment. Page titles match their menu name. Prefer lists to rows of cards. Full-height pages subtract `--top` and `--dock`. Tokens are in `packages/design-tokens`: `primary` colours text and lines, `fill` goes behind white text.
+
+It mustn't look AI-made: no gradients, glows or pill buttons. Plain words, no guilt, no exclamation marks. New button, tab and title text belongs in `packages/core/src/words.ts` in Tamil, Malayalam and Hindi; shared controls translate it themselves. Several demo relatives read Tamil or Malayalam, so browser tests must match both forms.
 
 Problems always go through `problem()` or `failed()`, which show one pop-up with a Close button (`lib/problem.ts` on web and Android). Don't put error boxes in the page or use toasts for them. Only a hint about one form field stays beside that field.

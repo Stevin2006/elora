@@ -30,6 +30,8 @@ Messages from people who haven't consented are never indexed at all.
 
 Three lists are merged by reciprocal rank fusion (k = 60): embedding distance, full-text match, and trigram similarity, which catches spellings like "Deepavali" and "Dipavali". Questions with a date or person but no other words fall back to the newest matches.
 
+If someone is named, or called by a family word such as Paatti, their own words come first, but the general search always runs too. The best three chat or call matches also bring the line before and two after, through the same permission rule, so a reply isn't separated from its question. Stories count as the teller's words.
+
 Embeddings are Sarvam's `embeddinggemma-2`, 768 dimensions, sent with its documented search prefixes. If the provider is down, the other two lists still answer.
 
 ## Staying current

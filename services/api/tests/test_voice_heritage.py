@@ -93,6 +93,41 @@ async def test_barge_in_cancels_stale_audio_and_keeps_only_what_was_heard(family
     assert any(m["content"] == "First sentence here now. —" for m in second)
 
 
+async def test_she_can_be_interrupted_while_finished_speech_is_still_playing(family, stub):
+    """Speech is made faster than it plays, so the reply can be complete long before it has been heard."""
+    _, (a,) = await family("Asha")
+    stub.transcripts, stub.replies = ["Tell me the plan."], ["Lunch is at noon. Then the temple. Then home."]
+    async with talk(a) as c:
+        await c.utter()
+        await c.wait(lambda e: e["type"] == "reply_done")
+        assert c.states()[-1] == "ASSISTANT_SPEAKING"
+        await c.ws.send(json.dumps({"type": "played", "generation": 1, "ms": 300}))
+        await asyncio.sleep(0.05)
+        await c.ws.send(LOUD)
+        await c.wait(lambda e: e["type"] == "stop_audio", timeout=1)
+        await c.wait(lambda e: e.get("state") == "USER_SPEAKING" and c.states().count("USER_SPEAKING") > 1)
+    rows = await sql("select body, meta from april_messages m join april_sessions s on s.id = m.session_id "
+                     "where s.user_id = :u and role = 'ASSISTANT'", u=a.id)
+    assert len(rows) == 1 and rows[0][0] == "Lunch is at noon." and rows[0][1]["interrupted"]
+
+
+async def test_hanging_up_mid_sentence_keeps_what_was_heard(family, stub):
+    _, (a,) = await family("Asha")
+    stub.transcripts, stub.replies = ["Tell me the plan."], ["Lunch is at noon. Then the temple."]
+    async with talk(a) as c:
+        await c.utter()
+        await c.wait(lambda e: e["type"] == "reply_done")
+        await c.ws.send(json.dumps({"type": "played", "generation": 1, "ms": 300}))
+        await asyncio.sleep(0.05)
+    for _ in range(60):
+        rows = await sql("select body from april_messages m join april_sessions s on s.id = m.session_id "
+                         "where s.user_id = :u and role = 'ASSISTANT'", u=a.id)
+        if rows:
+            break
+        await asyncio.sleep(0.05)
+    assert [r[0] for r in rows] == ["Lunch is at noon."]
+
+
 async def test_voice_recovers_when_recognition_drops(family, stub):
     _, (a,) = await family("Asha")
     stub.transcripts, stub.replies = ["Hello April."], ["Hello Asha."]

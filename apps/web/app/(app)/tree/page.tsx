@@ -54,7 +54,8 @@ function TreeView() {
   useEffect(() => { const p = plan.placed.find((x) => x.id === (picked ?? [...hits][0])); if (p && view === "tree") void flow.setCenter(p.x + (picked && window.innerWidth >= 1024 ? 180 : 0), p.y + (picked && window.innerWidth < 1024 ? 210 : 70), { zoom: Math.max(flow.getZoom(), 0.75), duration: 500 }); }, [picked, hits, plan, flow, view]);
   const left = Math.min(...plan.placed.map((p) => p.x)) - CARD.w / 2 - 165;
   const right = Math.max(...plan.placed.map((p) => p.x)) + CARD.w / 2, bottom = (plan.rows.at(-1)?.y ?? 0) + CARD.h;
-  const fit = useCallback((duration: number) => { if (Number.isFinite(left) && window.innerWidth < 640) { const you = plan.placed.find((p) => p.id === root) ?? plan.placed[0]!; void flow.setCenter(you.x, you.y - 60, { zoom: 0.72, duration }); } else if (Number.isFinite(left)) { const x = left; void flow.fitBounds({ x, y: -10, width: right - x, height: bottom + 20 }, { duration, padding: 0.05 }); } }, [flow, left, right, bottom]);
+  const you = plan.placed.find((p) => p.id === root) ?? plan.placed[0], youX = you?.x ?? 0, youY = you?.y ?? 0;
+  const fit = useCallback((duration: number) => { if (Number.isFinite(left) && window.innerWidth < 640) { void flow.setCenter(youX, youY - 60, { zoom: 0.72, duration }); } else if (Number.isFinite(left)) { const x = left; void flow.fitBounds({ x, y: -10, width: right - x, height: bottom + 20 }, { duration, padding: 0.05 }); } }, [flow, left, right, bottom, youX, youY]);
   return (
     <div className="relative flex h-[calc(100dvh-var(--top)-var(--dock))] flex-col">
       <header className="z-10 flex flex-wrap items-center gap-2.5 px-4 py-3 sm:px-6 lg:pt-7">

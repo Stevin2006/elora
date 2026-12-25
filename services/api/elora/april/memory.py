@@ -38,19 +38,28 @@ _M = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
 _SAID = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?(?:\s+of)?\s+{_M}\b|\b{_M}\s+(\d{{1,2}})(?:st|nd|rd|th)?\b", re.I)
 
 
+def spoken_date(text: str, today: date, back: int = 0) -> date | None:
+    """The one day and month named in the text, in the coming year unless it was at most `back` days ago."""
+    said = _SAID.findall(text)
+    if len(said) != 1:
+        return None
+    d1, m1, m2, d2 = said[0]
+    for year in (today.year, today.year + 1):
+        try:
+            day = date(year, _MONTHS.index((m1 or m2).lower()) + 1, int(d1 or d2))
+        except ValueError:
+            continue
+        if day >= today - timedelta(days=back):
+            return day
+    return None
+
+
 def _event_date(model: date | None, excerpt: str, at: datetime) -> date | None:
     """A day and month that were actually said win over the model's own arithmetic, which it sometimes gets wrong."""
-    said = _SAID.findall(excerpt)
-    if len(said) != 1:
+    day = spoken_date(excerpt, at.date(), back=60)
+    if not day or model and (model.month, model.day) == (day.month, day.day):
         return model
-    d1, m1, m2, d2 = said[0]
-    try:
-        day = date(at.year, _MONTHS.index((m1 or m2).lower()) + 1, int(d1 or d2))
-    except ValueError:
-        return model
-    if model and (model.month, model.day) == (day.month, day.day):
-        return model
-    return day if day >= at.date() - timedelta(days=60) else day.replace(year=day.year + 1)
+    return day
 
 
 def _numbered(owner: uuid.UUID, lines: list[tuple[uuid.UUID, str]], names: dict) -> list[str]:
@@ -83,7 +92,9 @@ async def extract(db: AsyncSession, owner: uuid.UUID, lines: list[tuple[uuid.UUI
         date_ = _event_date(None if guess == day and not TODAY.search(said) else guess, said, at)
         if tense and not date_ and kind != "COMMITMENT":
             continue
-        found.append({"type": kind, "content": note, "excerpt": " ".join(said.split()), "confidence": 0.8,
+        if any(m["line"] == n and m["event_date"] == date_ for m in found):
+            continue  # the same line told twice
+        found.append({"line": n, "type": kind, "content": note, "excerpt": " ".join(said.split()), "confidence": 0.8,
                       "importance": WEIGHT.get(kind, 0.6), "event_date": date_})
     others = list(await db.scalars(select(Person.id).where(Person.user_id.in_(speakers - {owner}))))
     return await save(db, owner, found, others, source_type=source_type, source_id=source_id, at=at, call_id=call_id,

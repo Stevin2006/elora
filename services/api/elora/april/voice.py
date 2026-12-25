@@ -73,6 +73,7 @@ class Generation:
     task: asyncio.Task | None = None
     spoken: list[tuple[str, int]] = field(default_factory=list)  # (sentence, duration ms)
     played_ms: int = 0
+    began: float = 0.0  # when its first sound was sent
     done: bool = False
 
     def delivered(self) -> str:
@@ -310,6 +311,7 @@ class VoiceSession:
                 await asyncio.gather(speaking, return_exceptions=True)
             sources = orchestrator.cite(turn, full)[1] if turn else []
             await self.send_json({"type": "reply_done", "generation": gen.id, "sources": sources})
+            await self._heard_out(gen)
             gen.done = True
             await self._remember(gen, interrupted=False)
             await self.to("LISTENING")
@@ -334,6 +336,7 @@ class VoiceSession:
                 if first:
                     VOICE_STAGE.labels("end_to_end").observe(time.perf_counter() - t0)
                     first = False
+                    gen.began = time.perf_counter()
                     await self.to("ASSISTANT_SPEAKING")
                 chunk = tail + chunk
                 cut = len(chunk) // 2 * 2
@@ -341,6 +344,18 @@ class VoiceSession:
                 size += cut
                 gen.spoken[-1] = (clean, size * 1000 // (2 * OUT_RATE))
                 await self.send_bytes(struct.pack("<I", gen.id) + chunk[:cut])
+
+    async def _heard_out(self, gen: Generation) -> None:
+        """Speech is made faster than it plays, so April's turn lasts until it has been heard. Until then the user
+        can still talk over her. Clients report how far they've played; without reports the clock decides."""
+        total = sum(ms for _, ms in gen.spoken)
+        last, still = gen.played_ms, time.perf_counter()
+        while total and (at := time.perf_counter()) < gen.began + total / 1000 + (3 if gen.played_ms else 0.3):
+            if gen.played_ms != last:
+                last, still = gen.played_ms, at
+            if last >= total - 200 and at - still > 0.35:  # pauses between sentences count as played, so wait for rest
+                return
+            await asyncio.sleep(0.05)
 
     async def _remember(self, gen: Generation, interrupted: bool) -> None:
         heard = gen.delivered() if interrupted else " ".join(t for t, _ in gen.spoken)
@@ -382,3 +397,5 @@ class VoiceSession:
             if t:
                 t.cancel()
         await asyncio.gather(*[t for t in (self.turn_task, self.generation.task) if t], return_exceptions=True)
+        if self.generation.task and not self.generation.done:
+            await self._remember(self.generation, interrupted=True)

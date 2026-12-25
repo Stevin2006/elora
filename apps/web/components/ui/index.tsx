@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { useT } from "@/lib/i18n";
 import { useSubs } from "@/lib/nav";
 import { SubNav, ViewNav } from "../sub-nav";
 import { initials } from "@/lib/format";
@@ -25,9 +26,10 @@ export const buttonClass = (tone: Tone = "primary", size: "md" | "sm" = "md") =>
   size === "md" ? "min-h-11 px-5" : "min-h-9 px-3.5 text-[0.95rem]", tones[tone]);
 
 export function Button({ tone, size, busy, icon: Icon, children, className, ...p }: ComponentProps<"button"> & { tone?: Tone; size?: "md" | "sm"; busy?: boolean; icon?: LucideIcon }) {
+  const t = useT();
   return (
     <button type="button" {...p} disabled={p.disabled || busy} aria-busy={busy || undefined} className={cn(buttonClass(tone, size), className)}>
-      {busy ? <Loader2 className="size-[1.1em] animate-spin" aria-hidden /> : Icon && <Icon className="size-[1.15em]" aria-hidden />}{children}
+      {busy ? <Loader2 className="size-[1.1em] animate-spin" aria-hidden /> : Icon && <Icon className="size-[1.15em]" aria-hidden />}{typeof children === "string" ? t(children) : children}
     </button>
   );
 }
@@ -117,9 +119,10 @@ export function Toggle({ label, hint, checked, onChange, disabled }: { label: st
 
 /** Picks one of a few views. A radio group rather than tabs, because the content below isn't a set of panels. */
 export function Tabs<V extends string>({ value, onChange, options, label }: { value: V; onChange: (v: V) => void; options: readonly (readonly [V, string])[]; label: string }) {
+  const t = useT();
   return (
     <G.Root type="single" value={value} onValueChange={(v) => v && onChange(v as V)} aria-label={label} className="flex gap-1.5 overflow-x-auto p-0.5 pb-1 [scrollbar-width:none]">
-      {options.map(([v, text]) => <G.Item key={v} value={v} className="min-h-10 shrink-0 rounded-control px-3.5 font-semibold text-muted transition-colors hover:text-text data-[state=on]:bg-tint data-[state=on]:text-on-tint">{text}</G.Item>)}
+      {options.map(([v, text]) => <G.Item key={v} value={v} className="min-h-10 shrink-0 rounded-control px-3.5 font-semibold text-muted transition-colors hover:text-text data-[state=on]:bg-tint data-[state=on]:text-on-tint">{t(text)}</G.Item>)}
     </G.Root>
   );
 }
@@ -129,9 +132,10 @@ export const SkeletonList = ({ n = 5, className }: { n?: number; className?: str
   <div role="status" aria-label="Loading" className="grid gap-3">{Array.from({ length: n }, (_, i) => <Skeleton key={i} className={cn("h-16", className)} />)}</div>
 );
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  const t = useT();
   return (
     <div className="rise mx-auto grid max-w-sm justify-items-center gap-3 px-4 py-14 text-center">
-      <Heart size={64} className="opacity-80" /><h2 className="mt-2 text-xl">{title}</h2>
+      <Heart size={64} className="opacity-80" /><h2 className="mt-2 text-xl">{t(title)}</h2>
       {children && <p className="text-muted">{children}</p>}{action && <div className="mt-2">{action}</div>}
     </div>
   );
@@ -142,13 +146,13 @@ export function Notice({ children, tone = "info", title }: { children: ReactNode
 export const Badge = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cn("inline-flex items-center gap-1 rounded-md bg-tint px-2 py-0.5 text-[0.9rem] font-semibold text-on-tint", className)}>{children}</span>;
 
 export function Page({ title, back, actions, children, intro }: { title: string; back?: boolean | string; actions?: ReactNode; children: ReactNode; intro?: ReactNode }) {
-  const router = useRouter(), top = !!useSubs().now;
+  const router = useRouter(), t = useT(), top = !!useSubs().now;
   return (
     <div className={cn("mx-auto w-full max-w-[56rem] px-4 pb-14 pt-3 sm:px-6 lg:pt-9")}>
       <header className="mb-6 flex items-start gap-2">
         {back && (typeof back === "string" ? <Link href={back} aria-label="Back" className={cn("-ml-2 -mt-1 grid size-11 place-items-center rounded-full text-muted hover:bg-sunken", top && "lg:hidden")}><ChevronLeft aria-hidden /></Link>
           : <IconButton label="Back" icon={ChevronLeft} className="-ml-2 -mt-1" onClick={() => router.back()} />)}
-        <div className="min-w-0 flex-1"><h1 className="text-[1.9rem] [overflow-wrap:anywhere] sm:text-[2.2rem]">{title}</h1>{intro && <p className="mt-1.5 max-w-[60ch] text-muted">{intro}</p>}</div>
+        <div className="min-w-0 flex-1"><h1 className="text-[1.9rem] [overflow-wrap:anywhere] sm:text-[2.2rem]">{t(title)}</h1>{intro && <p className="mt-1.5 max-w-[60ch] text-muted">{intro}</p>}</div>
         {actions}
       </header>
       <SubNav className="-mt-2 mb-6" /><ViewNav className="-mt-2 mb-6" />

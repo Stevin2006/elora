@@ -24,6 +24,7 @@ from ..models import (
     FamilyMembership,
     Memory,
     Message,
+    Person,
     Post,
     PostAudience,
     PrivacySettings,
@@ -55,6 +56,7 @@ class Evidence:
     when: datetime | None = None
     author_id: uuid.UUID | None = None
     author: str = ""
+    kin: str = ""  # who the author is to the person asking, from the family graph
     title: str = ""
     link: str = ""
     inferred: bool = False
@@ -137,7 +139,8 @@ def _group_documents(conversation_id: uuid.UUID):
 
 STOP = set("a an the is are was were be to of in on for and or my our your me i we you he she they it what who when "
            "where which how did do does has have had about with from at this that last week month today yesterday "
-           "happened tell show any anyone family recently recent new next there".split())
+           "happened tell show any anyone family recently recent new next there her his him them their us say says said ask "
+           "asked talk talked please would could should can will just not no yes if so but as up out over".split())
 
 
 def terms(q: str) -> list[str]:
@@ -182,8 +185,48 @@ async def search(db: AsyncSession, scope: Scope, query: str, f: Filters | None =
         for i, doc in enumerate(r):
             scores[doc] = scores.get(doc, 0) + 1 / (60 + i)
     top = sorted(scores, key=scores.get, reverse=True)[:limit]
-    out = await hydrate(db, scope, top, scores)
+    out = await hydrate(db, scope, await _with_replies(db, allowed, top), scores)
     RETRIEVAL_LATENCY.observe(time.perf_counter() - started)
+    return out
+
+
+async def _with_replies(db: AsyncSession, allowed, top: list[uuid.UUID]) -> list[uuid.UUID]:
+    """"How is your knee?" is only useful with the answer that followed, which may not contain the word knee. For the best
+    three lines of a chat or a call, the line before and the two after are added, through the same permission subquery
+    as the search itself."""
+    near, seg, after = aliased(Message), aliased(TranscriptSegment), aliased(TranscriptSegment)
+    place = func.count(after.id)
+    said = list(await db.execute(
+        select(D.id, near.id).join(Message, Message.id == D.source_id).join(near, and_(
+            near.conversation_id == Message.conversation_id, near.seq.between(Message.seq - 1, Message.seq + 2),
+            near.created_at < Message.created_at + timedelta(hours=12),
+            near.created_at > Message.created_at - timedelta(hours=12)))
+        .where(D.source_type == "MESSAGE", D.id.in_(top)).order_by(near.seq)))
+    spoken = list(await db.execute(
+        select(D.id, seg.id).join(TranscriptSegment, TranscriptSegment.id == D.source_id)
+        .join(seg, and_(seg.transcript_id == TranscriptSegment.transcript_id,
+                        seg.start_ms >= TranscriptSegment.start_ms,
+                        seg.start_ms < TranscriptSegment.start_ms + 60_000))
+        .outerjoin(after, and_(after.transcript_id == seg.transcript_id, after.start_ms < seg.start_ms,
+                               after.start_ms >= TranscriptSegment.start_ms))
+        .where(D.source_type == "TRANSCRIPT", D.id.in_(top)).group_by(D.id, seg.id, seg.start_ms)
+        .having(place <= 2).order_by(seg.start_ms)))
+    beside: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for doc, line in said + spoken:
+        beside.setdefault(doc, []).append(line)
+    if not beside:
+        return top
+    docs = dict((await db.execute(select(D.source_id, D.id).join(allowed, allowed.c.id == D.id).where(
+        D.source_type.in_(("MESSAGE", "TRANSCRIPT")),
+        D.source_id.in_({x for lines in beside.values() for x in lines})))).all())
+    out: list[uuid.UUID] = []
+    left = 3
+    for doc in top:
+        if doc in out:
+            continue
+        lines = [docs[x] for x in beside.get(doc, []) if x in docs] if left else []
+        left -= bool(lines)
+        out += [x for x in lines or [doc] if x not in out]
     return out
 
 
@@ -205,7 +248,9 @@ async def hydrate(db: AsyncSession, scope: Scope, doc_ids: list[uuid.UUID], scor
             e.author_id, e.link = m.sender_id, f"/messages/{m.conversation_id}?seq={m.seq}"
         elif d.source_type == "STORY":
             s = await db.get(Story, d.source_id)
-            e.author_id, e.title, e.link = s.created_by, s.title, f"/heritage/{s.id}"
+            teller = await db.get(Person, s.narrator_person_id) if s.narrator_person_id else None
+            e.author_id, e.title, e.link = teller.user_id if teller else s.created_by, s.title, f"/heritage/{s.id}"
+            e.author = teller.display_name if teller else ""
         elif d.source_type == "EVENT":
             ev = await db.get(FamilyEvent, d.source_id)
             e.title, e.when, e.link = ev.title, ev.starts_at, "/events"

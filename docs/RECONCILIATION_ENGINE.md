@@ -10,7 +10,7 @@ It's a list of English phrases, so it will miss things, especially in other lang
 
 ## Check-ins
 
-Off by default. If you turn them on, April looks for wording that suggests friction in direct chats she's allowed to read, from the last 14 days. The result is shown only to you, as a guess you can dismiss. Not talking to someone is never treated as a sign.
+Off by default. If you turn them on, April looks at a direct chat once it goes quiet, reading only people who let her read that chat. She mentions the same person at most once in three days. The result is shown only to you, as a guess you can dismiss. Not talking to someone is never treated as a sign.
 
 ## Shared sessions
 

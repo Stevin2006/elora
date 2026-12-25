@@ -19,7 +19,7 @@ export function Rail({ path, me }: { path: string; me: Me }) {
   const t = useT(), here = placeOf(path)?.href, unread = useUnread(), news = useNotifications().data?.unread ?? 0;
   const item = (href: string, label: string, on: boolean, mark: ReactNode, spoken?: string) => (
     <Link key={href} href={href} aria-label={spoken} aria-current={on ? "page" : undefined} className={cn("relative grid w-full justify-items-center gap-1 py-2 text-center text-[0.86rem] font-semibold leading-tight transition-colors", on ? "text-primary" : "text-muted hover:text-text")}>
-      <span className="relative grid h-10 place-items-center">{mark}</span><span className="w-full truncate px-1">{label}</span>
+      <span className="relative grid h-10 place-items-center">{mark}</span><span className="w-full px-1 [overflow-wrap:anywhere]">{label}</span>
       {on && <Marigold size={17} className="absolute -right-[9px] top-5" />}
     </Link>
   );
@@ -46,7 +46,7 @@ export function Tabbar({ path, className }: { path: string; className?: string }
           <Link key={href} href={href} aria-current={on ? "page" : undefined} className={cn("relative grid content-center justify-items-center gap-0.5 text-[0.8rem] font-semibold", on ? "text-primary" : "text-muted")}>
             {on && <Marigold size={15} className="absolute -top-2" />}
             <span className="relative grid h-8 place-items-center">{Icon ? <Icon className="size-6" strokeWidth={on ? 2.4 : 1.9} aria-hidden /> : <span className={cn("grid size-9 place-items-center rounded-full", on ? "bg-fill text-on-primary" : "bg-tint text-primary")}><Sparkle size={21} className="text-current" /></span>}{href === "/messages" && <Count n={unread} />}</span>
-            <span className="max-w-full truncate">{t(label)}</span>{href === "/messages" && unread > 0 && <span className="sr-only">Unread messages</span>}
+            <span className={cn("max-w-full truncate", t(label).length > 8 && "text-[0.7rem] tracking-tight")}>{t(label)}</span>{href === "/messages" && unread > 0 && <span className="sr-only">Unread messages</span>}
           </Link>); })}
       </div>
     </nav>

@@ -1,0 +1,26 @@
+# Decisions
+
+| Decision | Why | Cost |
+|---|---|---|
+| One backend package instead of six services | One permission model and one transaction; small team | The API and voice sessions scale together until split. `worker` is already a separate process |
+| PostgreSQL is the authority, Neo4j a copy | A graph outage or lag can't change who sees what | Two stores. PostgreSQL alone works if `NEO4J_URI` is empty |
+| Permission rules are SQL predicates in `authz.py` | Pages, search and April can't disagree | Queries are longer |
+| Kinship is a plain algorithm | A language model would get "second cousin once removed" wrong with confidence | Terms are maintained by hand in four languages |
+| Embeddings and full text in PostgreSQL | Permission joins happen inside the search | One very large network would need partitioning |
+| Each client uploads its own call track | Speakers are certain, no diarisation guesswork, and consent is per person | If an app is killed mid-call its track is lost |
+| April's voice loop is our own state machine | Needed exact control of interruption and of what was actually heard | No LiveKit Agents, TEN VAD or Smart Turn; speech detection is Sarvam's |
+| Web refresh token lives in an httpOnly cookie | A script injection can't steal the session | A small Next.js route sits between the browser and the API |
+| Sub-sections live in the address (`?view=`), from one list in `apps/web/lib/nav.ts` | Each can be linked to, and going back works. The menu and the row on each page can't disagree | A new sub-section needs a line in that list |
+| `/april/suggestion` picks one relative to call | Uses the same permission checks and per-person limits as briefings, with no language model | It reads up to eight cached briefings |
+| One pop-up for problems, with Close, on web and Android | People notice it, and it waits until it has been read. The same message is never stacked | It interrupts, so hints about a single form field stay beside the field |
+| Marigold garland as Elora's identity, rani pink and marigold colours, Anek type | It means something at an Indian family occasion, and Anek is one family across all four scripts | It replaced a purple design the user had approved. That is kept at the tag `before-redesign` |
+| Five places, the same on web and phone: Home, Chats, April, Family, Memories | Fourteen menu items made Elora feel like a dashboard | Calls, calendar and Echo are one step deeper |
+| Notes are asked for as numbered plain lines, not JSON | With forced JSON the model returned empty, wrong or accusing notes | We parse the lines ourselves |
+| Quarrels never become notes | A machine's summary of an argument, shown later, can restart it | April can't remind you of something agreed inside one, except dated plans |
+| A search hit in a chat brings its neighbouring lines | Questions and answers are separate messages | Slightly more text per question. The same permission rule covers the extra lines |
+| April's spoken turn ends when it has been heard | Speech arrives faster than it plays, so she couldn't be interrupted near the end | Depends on playback reports, with a clock as fallback |
+| Family words are matched by sound | Paatti, paati and patti are the same word | Rare words could collide |
+
+## Changing the design safely
+
+The redesign changed no data. Before it: tag `before-redesign` in git, and a database copy in `backups/` on the development computer, which git ignores.

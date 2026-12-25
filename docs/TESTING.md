@@ -6,7 +6,7 @@ Start the stack and add the demo data first (`DEPLOYMENT.md`). The Android and b
 |---|---|---|
 | Backend | `cd services/api && ../../scripts/dev.sh pytest -q -n 4 --dist loadfile` | Kinship, permission, consent, calls, April, jobs. Real PostgreSQL, Redis and storage |
 | Security | `scripts/dev.sh pytest tests/security -q -c services/api/pyproject.toml --rootdir .` | Attempts to cross boundaries on the running stack |
-| Browser | `E2E_CHANNEL=chrome pnpm e2e` | Every screen on desktop and phone sizes with accessibility checks, and five full journeys including a two-person call |
+| Browser | `E2E_CHANNEL=chrome pnpm e2e` | Every screen on desktop and phone sizes with accessibility checks, five full journeys including a two-person call, and workflows with up to three people |
 | Android screens | `EXPO_PUBLIC_API_URL=http://localhost:8000 pnpm --filter @elora/mobile test` | Every screen drawn with real data from the API |
 | Shared packages | `pnpm test` | Offline message queue, client, validation, contrast. Includes the Android screens, so set the variable above |
 | Types and lint | `pnpm typecheck`, `pnpm lint` | |
@@ -25,4 +25,6 @@ All test people are invented.
 
 ## Still to be done by hand
 
-On an emulator, done: install, sign in, chat, make and receive calls, leave the app during a call, record with consent, dark mode, large text. On a real phone, done: install, sign in, voice and video calls, earpiece and speaker, leaving the app during a call. Still to do: how calls sound to a person, Bluetooth, recording, a call with the app closed, April Voice, camera upload, TalkBack. With a Sarvam key: answers and speech in all four languages, and voice delay.
+On an emulator, done: install, sign in, chat, make and receive calls, leave the app during a call, record with consent, dark mode, large text. On a real phone, with the design before the garland, done: install, sign in, voice and video calls, earpiece and speaker, leaving the app during a call. Still to do: how calls sound to a person, Bluetooth, recording, a call with the app closed, April Voice, camera upload, TalkBack. With a Sarvam key: answers and speech in Malayalam and Hindi, translation, long recordings, and enough conversations to measure voice delay.
+
+Pictures for the README: `E2E_CHANNEL=chrome node tests/e2e/screenshots.mjs`. It needs a Sarvam key and makes about five paid calls.

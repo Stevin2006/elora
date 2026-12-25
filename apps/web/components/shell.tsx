@@ -33,7 +33,7 @@ export function Shell({ children }: { children: ReactNode }) {
   );
   const chatOpen = /^\/messages\/.+/.test(path);
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[5.75rem_minmax(0,1fr)]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[6.25rem_minmax(0,1fr)]">
       <a href="#main" className="sr-only z-50 rounded-control bg-fill px-4 py-2 text-on-primary focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
       <Rail path={path} me={me.data} />
       <div className="flex min-h-dvh min-w-0 flex-col">

@@ -1,0 +1,66 @@
+# Workflow test report
+
+25 December 2026, on one computer (16 cores) with the demo family. "Browser" means a test that uses the real pages in Chrome with one or more signed-in people. "Real Sarvam" means tried by hand against the paid service that day; the automatic tests use a local stand-in.
+
+## Results
+
+| Check | Result |
+|---|---|
+| Backend | 130 passed |
+| Security boundaries on the running stack | 28 passed |
+| Browser | 27 passed |
+| Android screens against the live API | 32 passed |
+| Shared packages | 28 passed |
+| Types, lint | Clean |
+| Android release build | Built, installed and used on an emulator |
+
+## Workflows
+
+**Works**: done from the real interface or API, including at least one failure or refusal where that matters. **Partly**: usable, with the gap named. **Off** or **Missing**: not available.
+
+| Workflow | State | How it was checked |
+|---|---|---|
+| Sign up, code, sign in, sign out | Works | Browser: new person, wrong password, sign-out closes every page. Codes are printed in the log; email sending is untried |
+| Staying signed in | Works | Browser: refresh, and eight tabs opened together |
+| Create a family, invite, join in an exact place | Works | Browser: a new person invites a parent, who joins |
+| Relationships and tree | Works | Backend over many relations; browser |
+| Relatives in other families | Works | Browser: found and named, but can't be messaged or read |
+| Posts, comments, reactions, photos | Works | Browser with two people; a post reaches only those chosen |
+| Direct and family chats, live | Works | Browser with two and three people; survives a lost connection |
+| Voice and video calls: accept, decline, end | Works | Browser with two people. On a real phone with the **previous** design |
+| Recording by consent | Works | Browser: starts only after both agree. Backend: withdrawing removes it |
+| Call transcripts | Partly | Backend with the stand-in. A long real recording hasn't been tried |
+| Notes from calls and chats | Works | Backend; real Sarvam on chats, with dates, and leaving quarrels out |
+| Asking April | Works | Backend, browser; real Sarvam in English and Tamil |
+| April can't reveal others' chats | Works | Security tests; real Sarvam, asking as an outsider |
+| April in family chats | Works | Backend with the stand-in |
+| April Voice | Works | Real Sarvam in a browser with recorded speech: answers aloud, stops when interrupted. Not judged with a person speaking |
+| Before-call briefings | Works | Backend, browser |
+| Stories: write, record, play | Works | Browser: one relative writes, another reads. Recording in backend tests |
+| Story translation | Partly | Backend with the stand-in only |
+| Rehearsal | Works | Browser; real Sarvam in text. Spoken rehearsal only with the stand-in |
+| April noticing a tense chat | Works | Backend; real Sarvam. Only the person who asked for it is told |
+| Shared talk with April | Partly | Backend with the stand-in. Not tried by two real people |
+| Alerts and reminders | Works | Browser, backend |
+| Search | Works | Browser, security tests |
+| Taking back permission | Works | Browser: April shut out of a chat. Backend: her index is cleared |
+| Voice enrolment | Partly | Consent steps tested with a development-only check |
+| Voice cloning | Off | No dependable check of who is speaking |
+| Push when the app is closed | Off | Needs a Firebase project |
+| Codes by SMS, recording a story on video | Missing | |
+
+## Speed of April Voice
+
+Three short conversations, from recognised question to first sound: 1.0, 1.4, 1.5, 1.5, 1.9 and 4.0 seconds. That's too few to state a typical figure. The target was 1.5.
+
+## Faults found and fixed that day
+
+| Fault | Fix |
+|---|---|
+| April stayed audible after being interrupted, because speech is made faster than it plays | Her turn lasts until it has been heard |
+| Several tabs opening together could fail to load or sign everyone out | Tabs wait and try again; a newer sign-in is never thrown away |
+| "Paatti" wasn't recognised as grandmother | Family words match by sound |
+| Notes repeated accusations from an argument | Quarrels are left out of notes |
+| April missed answers given in a reply to a question | She reads the lines around a match |
+| A reminder "on 2 January" lost its date | Dates like that are understood |
+| A Tamil or Malayalam reader's home page was half in English | Main screens and April's short lines are translated |

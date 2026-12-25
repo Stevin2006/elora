@@ -19,13 +19,17 @@ async function session(action: string, body: unknown = {}): Promise<Granted> {
   return res.json();
 }
 
-/** Refresh tokens rotate on use, so tabs take turns: two at once would look like a stolen token. */
+/**
+ * Refresh tokens rotate on use, so tabs take turns. Browsers only offer locks on https and localhost, so without them
+ * a tab may find another got there first, and waits a moment for the new cookie.
+ */
 async function renew(): Promise<string | null> {
-  const run = async (again = true): Promise<string | null> => {
+  const run = async (tries = 0): Promise<string | null> => {
     try {
       return keep(await session("refresh"));
     } catch (e) {
-      if (e instanceof ApiFailure && e.code === "refresh_raced" && again) return run(false);
+      const again = e instanceof ApiFailure && (e.code === "refresh_raced" ? tries < 6 : e.code === "session_ended" && tries < 1);
+      if (again) { await new Promise((r) => setTimeout(r, 150 * (tries + 1) + Math.random() * 200)); return run(tries + 1); }
       if (e instanceof ApiFailure && e.status === 401) { token = null; listeners.forEach((f) => f()); return null; }
       throw e;
     }

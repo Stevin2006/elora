@@ -2,7 +2,10 @@ import json
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from elora.april import orchestrator, retrieval
+from elora.april.orchestrator import parse_when
 from elora.april.retrieval import route
 
 from .conftest import dm, drain, say, sql
@@ -269,3 +272,37 @@ async def test_an_empty_model_answer_is_an_error_not_a_blank_reply(family):
     assert "event: error" in raw and "ai_empty" in raw and "event: done" not in raw
     raw = (await a.post("/april/ask/stream", {"text": "hello"})).decode()
     assert "event: done" in raw
+
+
+async def test_a_reply_is_found_with_its_question_but_not_when_its_author_said_no(family, stub):
+    _, (a, b, c) = await family("Asha", "Bala", "Chitra")
+    conv = await dm(a, b)
+    for u in (a, b):
+        await u.patch(f"/conversations/{conv}/settings", {"ai_consent": True})
+    for u, t in ((a, "How are the knee exercises going?"), (b, "Ten minutes. I am doing eight")):
+        await say(u, conv, t)
+    await drain()
+    await ask(a, "knee exercises")
+    assert "I am doing eight" in seen_by_model(stub) and "the person asking" in seen_by_model(stub)
+    stub.chats.clear()
+    await ask(c, "knee exercises")
+    assert "I am doing eight" not in seen_by_model(stub) and "knee exercises going" not in seen_by_model(stub)
+    await b.patch(f"/conversations/{conv}/settings", {"ai_consent": False})
+    stub.chats.clear()
+    await ask(a, "knee exercises")
+    assert "knee exercises going" in seen_by_model(stub) and "I am doing eight" not in seen_by_model(stub)
+
+
+@pytest.mark.parametrize("words", ["Remind me to order the album on 2 January", "remind me on January 2nd to order it"])
+def test_a_reminder_understands_a_named_day(words):
+    due = parse_when(words, "Asia/Kolkata")
+    assert (due.month, due.day) == (1, 2) and due > datetime.now(due.tzinfo)
+
+
+def test_family_words_match_however_they_are_spelt():
+    from elora.april.tools import SPOKEN, _sound
+    who = {w: {k for k, alts in SPOKEN.items() if _sound(w) in alts}
+           for w in ("paatti", "patti", "pati", "thaatha", "ammamma", "daddy", "nani", "அம்மா", "പാട്ട്")}
+    assert who["paatti"] == who["patti"] == who["pati"] == who["ammamma"] == who["nani"] == {"grandmother"}
+    assert who["thaatha"] == {"grandfather"} and who["daddy"] == {"father"}
+    assert who["அம்மா"] == {"mother"} and who["പാട്ട്"] == set()

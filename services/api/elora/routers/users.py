@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from pydantic import Field, field_validator
 from sqlalchemy import delete, inspect, select, update
 
+from ..april import briefing
 from ..authz import is_blocked, shares_family
 from ..deps import DB, Me
 from ..errors import ApiError, invalid, not_found
@@ -145,6 +146,8 @@ async def patch_me(body: ProfilePatch, me: Me, db: DB):
     if data:
         await db.execute(update(UserProfile).where(UserProfile.user_id == me.id).values(**data))
     await db.commit()
+    if "preferred_language" in data:
+        await briefing.touch(me.id)
     return await me_view(db, me.id)
 
 

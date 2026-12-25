@@ -1,20 +1,87 @@
-# Elora
+<p align="center"><img src="docs/screenshots/home.webp" alt="Elora's home page: relatives hang from a marigold garland, and April suggests calling Raghavan because his birthday is in 12 days" width="860"></p>
 
-**Closer hearts. Timeless bonds.**
+<h1 align="center">Elora</h1>
+<p align="center"><b>Closer hearts. Timeless bonds.</b><br>A private place for one family, across homes, cities and languages. Built for "Call Family More".</p>
+<p align="center"><a href="#the-problem">Problem</a> · <a href="#a-walk-through-elora">Walk through</a> · <a href="#start-it">Start</a> · <a href="#april-and-sarvam-ai">April and Sarvam</a> · <a href="#privacy-and-consent">Privacy</a> · <a href="#how-its-built">Architecture</a> · <a href="#testing">Testing</a> · <a href="docs/HACKATHON_DEMO.md">Demo and pitch</a> · <a href="docs/KNOWN_LIMITATIONS.md">Limits</a></p>
 
-A private social network for families, on the web and Android, with an assistant called April who helps people call and talk to their real relatives more.
+## The problem
 
-- **Roots**: a family tree across several families that works out exactly how any two people are related
-- **Moments and Connect**: a feed, chats, audio and video calls
-- **April**: answers from what you're allowed to see, with sources, and suggests what to ask before a call
-- **Heritage**: family stories recorded, transcribed and translated
-- **Rehearse and Reconnect**: practise a hard conversation; cool down after an argument
+Most of us mean to call home. Then it's late, or we can't think what to say beyond "Have you eaten?", or the last call ended badly. Family chats fill with forwards, grandparents' stories go unrecorded, and cousins become strangers.
 
-Interface in English, Tamil, Malayalam and Hindi.
+## What Elora does
 
-## Start
+Elora gives you a person to call and something real to ask them. An assistant called **April** remembers what your family lets her remember: the knee check-up, the promised photos, the birthday lunch. Then she gets out of the way, because the call is the point.
 
-You need Docker, plus `uv` for the demo data.
+Everything else supports that: a family tree that knows exactly how you're related, chats and calls, stories in the teller's own words, and quiet help before or after a hard conversation.
+
+## A walk through Elora
+
+Open any part. Every picture is the running app, with an invented family.
+
+<details open><summary><b>1. Know who to call, and what to ask</b></summary><br>
+
+Your relatives hang on a garland, and April suggests one to call today, with the reason. Before a call, April lists a few things worth asking about, each with where it came from. Only you see it.
+
+<img src="docs/screenshots/before-call.webp" alt="Before calling Kamala: her recipe, her knee check-up and the photos Ananya promised" width="820">
+</details>
+
+<details><summary><b>2. See how everyone is related</b></summary><br>
+
+The tree covers several families at once and follows marriages, adoption and step-relations. "Paternal aunt by marriage" is worked out by an algorithm, never guessed by a language model, and shown in English, Tamil, Malayalam or Hindi.
+
+<img src="docs/screenshots/tree.webp" alt="Three generations of the Iyer and Menon families" width="820">
+
+You can find a cousin in a family you've never met. Being related still doesn't let you read what they post.
+</details>
+
+<details><summary><b>3. Ask April, in your own language</b></summary><br>
+
+She answers only from what you're allowed to see, and each fact links to its source.
+
+<img src="docs/screenshots/april.webp" alt="April answers a question about Paatti's knee with two sources" width="560"> <img src="docs/screenshots/phone-april-tamil.webp" alt="April gives a grandmother's recipe in Tamil" width="250">
+</details>
+
+<details><summary><b>4. After an argument</b></summary><br>
+
+If you've turned check-ins on, April may notice that a chat became tense. She tells you alone, says she could be wrong, and never takes a side. The other person isn't told.
+
+<img src="docs/screenshots/checkin.webp" alt="A private note above a chat: some words may have hurt" width="820">
+</details>
+
+<details><summary><b>5. Practise the hard conversation first</b></summary><br>
+
+Every one-to-one chat has Rehearse. The partner is simulated and labelled on every line. Nothing reaches your relative.
+
+<img src="docs/screenshots/rehearsal.webp" alt="Practising how to tell Suresh about leaving a job, with a labelled simulated reply" width="820">
+</details>
+
+<details><summary><b>6. Keep the stories</b></summary><br>
+
+Record a grandparent or write it down. Stories are transcribed, translated and kept with the teller's name.
+
+<img src="docs/screenshots/stories.webp" alt="Family stories, including a recipe in Tamil" width="820">
+</details>
+
+<details><summary><b>7. On a phone, light or dark, in Tamil</b></summary><br>
+
+<img src="docs/screenshots/phone-home.webp" alt="Home on a phone" width="200"> <img src="docs/screenshots/phone-tamil.webp" alt="Home in Tamil" width="200"> <img src="docs/screenshots/phone-tree.webp" alt="Family tree on a phone" width="200"> <img src="docs/screenshots/phone-chat-dark.webp" alt="A chat in dark mode" width="200">
+</details>
+
+### All the features
+
+| Together | Family | April | Memory |
+|---|---|---|---|
+| Feed with photos, video, voice notes and polls | Tree across several families | Questions with sources | Recorded and written stories |
+| Direct, family and group chats, live | Exact kinship in four languages | Things to ask before a call | Transcripts and translations |
+| Voice and video calls | Find how any two people are related | Voice conversation you can interrupt | Family timeline |
+| Events, birthdays, reminders | Relatives in other families, if they allow it | Notes from calls, by consent | Voice archive |
+| Search and alerts | Invitations into an exact place in the tree | Rehearsals, check-ins and shared talks | Saved stories |
+
+[docs/WORKFLOW_TEST_REPORT.md](docs/WORKFLOW_TEST_REPORT.md) says how each was tested and what isn't finished.
+
+## Start it
+
+You need Docker, and [`uv`](https://docs.astral.sh/uv/) for the demo family.
 
 ```bash
 cp .env.example .env
@@ -26,23 +93,133 @@ docker compose up -d --build
 (cd services/api && uv sync) && scripts/dev.sh python database/seeds/demo.py
 ```
 
-Open http://localhost:3000 and sign in with an account from `database/seeds/demo_accounts.json`. Everyone in it is invented.
+Open http://localhost:3000. For April's writing and speech, put a [Sarvam AI](https://www.sarvam.ai) key in `.env` as `SARVAM_API_KEY` and run `docker compose up -d api worker`. This uses Sarvam credits. Without a key everything else works, and April shows matching quotes instead of writing.
 
-Everything except April's writing and speech works without any key. For those, put a Sarvam AI key in `.env` as `SARVAM_API_KEY`.
+| Demo account | Who | Try |
+|---|---|---|
+| `ananya@example.com` | Works in Bengaluru, on both sides of the family | Start here |
+| `kamala@example.com` | Her grandmother, reads Tamil | Answer Ananya's call in a second browser |
+| `suresh@example.com` | Her father, after last night's argument | See that he isn't told |
+| `ammini@example.com` | Her other grandmother, reads Malayalam | The app in Malayalam |
 
-## What works today
+The shared password is in [`demo_accounts.json`](database/seeds/demo_accounts.json). All 20 people are invented.
 
-[docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) says what's finished, what's a stand-in and what hasn't been tested. In short: the web app and backend are tested end to end. The Android app works on an emulator and on one real phone, calls included. April **hasn't been tried against the real Sarvam service**.
+<details><summary><b>Settings</b></summary><br>
 
-## Read more
+`.env.example` explains every setting. The ones you may need:
 
-| | |
+| Setting | For |
 |---|---|
-| [Demo script](docs/HACKATHON_DEMO.md) | [Requirements](docs/PRODUCT_REQUIREMENTS.md) |
-| [Architecture](docs/SYSTEM_ARCHITECTURE.md) | [Database](docs/DATABASE_SCHEMA.md) |
-| [Family graph](docs/FAMILY_GRAPH.md) | [API](docs/API_REFERENCE.md) |
-| [April](docs/APRIL_ARCHITECTURE.md) | [Retrieval](docs/RAG_PIPELINE.md) |
-| [Voice and calls](docs/VOICE_PIPELINE.md) | [Voice consent](docs/VOICE_CONSENT_PROTOCOL.md) |
-| [Rehearsal](docs/SIMULATION_ENGINE.md) | [Reconnect](docs/RECONCILIATION_ENGINE.md) |
-| [Security](docs/SECURITY_MODEL.md) | [Privacy](docs/PRIVACY_MODEL.md) |
-| [Running and deploying](docs/DEPLOYMENT.md) | [Testing](docs/TESTING.md) |
+| `SARVAM_API_KEY` | April's writing, speech and search by meaning |
+| `NEXT_PUBLIC_API_URL`, `WEB_ORIGIN` | Using another address. `scripts/set-address.sh` sets them for your network |
+| `SMTP_*` | Sending sign-in codes by email. Otherwise they're printed in the API's log |
+</details>
+
+<details><summary><b>Android app</b></summary><br>
+
+```bash
+scripts/set-address.sh
+```
+```bash
+scripts/build-android.sh
+```
+
+The installable file appears in `apps/mobile/apk`. The phone must be on the same network. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+</details>
+
+<details><summary><b>Putting it on a server</b></summary><br>
+
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has a production configuration with nginx. It has been checked for errors, but Elora hasn't been deployed yet.
+</details>
+
+## April and Sarvam AI
+
+| Sarvam product | Model | What it does in Elora |
+|---|---|---|
+| Chat | `sarvam-105b` | Answers, notes from calls and chats, rehearsal partner, calm rewording |
+| Chat for conversation | `sarvam-105b-conversations` | Replies in a spoken conversation |
+| Speech to text | `saaras:v4` | April Voice, call transcripts, recorded stories |
+| Text to speech | `bulbul:v3` | April's voice, and a different stock voice for the rehearsal partner |
+| Embeddings | `embeddinggemma-2` | Search by meaning across four languages |
+| Translation | `sarvam-translate:v1` | Stories in the reader's language |
+
+All of it goes through one file, [`provider.py`](services/api/elora/april/provider.py).
+
+```mermaid
+sequenceDiagram
+  participant You
+  participant E as Elora
+  participant DB as Database
+  participant S as Sarvam
+  You->>E: What did Paatti say about her knee?
+  E->>DB: Search only what you may see and April may read
+  DB-->>E: A call transcript, a chat message and its reply
+  E->>S: Question and those lines
+  S-->>E: Answer that names its sources
+  E->>E: Drop any source that doesn't exist
+  E-->>You: Answer, with links to open
+```
+
+April can prepare a reminder, a message or a call. She can't send one: you confirm it.
+
+## Privacy and consent
+
+```mermaid
+flowchart TD
+  a[A message is written] --> b{Did its author let April<br/>read this chat?}
+  b -->|no, the default| c[April never stores or sees it]
+  b -->|yes| d[It can be searched]
+  d --> e{Is the person asking<br/>in this chat?}
+  e -->|no| f[Never found]
+  e -->|yes| g[Can be used, with a link to it]
+  d --> h[Author changes their mind] --> c
+```
+
+- **Being related grants nothing.** It shows a name and a relationship, not posts or messages.
+- **These rules are in the database queries**, not in a prompt, so April can't be talked out of them.
+- **Recording needs everyone on the call.** One person withdrawing stops it and removes their part.
+- **April never speaks as a relative.** Voice cloning has a consent process but is switched off, because there's no reliable way yet to check who is speaking.
+- **When someone describes harm**, April stops suggesting contact and shows helplines.
+- **Not end-to-end encrypted.** April reads what people allow her to on the server.
+
+More in [Privacy](docs/PRIVACY_MODEL.md), [Voice consent](docs/VOICE_CONSENT_PROTOCOL.md) and [Security](docs/SECURITY_MODEL.md).
+
+## How it's built
+
+```mermaid
+flowchart LR
+  web[Web<br/>Next.js] & android[Android<br/>Expo] --> api[API<br/>FastAPI]
+  web & android <-->|calls| lk[LiveKit]
+  api --> pg[(PostgreSQL<br/>text and meaning search)]
+  api --> redis[(Redis)]
+  worker[Worker<br/>Celery] --> pg & s3[(Files<br/>MinIO)]
+  worker -->|copies the tree| neo[(Neo4j)]
+  api & worker --> sarvam[Sarvam AI]
+```
+
+| Folder | Holds |
+|---|---|
+| `services/api/elora` | API, April, calls, jobs |
+| `apps/web`, `apps/mobile` | The two apps |
+| `packages` | Shared colours, types, words and logic |
+| `database`, `tests` | Migrations, demo family, security and browser tests |
+
+[System architecture](docs/SYSTEM_ARCHITECTURE.md) · [Decisions](docs/ARCHITECTURE_DECISIONS.md) · [April](docs/APRIL_ARCHITECTURE.md) · [Search](docs/RAG_PIPELINE.md) · [Family graph](docs/FAMILY_GRAPH.md) · [Voice](docs/VOICE_PIPELINE.md) · [Rehearsal](docs/SIMULATION_ENGINE.md) · [Reconnect](docs/RECONCILIATION_ENGINE.md) · [Database](docs/DATABASE_SCHEMA.md) · [API](docs/API_REFERENCE.md)
+
+## Testing
+
+| Check, 25 December 2026 | Result |
+|---|---|
+| Backend | 130 passed |
+| Security boundaries on the running stack | 28 passed |
+| Browser, with up to three people at once | 27 passed |
+| Android screens against the live API | 32 passed |
+| Shared packages | 28 passed |
+
+Automatic tests use a stand-in for Sarvam. Questions, notes, rehearsal and April Voice were also tried against the real service. [The workflow report](docs/WORKFLOW_TEST_REPORT.md) lists every workflow, what was only partly tested, and the faults found.
+
+Commands and stand-ins are in [docs/TESTING.md](docs/TESTING.md).
+
+## What to know before relying on it
+
+This is a working prototype, not a finished service. Tamil, Malayalam and Hindi wording needs native readers. Push notifications, SMS codes and voice cloning aren't available. It hasn't been deployed, load tested or legally reviewed. The full list is in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).

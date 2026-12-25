@@ -56,6 +56,19 @@ async def touch(*user_ids) -> None:
         await p.execute()
 
 
+# Short lines of April's own, in the reader's language. Not yet read by a native speaker.
+WORDS = {
+    "en-IN": {"today": "Their birthday is today", "tomorrow": "Their birthday is tomorrow",
+              "days": "Their birthday is in {n} days", "soon": "{title} is coming up", "posted": "Posted"},
+    "ta-IN": {"today": "இன்று பிறந்தநாள்", "tomorrow": "நாளை பிறந்தநாள்", "days": "பிறந்தநாளுக்கு இன்னும் {n} நாட்கள்",
+              "soon": "விரைவில்: {title}", "posted": "பதிவு"},
+    "ml-IN": {"today": "ഇന്ന് പിറന്നാൾ", "tomorrow": "നാളെ പിറന്നാൾ", "days": "പിറന്നാളിന് ഇനി {n} ദിവസം",
+              "soon": "ഉടൻ: {title}", "posted": "പോസ്റ്റ്"},
+    "hi-IN": {"today": "आज जन्मदिन है", "tomorrow": "कल जन्मदिन है", "days": "जन्मदिन में {n} दिन बाकी",
+              "soon": "जल्द ही: {title}", "posted": "पोस्ट"},
+}
+
+
 async def build(db: AsyncSession, me: uuid.UUID, person_id: uuid.UUID, *, fresh: bool = False) -> Briefing:
     person = await require_person(db, me, person_id)  # permission first, even on a cache hit
     pref = await db.get(PersonPreference, (me, person_id))
@@ -77,6 +90,7 @@ async def build(db: AsyncSession, me: uuid.UUID, person_id: uuid.UUID, *, fresh:
 async def _compute(db: AsyncSession, me: uuid.UUID, person) -> Briefing:
     from ..views import kin_lookup
     kin = await kin_lookup(db, me)
+    said = WORDS.get(kin.language, WORDS["en-IN"])
     rels = kin.graph.relationships(kin.me, person.id, limit=1) if kin.me else []
     today = now().date()
     items: list[BriefItem] = []
@@ -100,20 +114,20 @@ async def _compute(db: AsyncSession, me: uuid.UUID, person) -> Briefing:
                     Post.body != "").order_by(Post.created_at.desc()).limit(3)):
                 days = (now() - p.created_at).days
                 big = p.type in ("ANNOUNCEMENT", "MILESTONE")
-                items.append(BriefItem(kind="POST", text=f"Posted: “{p.body[:140]}”", link=f"/posts/{p.id}",
+                items.append(BriefItem(kind="POST", text=f"{said['posted']}: “{p.body[:140]}”", link=f"/posts/{p.id}",
                                        source_id=p.id, when=p.created_at, score=(0.7 if big else 0.5) * (1 - days / 42)))
         shared = await retrieval.shared_family_ids(db, me, person.user_id)
         for e in await db.scalars(select(FamilyEvent).where(
                 event_visible(me), FamilyEvent.family_network_id.in_(shared), FamilyEvent.starts_at > now(),
                 FamilyEvent.starts_at < now() + timedelta(days=30)).order_by(FamilyEvent.starts_at).limit(2)):
             days = (e.starts_at - now()).days
-            items.append(BriefItem(kind="EVENT", text=f"{e.title} is coming up", link="/events", source_id=e.id,
+            items.append(BriefItem(kind="EVENT", text=said["soon"].format(title=e.title), link="/events", source_id=e.id,
                                    when=e.starts_at, score=0.7 - days / 100))
     if person.birth_date and not person.is_deceased:
         from ..routers.events import next_occurrence
         away = (next_occurrence(person.birth_date, today) - today).days
         if away <= 14:
-            text = "Their birthday is today" if away == 0 else f"Their birthday is in {away} day{'s' * (away != 1)}"
+            text = said["today"] if away == 0 else said["tomorrow"] if away == 1 else said["days"].format(n=away)
             items.append(BriefItem(kind="BIRTHDAY", text=text, link="/events", source_id=person.id, score=1.1 - away / 50))
     items.sort(key=lambda i: i.score, reverse=True)
     return Briefing(person_id=person.id, person_name=person.display_name,

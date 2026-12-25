@@ -12,7 +12,7 @@ import { ActivityIndicator, Animated, Modal, Pressable, RefreshControl, ScrollVi
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
-import { say, useToast } from "@/lib/data";
+import { say, useT, useToast } from "@/lib/data";
 import { closeProblem, problem, useProblems } from "@/lib/problem";
 import { Heart } from "./marks";
 
@@ -47,10 +47,10 @@ export function Card({ children, onPress, tone, style, label }: { children: Reac
   return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [box, pressed && { opacity: 0.75 }, style]}>{children}</Pressable> : <View style={[box, style]}>{children}</View>;
 }
 export function Screen({ title, intro, back, actions, children, onRefresh, bare, footer, scrollRef, under }: { under?: ReactNode; title?: string; intro?: string; back?: boolean; actions?: ReactNode; children: ReactNode; onRefresh?: () => Promise<unknown>; bare?: boolean; footer?: ReactNode; scrollRef?: Ref<ScrollView> }) {
-  const c = useC(), edge = useSafeAreaInsets(), router = useRouter(), [busy, setBusy] = useState(false);
+  const c = useC(), edge = useSafeAreaInsets(), t = useT(), router = useRouter(), [busy, setBusy] = useState(false);
   const head = (title || back || actions) && <Row gap={4} style={{ paddingHorizontal: back ? 8 : 20, paddingTop: 10, paddingBottom: 8, minHeight: 60 }}>
     {back && <IconBtn label="Back" icon={ArrowLeft} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />}
-    <View style={{ flex: 1 }}>{!!title && <T heading weight={700} size={back ? 22 : 30} lines={2}>{title}</T>}</View>{actions}</Row>;
+    <View style={{ flex: 1 }}>{!!title && <T heading weight={700} size={back ? 22 : 30} lines={2}>{t(title)}</T>}</View>{actions}</Row>;
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: edge.top }}>{head}{under}
       {bare ? children : <KeyboardAwareScrollView ref={scrollRef as never} bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: under ? 16 : 0, paddingBottom: 36 + (footer ? 0 : edge.bottom), gap: 18 }}
@@ -62,13 +62,13 @@ export function Screen({ title, intro, back, actions, children, onRefresh, bare,
 // ---- controls
 type Tone = "solid" | "soft" | "quiet" | "danger";
 export function Button({ title, icon: Icon, onPress, tone = "solid", busy, disabled, small, style }: { title: string; icon?: LucideIcon; onPress?: () => void; tone?: Tone; busy?: boolean; disabled?: boolean; small?: boolean; style?: StyleProp<ViewStyle> }) {
-  const c = useC(), off = disabled || busy;
+  const c = useC(), t = useT(), said = t(title), off = disabled || busy;
   const [bg, fg] = { solid: [c.fill, c.onPrimary], soft: [c.tint, c.onTint], quiet: ["transparent", c.primary], danger: [c.isDark ? "#36161A" : "#FBE8E8", c.error] }[tone] as [string, string];
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress} hitSlop={small ? 4 : 0}
       style={({ pressed }) => [{ minHeight: small ? 42 : 50, borderRadius: radius.control, backgroundColor: bg, paddingHorizontal: small ? 14 : 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, opacity: off ? 0.5 : pressed ? 0.8 : 1 }, style]}>
       {busy ? <ActivityIndicator size="small" color={fg} /> : Icon && <Icon size={small ? 18 : 20} color={fg} />}
-      <Text maxFontSizeMultiplier={1.5} numberOfLines={1} style={{ fontFamily: face(title, 600), fontSize: small ? 16 : 17, color: fg, flexShrink: 1 }}>{title}</Text>
+      <Text maxFontSizeMultiplier={1.5} numberOfLines={1} style={{ fontFamily: face(said, 600), fontSize: small ? 16 : 17, color: fg, flexShrink: 1 }}>{said}</Text>
     </Pressable>
   );
 }
@@ -90,8 +90,8 @@ export function Pick<V extends string>({ label, value, options, onChange }: { la
     <Sheet open={open} onClose={() => setOpen(false)} title={label}><View>{options.map(([v, n]) => <Pressable key={v} accessibilityRole="radio" accessibilityState={{ checked: v === value }} onPress={() => { onChange(v); setOpen(false); }} style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12 }}><T weight={v === value ? 600 : 400} style={{ flex: 1 }}>{n}</T>{v === value && <Check size={21} color={c.primary} />}</Pressable>)}</View></Sheet></>;
 }
 export function Chips<V extends string>({ value, options, onChange, label }: { value: V; options: readonly (readonly [V, string])[]; onChange: (v: V) => void; label: string }) {
-  const c = useC();
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} style={{ flexGrow: 0, marginHorizontal: -20 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 20 }}>{options.map(([v, n]) => <Pressable key={v} accessibilityRole="radio" accessibilityState={{ checked: v === value }} onPress={() => onChange(v)} hitSlop={3} style={{ minHeight: 42, borderRadius: radius.control, paddingHorizontal: 14, justifyContent: "center", backgroundColor: v === value ? c.tint : "transparent" }}><T size={16} weight={600} color={v === value ? "onTint" : "muted"}>{n}</T></Pressable>)}</ScrollView>;
+  const c = useC(), t = useT();
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} style={{ flexGrow: 0, marginHorizontal: -20 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 20 }}>{options.map(([v, n]) => <Pressable key={v} accessibilityRole="radio" accessibilityState={{ checked: v === value }} onPress={() => onChange(v)} hitSlop={3} style={{ minHeight: 42, borderRadius: radius.control, paddingHorizontal: 14, justifyContent: "center", backgroundColor: v === value ? c.tint : "transparent" }}><T size={16} weight={600} color={v === value ? "onTint" : "muted"}>{t(n)}</T></Pressable>)}</ScrollView>;
 }
 export function Toggle({ label, hint, value, onChange, disabled }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   const c = useC();

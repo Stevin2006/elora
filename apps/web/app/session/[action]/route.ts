@@ -38,7 +38,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ action: st
     const refresh_token = jar.get(COOKIE)?.value;
     if (!refresh_token) return problem(401, "signed_out", "Sign in to continue.");
     res = await call("refresh", { refresh_token });
-    if (res.status === 401) jar.delete({ name: COOKIE, path: "/session" });
+    // The cookie stays on a 401: this request may carry an old one while another tab has just stored a good one.
   } else if (SIGN_IN[action]) {
     res = await call(SIGN_IN[action], await req.json().catch(() => ({})));
   } else return problem(404, "not_found", "Not found");

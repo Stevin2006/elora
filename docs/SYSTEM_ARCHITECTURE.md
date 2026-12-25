@@ -49,20 +49,7 @@ The outbox means a crash can't lose work: either both the change and its follow-
 
 ## Decisions
 
-| Decision | Why | Cost |
-|---|---|---|
-| One backend package instead of six services | One permission model and one transaction; small team | The API and voice sessions scale together until split. `worker` is already a separate process |
-| PostgreSQL is the authority, Neo4j a copy | A graph outage or lag can't change who sees what | Two stores. PostgreSQL alone works if `NEO4J_URI` is empty |
-| Permission rules are SQL predicates in `authz.py` | Pages, search and April can't disagree | Queries are longer |
-| Kinship is a plain algorithm | A language model would get "second cousin once removed" wrong with confidence | Terms are maintained by hand in four languages |
-| Embeddings and full text in PostgreSQL | Permission joins happen inside the search | One very large network would need partitioning |
-| Each client uploads its own call track | Speakers are certain, no diarisation guesswork, and consent is per person | If an app is killed mid-call its track is lost |
-| April's voice loop is our own state machine | Needed exact control of interruption and of what was actually heard | No LiveKit Agents, TEN VAD or Smart Turn; speech detection is Sarvam's |
-| Web refresh token lives in an httpOnly cookie | A script injection can't steal the session | A small Next.js route sits between the browser and the API |
-| A fixed left sidebar on computers, a five-tab dock on phones | The user asked for it after trying a dock everywhere. All 14 places are named and grouped, with Simulations and Reconnect folded under April | Takes 16rem of width. Phones reach the rest from Profile |
-| Sub-sections live in the address (`?view=`), from one list in `apps/web/lib/nav.ts` | Each can be linked to, and going back works. The sidebar and the row on each page can't disagree | A new sub-section needs a line in that list |
-| `/april/suggestion` picks one relative to call | Uses the same permission checks and per-person limits as briefings, with no language model | It reads up to eight cached briefings |
-| One pop-up for problems, with Close, on web and Android | People notice it, and it waits until it has been read. The same message is never stacked | It interrupts, so hints about a single form field stay beside the field |
+What was chosen, why and at what cost: [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md).
 
 ## If parts are missing
 

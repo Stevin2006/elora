@@ -45,7 +45,7 @@ Up to five items ranked by type, importance, age and nearness of dates: promises
 
 ## Memories
 
-With permission, April extracts facts from a call or chat. Each keeps the exact words it rests on and a confidence score; health facts need separate consent. You can correct or delete any of them. Deleting the source deletes memories that relied only on it.
+With permission, April notes facts from a call or chat: plans, promises, things to follow up. The model sees numbered lines and answers with short plain notes that name a line; the code checks the line and works out the date. Arguments are left out. From a tense chat only promises and dated plans are kept. Each keeps the exact words it rests on and a confidence score; health facts need separate consent. You can correct or delete any of them. Deleting the source deletes memories that relied only on it.
 
 ## Tone
 

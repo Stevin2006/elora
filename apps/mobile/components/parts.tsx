@@ -52,7 +52,7 @@ export function Clip({ url, ms, onDark }: { url: string; ms?: number | null; onD
 }
 function Movie({ url, height }: { url: string; height: number }) { const p = useVideoPlayer(url); return <VideoView player={p} style={{ width: "100%", height, borderRadius: 10, backgroundColor: "#000" }} nativeControls contentFit="contain" />; }
 export function Gallery({ media, onDark, wide }: { media: Media[]; onDark?: boolean; wide?: number }) {
-  const [open, setOpen] = useState<number | null>(null), win = useWindowDimensions(), c = useC(), w = wide ?? win.width - 76;
+  const [open, setOpen] = useState<number | null>(null), win = useWindowDimensions(), c = useC(), w = wide ?? win.width - 40;
   const photos = media.filter((m) => m.kind === "IMAGE"), one = photos.length === 1;
   return <View style={{ gap: 8 }}>
     {photos.length > 0 && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>{photos.map((m, i) => { const pw = one ? w : (w - 5) / 2, h = one ? Math.min(w * 1.15, w * ((m.height ?? 3) / (m.width ?? 4))) : pw; return <Pressable key={m.id} accessibilityRole="imagebutton" accessibilityLabel={m.description || "Photo. Open full size"} onPress={() => setOpen(i)}>{m.url ? <Image source={{ uri: one ? m.url : (m.thumb_url ?? m.url), cacheKey: `${m.id}${one}` }} style={{ width: pw, height: h, borderRadius: 10, backgroundColor: c.sunken }} contentFit="cover" transition={200} /> : <Skeleton height={h} style={{ width: pw }} />}</Pressable>; })}</View>}
@@ -124,5 +124,5 @@ export const hair = StyleSheet.hairlineWidth;
 /** The other sections of a place, as on the web: the first is the one you're in. */
 export function Sections({ here, others }: { here: string; others: readonly (readonly [string, string])[] }) {
   const c = useC(), t = useT(), router = useRouter();
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: c.line }} contentContainerStyle={{ gap: 24, paddingHorizontal: 20 }}><View style={{ minHeight: 46, justifyContent: "center", borderBottomWidth: 3, borderBottomColor: c.fill }}><T weight={600}>{t(here)}</T></View>{others.map(([name, to]) => <Pressable key={to} accessibilityRole="link" onPress={() => router.push(go(to))} style={{ minHeight: 46, justifyContent: "center", borderBottomWidth: 3, borderBottomColor: "transparent" }}><T weight={600} color="muted">{t(name)}</T></Pressable>)}</ScrollView>;
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, minHeight: 47, borderBottomWidth: 1, borderBottomColor: c.line }} contentContainerStyle={{ gap: 24, paddingHorizontal: 20 }}><View style={{ minHeight: 46, justifyContent: "center", borderBottomWidth: 3, borderBottomColor: c.fill }}><T weight={600}>{t(here)}</T></View>{others.map(([name, to]) => <Pressable key={to} accessibilityRole="link" onPress={() => router.push(go(to))} style={{ minHeight: 46, justifyContent: "center", borderBottomWidth: 3, borderBottomColor: "transparent" }}><T weight={600} color="muted">{t(name)}</T></Pressable>)}</ScrollView>;
 }

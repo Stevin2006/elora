@@ -28,3 +28,13 @@ async def test_circle_orders_by_last_talk_and_leaves_out_strangers(family):
     assert [r["person"]["name"] for r in await stranger.get("/april/circle")] == ["Yash"]
     await a.put(f"/people/{rows[1]['person']['id']}/preferences", {"nudges": False, "briefings": True})
     assert [r["person"]["name"] for r in await a.get("/april/circle")] == ["Chitra"]
+
+
+async def test_a_briefing_follows_the_readers_language(family):
+    fam, (a, b) = await family("Asha", "Bala")
+    await b.post("/posts", {"body": "New house keys", "type": "MILESTONE", "audience": {"family_ids": [fam["id"]]}})
+    texts = [i["text"] for i in (await a.get(f"/april/briefing/{b.person}"))["items"]]
+    assert "Posted: “New house keys”" in texts
+    await a.patch("/users/me", {"preferred_language": "ta-IN"})
+    texts = [i["text"] for i in (await a.get(f"/april/briefing/{b.person}"))["items"]]
+    assert "பதிவு: “New house keys”" in texts

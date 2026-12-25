@@ -257,8 +257,10 @@ KIN_WORDS = {
     "mother": {"mom", "mum", "mummy", "amma", "mother", "maa", "அம்மா", "അമ്മ", "माँ", "मम्मी"},
     "brother": {"brother", "anna", "thambi", "chettan", "bhai", "அண்ணன்", "தம்பி"},
     "sister": {"sister", "akka", "thangai", "chechi", "didi", "அக்கா", "தங்கை"},
-    "grandmother": {"grandma", "grandmother", "granny", "paati", "nani", "dadi", "ammamma", "பாட்டி", "മുത്തശ്ശി"},
-    "grandfather": {"grandpa", "grandfather", "thatha", "nana", "dada", "appooppan", "தாத்தா"},
+    "grandmother": {"grandma", "grandmother", "granny", "paati", "nani", "dadi", "ammamma", "ammachi", "muthassi", "பாட்டி", "அம்மாச்சி",
+                    "മുത്തശ്ശി", "അമ്മൂമ്മ", "അമ്മമ്മ", "दादी", "नानी"},
+    "grandfather": {"grandpa", "grandfather", "thatha", "nana", "dada", "appooppan", "muthachan", "தாத்தா", "മുത്തച്ഛൻ", "അപ്പൂപ്പൻ",
+                    "दादा", "नाना"},
     "uncle": {"uncle", "mama", "chacha", "chithappa", "periyappa", "மாமா"},
     "aunt": {"aunt", "aunty", "auntie", "athai", "chithi", "mausi", "bua", "அத்தை", "சித்தி"},
     "cousin": {"cousin", "cousins"}, "wife": {"wife"}, "husband": {"husband"}, "son": {"son"},
@@ -266,10 +268,19 @@ KIN_WORDS = {
 }
 
 
+def _sound(word: str) -> str:
+    """Paatti, paati and patti are one word: spellings in English letters differ mostly in doubled letters."""
+    return re.sub(r"([a-z])\1+", r"\1", word)
+
+
+SPOKEN = {kin: {_sound(w) for w in alts} for kin, alts in KIN_WORDS.items()}
+
+
 def mentioned(kin: KinLookup, text: str) -> list[Person]:
     """People named, or referred to by a kinship word, that this user is allowed to know about."""
     words = set(re.findall(r"[^\W_]+", text.casefold(), re.UNICODE)) | {w.strip("?.,!'’") for w in text.split()}
-    kins = {k for k, alts in KIN_WORDS.items() if alts & words}
+    sounds = {_sound(w) for w in words}
+    kins = {k for k, alts in SPOKEN.items() if alts & sounds}
     out, by_kin = [], []
     for p in kin.people.values():
         if p.id == kin.me:

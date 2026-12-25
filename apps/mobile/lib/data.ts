@@ -1,7 +1,7 @@
 import { problem } from "./problem";
 import { ApiFailure, ok } from "@elora/api-client";
 import { translate } from "@elora/core";
-import type { Conversation, Media, StoryCategory } from "@elora/shared-types";
+import type { Conversation, Me, Media, StoryCategory } from "@elora/shared-types";
 import { fileProblem } from "@elora/validation";
 import { QueryClient, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
@@ -27,7 +27,9 @@ export const useNotifications = () => useQuery({ queryKey: ["notifications"], qu
 export const useAprilStatus = () => useQuery({ queryKey: ["april", "status"], queryFn: () => ok(api.GET("/api/v1/april/status")), staleTime: 600_000 });
 export const useBriefing = (person?: string | null) => useQuery({ queryKey: ["briefing", person], enabled: !!person, queryFn: () => ok(api.GET("/api/v1/april/briefing/{person_id}", { params: { path: { person_id: person! } } })) });
 export const useRelatives = () => { const me = useMe().data; return (useTree().data?.nodes ?? []).filter((n) => n.user_id && n.user_id !== me?.id); };
-export function useT() { const lang = useMe().data?.preferred_language; return (s: string) => translate(s, lang); }
+/** The language is read only if it's already known: buttons also appear before anyone signs in. */
+export const useLang = () => useQuery<Me>({ queryKey: ["me"], enabled: false, queryFn: () => ok(api.GET("/api/v1/users/me")) }).data?.preferred_language ?? "en-IN";
+export function useT() { const lang = useLang(); return (s: string) => translate(s, lang); }
 
 /** A write that shows the server's message on failure and refreshes what it touched. */
 export function useAct<V, R>(fn: (v: V) => Promise<R>, o: { refresh?: QueryKey[]; done?: string; onDone?: (r: R, v: V) => void } = {}) {

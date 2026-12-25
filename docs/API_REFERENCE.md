@@ -18,6 +18,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `POST` | `/api/v1/april/ask/stream` | Server-sent events: `start` {session_id, route}, `delta` {text}, `done` AprilLine, or `error`. | `Ask` |  |
 | `POST` | `/api/v1/april/speak` | April's own synthetic voice, reading one of her replies back. | `SpeakIn` |  |
 | `GET` | `/api/v1/april/suggestion` | Who to call next, and one thing to ask about. Only ever shown to the caller. |  |  |
+| `GET` | `/api/v1/april/circle` | The closest relatives, most recently talked to first. Only ever shown to the caller, and never as a score. |  | list of `Near` |
 | `GET` | `/api/v1/april/briefing/{person_id}` | Get Briefing |  | `Briefing` |
 | `POST` | `/api/v1/april/catch-up/{conversation_id}` | A private summary for one member, from the last two weeks of messages whose authors let April read them. |  | `CatchUp` |
 | `POST` | `/api/v1/april/briefing/{person_id}/speak` | Speak Briefing |  |  |
