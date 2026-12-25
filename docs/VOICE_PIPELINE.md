@@ -1,0 +1,54 @@
+# Voice
+
+## April Voice
+
+```mermaid
+stateDiagram-v2
+  [*] --> LISTENING
+  LISTENING --> USER_SPEAKING
+  USER_SPEAKING --> THINKING: finished speaking
+  THINKING --> ASSISTANT_SPEAKING: first sentence ready
+  ASSISTANT_SPEAKING --> LISTENING: done
+  ASSISTANT_SPEAKING --> INTERRUPTED: you speak
+  THINKING --> INTERRUPTED: you speak
+  INTERRUPTED --> USER_SPEAKING
+  LISTENING --> RECONNECTING: speech service dropped
+  RECONNECTING --> LISTENING
+  LISTENING --> ENDED
+```
+
+1. The app streams microphone audio (16 kHz) to `/ws/april-voice`.
+2. Sarvam's realtime recognition returns partial and final text.
+3. April waits 0.05 s if the sentence sounds complete, 0.25 s if unclear, 0.9 s if it ended on something like "and".
+4. The usual retrieval runs, then the reply streams from the model.
+5. Each finished sentence goes to speech at once, so she starts before the whole reply is written.
+
+**Interrupting.** Every reply has a number. When you speak, the number changes and any late audio with the old one is thrown away. The saved conversation holds only the sentences you actually heard.
+
+**On Android** this is half-duplex: while April speaks the microphone sends silence, and you tap to interrupt. Phone echo would otherwise make her interrupt herself.
+
+Each stage is timed (`elora_voice_stage_seconds` in Prometheus). The median target is 1.5 s. **It hasn't been measured**, because that needs a real Sarvam key.
+
+## Calls
+
+Audio and video go through LiveKit. The API creates the room and issues a short token only to people in the chat. A call rings for a limited time, and a sweep closes calls whose participants vanished.
+
+```mermaid
+sequenceDiagram
+  participant A as Caller
+  participant API
+  participant B as Relative
+  A->>API: Ask to record, with a reason
+  API-->>B: Request shown, nothing recorded yet
+  B->>API: Agrees, choosing what for
+  API-->>A: Recording active
+  Note over A,B: Each app records only its own microphone
+  B->>API: Withdraws
+  API-->>A: Recording stops for both
+```
+
+Four separate permissions: recording, transcription, AI memory and health memory. After the call each track is transcribed on its own, so speaker names are certain. Memories are then extracted for each person who allowed it. Withdrawing later deletes that person's recording and transcript lines, and everyone's memories from that call.
+
+## Stories
+
+Recordings are split with ffmpeg and transcribed in pieces under Sarvam's 30-second limit. The narrator's own words stay as the original; summaries and translations are marked as made by AI.

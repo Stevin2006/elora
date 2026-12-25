@@ -1,0 +1,280 @@
+"""Hybrid retrieval. Authorisation is part of the SQL that produces candidates, not a filter applied afterwards."""
+import re
+import time
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import and_, exists, func, literal, or_, select, union_all
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+
+from ..authz import event_visible, family_ids, message_visible, not_blocked, post_visible, story_visible
+from ..errors import ApiError
+from ..models import (
+    Call,
+    CallParticipant,
+    CallTranscript,
+    Comment,
+    ConsentRecord,
+    Conversation,
+    ConversationMember,
+    FamilyEvent,
+    FamilyMembership,
+    Memory,
+    Message,
+    Post,
+    PostAudience,
+    PrivacySettings,
+    SearchDocument,
+    Story,
+    TranscriptSegment,
+)
+from ..observability import RETRIEVAL_LATENCY
+from ..security import now
+from . import provider
+
+D = SearchDocument
+
+
+@dataclass(frozen=True)
+class Scope:
+    """`conversation_id` set means the answer will be read by a whole group, so only shared sources qualify."""
+
+    user_id: uuid.UUID
+    conversation_id: uuid.UUID | None = None
+
+
+@dataclass
+class Evidence:
+    ref: str
+    type: str
+    id: uuid.UUID
+    text: str
+    when: datetime | None = None
+    author_id: uuid.UUID | None = None
+    author: str = ""
+    title: str = ""
+    link: str = ""
+    inferred: bool = False
+    score: float = 0
+
+
+@dataclass
+class Filters:
+    since: datetime | None = None
+    until: datetime | None = None
+    author_ids: set[uuid.UUID] = field(default_factory=set)
+    types: set[str] = field(default_factory=set)
+
+
+def _ai_posts_ok(author):
+    s = aliased(PrivacySettings)
+    return exists().where(s.user_id == author, s.ai_use_posts.is_(True))
+
+
+def _author_consents():
+    m = aliased(ConversationMember)
+    return exists().where(m.conversation_id == Message.conversation_id, m.user_id == Message.sender_id,
+                          m.ai_consent.is_(True), m.left_at.is_(None))
+
+
+def allowed_documents(scope: Scope, types: set[str] | None = None):
+    """Subquery of (document id, author id) the reader is entitled to have April use."""
+    me = scope.user_id
+    if scope.conversation_id:
+        return _group_documents(scope.conversation_id)
+    c = aliased(ConsentRecord)
+    parts = {
+        "POST": select(D.id, Post.author_id.label("author")).join(Post, Post.id == D.source_id).where(
+            D.source_type == "POST", post_visible(me), _ai_posts_ok(Post.author_id)),
+        "COMMENT": select(D.id, Comment.author_id).join(Comment, Comment.id == D.source_id).join(
+            Post, Post.id == Comment.post_id).where(
+            D.source_type == "COMMENT", Comment.deleted_at.is_(None), post_visible(me),
+            not_blocked(me, Comment.author_id), _ai_posts_ok(Comment.author_id)),
+        "MESSAGE": select(D.id, Message.sender_id).join(Message, Message.id == D.source_id).where(
+            D.source_type == "MESSAGE", Message.deleted_at.is_(None), message_visible(me), _author_consents(),
+            not_blocked(me, Message.sender_id)),
+        "STORY": select(D.id, Story.created_by).join(Story, Story.id == D.source_id).where(
+            D.source_type == "STORY", story_visible(me)),
+        "EVENT": select(D.id, FamilyEvent.created_by).join(FamilyEvent, FamilyEvent.id == D.source_id).where(
+            D.source_type == "EVENT", event_visible(me)),
+        "MEMORY": select(D.id, Memory.owner_user_id).join(Memory, Memory.id == D.source_id).where(
+            D.source_type == "MEMORY", Memory.owner_user_id == me, Memory.status == "ACTIVE",
+            or_(Memory.expires_at.is_(None), Memory.expires_at > now())),
+        # A transcript line needs me on the call *and* that speaker's live AI memory consent for that call.
+        "TRANSCRIPT": select(D.id, TranscriptSegment.speaker_id).join(
+            TranscriptSegment, TranscriptSegment.id == D.source_id).join(
+            CallTranscript, CallTranscript.id == TranscriptSegment.transcript_id).join(
+            CallParticipant, and_(CallParticipant.call_id == CallTranscript.call_id, CallParticipant.user_id == me,
+                                  CallParticipant.joined_at.is_not(None))).where(
+            D.source_type == "TRANSCRIPT", not_blocked(me, TranscriptSegment.speaker_id),
+            exists().where(c.subject_id == TranscriptSegment.speaker_id, c.scope == "AI_MEMORY",
+                           c.context_id == CallTranscript.call_id, c.status == "ACTIVE")),
+    }
+    chosen = [q for k, q in parts.items() if not types or k in types]
+    return union_all(*chosen).subquery()
+
+
+def _group_documents(conversation_id: uuid.UUID):
+    """Only what every current member can already see: this chat, and the family's own posts and events."""
+    m = aliased(ConversationMember)
+    seen_by_all = select(func.max(m.visible_from_seq)).where(
+        m.conversation_id == conversation_id, m.left_at.is_(None)).scalar_subquery()
+    fam = select(Conversation.family_network_id).where(Conversation.id == conversation_id).scalar_subquery()
+    return union_all(
+        select(D.id, Message.sender_id.label("author")).join(Message, Message.id == D.source_id).where(
+            D.source_type == "MESSAGE", Message.conversation_id == conversation_id, Message.deleted_at.is_(None),
+            Message.seq > seen_by_all, _author_consents()),
+        select(D.id, Post.author_id).join(Post, Post.id == D.source_id).where(
+            D.source_type == "POST", Post.deleted_at.is_(None), _ai_posts_ok(Post.author_id),
+            exists().where(PostAudience.post_id == Post.id, PostAudience.family_network_id == fam)),
+        select(D.id, FamilyEvent.created_by).join(FamilyEvent, FamilyEvent.id == D.source_id).where(
+            D.source_type == "EVENT", FamilyEvent.family_network_id == fam),
+    ).subquery()
+
+
+STOP = set("a an the is are was were be to of in on for and or my our your me i we you he she they it what who when "
+           "where which how did do does has have had about with from at this that last week month today yesterday "
+           "happened tell show any anyone family recently recent new next there".split())
+
+
+def terms(q: str) -> list[str]:
+    return [t for t in re.findall(r"[^\W_]+", q.casefold()) if t not in STOP and len(t) > 1][:12]
+
+
+async def search(db: AsyncSession, scope: Scope, query: str, f: Filters | None = None, limit: int = 12
+                 ) -> list[Evidence]:
+    """Dense + lexical + fuzzy ranks fused with reciprocal rank fusion (k = 60)."""
+    started = time.perf_counter()
+    f = f or Filters()
+    allowed = allowed_documents(scope, f.types or None)
+    base = select(D.id).join(allowed, allowed.c.id == D.id)
+    if f.since:
+        base = base.where(D.source_timestamp >= f.since)
+    if f.until:
+        base = base.where(D.source_timestamp < f.until)
+    if f.author_ids:
+        base = base.where(list(allowed.c)[1].in_(f.author_ids))  # (document, author), named by the first branch
+    words = terms(query)
+    rankings: list[list[uuid.UUID]] = []
+    if words:
+        tsq = func.to_tsquery("simple", " | ".join(f"{w}:*" for w in words))
+        rankings.append(list(await db.scalars(base.where(D.tsv.op("@@")(tsq)).order_by(
+            func.ts_rank_cd(D.tsv, tsq).desc()).limit(40))))
+        # Trigrams catch transliteration variants such as "Deepavali" and "Dipavali".
+        phrase = " ".join(words)
+        sim = func.word_similarity(literal(phrase), D.content)
+        rankings.append(list(await db.scalars(base.where(sim > 0.35).order_by(sim.desc()).limit(20))))
+    if provider.enabled():
+        try:
+            vec = (await provider.embed([query], query=True))[0]
+            dist = D.embedding.cosine_distance(vec)
+            rankings.append(list(await db.scalars(base.where(D.embedding.is_not(None), dist < 0.75)
+                                                  .order_by(dist).limit(40))))
+        except ApiError:
+            pass  # lexical results still answer
+    if (f.since or f.author_ids or f.types) and not any(rankings):
+        rankings.append(list(await db.scalars(base.order_by(D.source_timestamp.desc()).limit(limit))))
+    scores: dict[uuid.UUID, float] = {}
+    for r in rankings:
+        for i, doc in enumerate(r):
+            scores[doc] = scores.get(doc, 0) + 1 / (60 + i)
+    top = sorted(scores, key=scores.get, reverse=True)[:limit]
+    out = await hydrate(db, scope, top, scores)
+    RETRIEVAL_LATENCY.observe(time.perf_counter() - started)
+    return out
+
+
+async def hydrate(db: AsyncSession, scope: Scope, doc_ids: list[uuid.UUID], scores=None) -> list[Evidence]:
+    docs = {d.id: d for d in await db.scalars(select(D).where(D.id.in_(doc_ids)))}
+    out = []
+    for did in doc_ids:
+        if not (d := docs.get(did)):
+            continue
+        e = Evidence(ref="", type=d.source_type, id=d.source_id, text=d.content[:1200], when=d.source_timestamp,
+                     score=(scores or {}).get(did, 0))
+        if d.source_type == "POST":
+            e.author_id, e.link = (await db.get(Post, d.source_id)).author_id, f"/posts/{d.source_id}"
+        elif d.source_type == "COMMENT":
+            c = await db.get(Comment, d.source_id)
+            e.author_id, e.link = c.author_id, f"/posts/{c.post_id}"
+        elif d.source_type == "MESSAGE":
+            m = await db.get(Message, d.source_id)
+            e.author_id, e.link = m.sender_id, f"/messages/{m.conversation_id}?seq={m.seq}"
+        elif d.source_type == "STORY":
+            s = await db.get(Story, d.source_id)
+            e.author_id, e.title, e.link = s.created_by, s.title, f"/heritage/{s.id}"
+        elif d.source_type == "EVENT":
+            ev = await db.get(FamilyEvent, d.source_id)
+            e.title, e.when, e.link = ev.title, ev.starts_at, "/events"
+        elif d.source_type == "MEMORY":
+            mem = await db.get(Memory, d.source_id)
+            e.inferred, e.link, e.title = mem.extraction_confidence < 1, "/memories", mem.memory_type
+        else:
+            seg = await db.get(TranscriptSegment, d.source_id)
+            call = await db.scalar(select(Call).join(CallTranscript, CallTranscript.call_id == Call.id)
+                                   .where(CallTranscript.id == seg.transcript_id))
+            e.author_id, e.when, e.link = seg.speaker_id, call.started_at, f"/calls/{call.id}"
+        out.append(e)
+    return out
+
+
+# ---------------------------------------------------------------- understanding the question
+ROUTES: list[tuple[str, str]] = [
+    ("RELATIONSHIP_QUERY", r"\b(how (am|is|are) .*related|related to|relationship (to|with|between)|who is|cousin of)\b"),
+    ("EVENT_QUERY", r"\b(gathering|event|wedding|function|birthday|anniversary|when (is|are) (our|the|my))\b"),
+    ("STORY_QUERY", r"\b(story|stories|tradition|childhood|recipe|used to|heritage)\b"),
+    ("MEDIA_QUERY", r"\b(photo|photos|picture|pictures|video|videos)\b"),
+    ("CALL_MEMORY_QUERY", r"\b(on the call|last call|our call|when we (spoke|talked)|promise|promised|follow.?up)\b"),
+    ("MESSAGE_QUERY", r"\b(message|messages|chat|texted|did we decide|conversation|said in)\b"),
+    ("POST_QUERY", r"\b(post|posted|announce|graduat|shared|happened|missed|news)"),
+    ("PROFILE_QUERY", r"\b(how old|birth ?day of|born|language does)\b"),
+]
+TYPES = {"EVENT_QUERY": {"EVENT", "POST", "MESSAGE"}, "STORY_QUERY": {"STORY"}, "MEDIA_QUERY": {"POST"},
+         "CALL_MEMORY_QUERY": {"TRANSCRIPT", "MEMORY"}, "MESSAGE_QUERY": {"MESSAGE"}, "POST_QUERY": {"POST", "COMMENT"}}
+
+
+def route(q: str) -> str:
+    hits = [name for name, pat in ROUTES if re.search(pat, q, re.I)]
+    if len(hits) > 1 and hits[0] == "RELATIONSHIP_QUERY" and re.search(r"\brelated\b|relationship", q, re.I):
+        return hits[0]
+    if len(hits) == 1:
+        return hits[0]
+    return "MULTI_SOURCE_QUERY" if hits or terms(q) else "GENERAL_QUERY"
+
+
+def time_window(q: str, tz: str) -> tuple[datetime | None, datetime | None]:
+    zone = ZoneInfo(tz)
+    today = datetime.now(zone).replace(hour=0, minute=0, second=0, microsecond=0)
+    s = q.casefold()
+    windows = [
+        (r"\btoday\b", today, None), (r"\byesterday\b", today - timedelta(days=1), today),
+        (r"\b(this|past|last) week\b", today - timedelta(days=7), None),
+        (r"\b(this|past|last) month\b", today - timedelta(days=31), None),
+        (r"\b(recent|recently|lately|missed)\b", today - timedelta(days=21), None),
+        (r"\b(this|past) year\b", today - timedelta(days=365), None),
+    ]
+    for pat, a, b in windows:
+        if re.search(pat, s):
+            return a.astimezone(UTC), b.astimezone(UTC) if b else None
+    return None, None
+
+
+async def upcoming_events(db: AsyncSession, scope: Scope, limit: int = 5) -> list[Evidence]:
+    q = select(FamilyEvent).where(FamilyEvent.starts_at > now() - timedelta(hours=6))
+    if scope.conversation_id:
+        q = q.where(FamilyEvent.family_network_id == select(Conversation.family_network_id).where(
+            Conversation.id == scope.conversation_id).scalar_subquery())
+    else:
+        q = q.where(event_visible(scope.user_id))
+    return [Evidence(ref="", type="EVENT", id=e.id, text=f"{e.title}. {e.description}"
+                     + (f" At {e.location}." if e.location else ""), title=e.title, when=e.starts_at, link="/events",
+                     score=1) for e in await db.scalars(q.order_by(FamilyEvent.starts_at).limit(limit))]
+
+
+async def shared_family_ids(db: AsyncSession, a: uuid.UUID, b: uuid.UUID) -> list[uuid.UUID]:
+    return list(await db.scalars(select(FamilyMembership.family_network_id).where(
+        FamilyMembership.user_id == b, FamilyMembership.status == "ACTIVE",
+        FamilyMembership.family_network_id.in_(family_ids(a)))))

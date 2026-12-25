@@ -1,0 +1,103 @@
+import type { Edge, TreeNode } from "@elora/shared-types";
+
+type E = Pick<Edge, "from_person_id" | "to_person_id" | "type">;
+type N = Pick<TreeNode, "id" | "generation" | "name"> & Partial<TreeNode>;
+export interface Placed { id: string; x: number; y: number }
+export interface Line { id: string; kind: "couple" | "child" | "sibling"; dashed: boolean; people: string[]; d: string }
+export const CARD = { w: 148, h: 168, gap: 28, couple: 14, row: 264 };
+
+const DOWN = new Set(["PARENT_OF", "ADOPTIVE_PARENT_OF", "STEP_PARENT_OF", "GUARDIAN_OF"]);
+
+/** Everyone who is only connected to the root through `id`: what folding that person's branch would hide. */
+export function beyond(id: string, root: string | null, nodes: N[], edges: E[]): Set<string> {
+  if (!root || id === root) return new Set();
+  const next = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
+  for (const e of edges) { next.get(e.from_person_id)?.push(e.to_person_id); next.get(e.to_person_id)?.push(e.from_person_id); }
+  const walk = (skip: string | null) => { const seen = new Set([root]), todo = [root]; while (todo.length) for (const m of next.get(todo.pop()!) ?? []) if (m !== skip && !seen.has(m)) { seen.add(m); todo.push(m); } return seen; };
+  const all = walk(null), without = walk(id);
+  return new Set([...all].filter((n) => n !== id && !without.has(n)));
+}
+
+/** Places ordered blocks as close as possible to where they'd like to be without overlapping (pool adjacent violators). */
+function settle(want: number[], width: number[], gap: number): number[] {
+  const off: number[] = []; let run = 0;
+  want.forEach((_, i) => { off.push(run + width[i]! / 2); run += width[i]! + gap; });
+  const pools: { sum: number; n: number }[] = [];
+  want.forEach((w, i) => { pools.push({ sum: w - off[i]!, n: 1 }); while (pools.length > 1) { const b = pools.at(-1)!, a = pools.at(-2)!; if (a.sum / a.n <= b.sum / b.n) break; a.sum += b.sum; a.n += b.n; pools.pop(); } });
+  return pools.flatMap((p) => Array.from({ length: p.n }, () => p.sum / p.n)).map((v, i) => v + off[i]!);
+}
+
+/** Generations are rows, partners sit side by side, and parents are centred over their children where space allows. */
+export function layout(nodes: N[], edges: E[]): { placed: Placed[]; lines: Line[]; rows: { generation: number; y: number }[] } {
+  if (!nodes.length) return { placed: [], lines: [], rows: [] };
+  const by = new Map(nodes.map((n) => [n.id, n]));
+  const links = edges.filter((e) => by.has(e.from_person_id) && by.has(e.to_person_id));
+  const parents = new Map<string, string[]>(), kids = new Map<string, string[]>(), partner = new Map<string, string[]>(), sibs = new Map<string, string[]>();
+  const push = (m: Map<string, string[]>, a: string, b: string) => { const l = m.get(a); if (l) { if (!l.includes(b)) l.push(b); } else m.set(a, [b]); };
+  for (const e of links) {
+    if (DOWN.has(e.type)) { push(parents, e.to_person_id, e.from_person_id); push(kids, e.from_person_id, e.to_person_id); }
+    else if (e.type === "SPOUSE_OF") { push(partner, e.from_person_id, e.to_person_id); push(partner, e.to_person_id, e.from_person_id); }
+    else { push(sibs, e.from_person_id, e.to_person_id); push(sibs, e.to_person_id, e.from_person_id); }
+  }
+  // A unit is a chain of partners in one generation; it moves as one block.
+  const seen = new Set<string>(), units = new Map<number, string[][]>();
+  for (const n of [...nodes].sort((a, b) => (a.birth_date ?? "").localeCompare(b.birth_date ?? "") || a.name.localeCompare(b.name))) {
+    if (seen.has(n.id)) continue;
+    const unit: string[] = [], todo = [n.id]; seen.add(n.id);
+    while (todo.length) { const id = todo.shift()!; unit.push(id); for (const p of partner.get(id) ?? []) if (!seen.has(p) && by.get(p)!.generation === n.generation) { seen.add(p); todo.push(p); } }
+    if (unit.length === 3) unit.splice(0, 3, unit[1]!, unit[0]!, unit[2]!); // someone with two partners stands between them
+    const row = units.get(n.generation); if (row) row.push(unit); else units.set(n.generation, [unit]);
+  }
+  const gens = [...units.keys()].sort((a, b) => b - a), x = new Map<string, number>();
+  const wide = (u: string[]) => u.length * CARD.w + (u.length - 1) * CARD.couple;
+  const put = (u: string[], centre: number) => u.forEach((id, i) => x.set(id, centre - wide(u) / 2 + CARD.w / 2 + i * (CARD.w + CARD.couple)));
+  const mean = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+  const at = (ids: string[] | undefined) => (ids ?? []).flatMap((i) => (x.has(i) ? [x.get(i)!] : []));
+  const middle = (u: string[]) => mean(at(u))!;
+  for (const g of gens) { const row = units.get(g)!, total = row.reduce((s, u) => s + wide(u) + CARD.gap, 0); let run = -total / 2; for (const u of row) { put(u, run + wide(u) / 2); run += wide(u) + CARD.gap; } }
+  for (let pass = 0; pass < 14; pass++) {
+    const down = pass % 2 === 0;
+    for (const g of down ? gens : [...gens].reverse()) {
+      const row = units.get(g)!;
+      const pull = (u: string[]) => {
+        const up = u.flatMap((id) => { const m = mean(at(parents.get(id))); return m === null ? [] : [m]; });
+        const dn = [...new Set(u.flatMap((id) => kids.get(id) ?? []))];
+        const near = down ? up : at(dn), other = down ? at(dn) : up, side = u.flatMap((id) => at(sibs.get(id)));
+        return mean(near) ?? mean(other) ?? mean(side) ?? middle(u);
+      };
+      const want = new Map(row.map((u) => [u, pull(u)]));
+      if (pass < 10) {
+        row.sort((a, b) => want.get(a)! - want.get(b)! || middle(a) - middle(b));
+        for (const u of row) if (u.length === 2) { const [a, b] = u.map((id) => mean(at(parents.get(id)))) as [number | null, number | null], c = middle(u); // each partner on the side their own parents are on
+          if ((a !== null && b !== null && a > b) || (a !== null && b === null && a > c + 1) || (a === null && b !== null && b < c - 1)) u.reverse(); }
+      }
+      settle(row.map((u) => want.get(u)!), row.map(wide), CARD.gap).forEach((c, i) => put(row[i]!, c));
+    }
+  }
+  const rows = gens.map((generation, i) => ({ generation, y: i * CARD.row })), y = new Map(rows.map((r) => [r.generation, r.y]));
+  const top = (id: string) => y.get(by.get(id)!.generation)!, X = (id: string) => x.get(id)!, FACE = 46;
+  const lines: Line[] = [];
+  const done = new Set<string>();
+  for (const e of links) if (e.type === "SPOUSE_OF") {
+    const [a, b] = X(e.from_person_id) < X(e.to_person_id) ? [e.from_person_id, e.to_person_id] : [e.to_person_id, e.from_person_id];
+    lines.push({ id: `c${a}${b}`, kind: "couple", dashed: false, people: [a, b], d: `M${X(a) + 36},${top(a) + FACE} L${X(b) - 36},${top(b) + FACE}` });
+  }
+  // One line per parent-set and child, leaving from between the parents, so siblings share a trunk.
+  const families = [...new Set([...parents].map(([, p]) => [...p].sort().join()))];
+  for (const [child, ps] of parents) {
+    const key = [...ps].sort().join(), married = ps.length === 2 && partner.get(ps[0]!)?.includes(ps[1]!), groups = married ? [ps] : ps.map((p) => [p]);
+    for (const g of groups) {
+      const from = mean(g.map(X))!, y0 = Math.max(...g.map(top)) + (g.length === 2 ? FACE : CARD.h - 6), y1 = top(child) - 6;
+      const lane = Math.max(...g.map(top)) + CARD.h + 26 + (families.indexOf(key) % 4) * 13, to = X(child), r = Math.min(14, Math.abs(to - from) / 2), s = Math.sign(to - from);
+      const kind = links.find((e) => e.to_person_id === child && e.from_person_id === g[0] && DOWN.has(e.type))!.type;
+      lines.push({ id: `p${g.join()}${child}`, kind: "child", dashed: kind !== "PARENT_OF", people: [...g, child], d: r < 1 ? `M${from},${y0} L${to},${y1}` : `M${from},${y0} L${from},${lane - r} Q${from},${lane} ${from + s * r},${lane} L${to - s * r},${lane} Q${to},${lane} ${to},${lane + r} L${to},${y1}` });
+    }
+  }
+  for (const [a, l] of sibs) for (const b of l) { // drawn only when there are no shared parents to show it
+    const key = [a, b].sort().join();
+    if (done.has(key) || (parents.get(a) ?? []).some((p) => parents.get(b)?.includes(p))) continue;
+    done.add(key); lines.push({ id: `s${key}`, kind: "sibling", dashed: true, people: [a, b], d: `M${X(a)},${top(a) - 6} C${X(a)},${top(a) - 44} ${X(b)},${top(b) - 44} ${X(b)},${top(b) - 6}` });
+  }
+  return { placed: nodes.map((n) => ({ id: n.id, x: X(n.id), y: top(n.id) })), lines, rows };
+}
+export const generationName = (g: number) => g === 0 ? "Your generation" : g === 1 ? "Parents, aunts and uncles" : g === 2 ? "Grandparents" : g > 2 ? `${"Great-".repeat(g - 2)}grandparents` : g === -1 ? "Children, nieces and nephews" : g === -2 ? "Grandchildren" : `${"Great-".repeat(-g - 2)}grandchildren`;

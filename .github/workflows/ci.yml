@@ -1,0 +1,82 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env: { POSTGRES_USER: elora, POSTGRES_PASSWORD: elora_dev_password, POSTGRES_DB: elora }
+        ports: ["5440:5432"]
+        options: --health-cmd "pg_isready -U elora" --health-interval 3s --health-retries 20
+      redis: { image: "redis:8-alpine", ports: ["6390:6379"] }
+      neo4j: { image: "neo4j:5-community", env: { NEO4J_AUTH: neo4j/elora_dev_password }, ports: ["7690:7687"] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Object storage
+        run: cp .env.example .env && docker compose up -d minio
+      - run: uv sync --frozen
+        working-directory: services/api
+      - name: Lint
+        working-directory: services/api
+        run: ../../scripts/dev.sh ruff check elora tests ../../database ../../scripts ../../tests/security
+      - name: Tests
+        working-directory: services/api
+        run: ../../scripts/dev.sh pytest -q -n 4 --dist loadfile
+
+  clients:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - name: Package tests
+        run: pnpm -r --filter "./packages/*" --if-present test
+      - name: Android release bundle
+        run: pnpm --filter @elora/mobile bundle
+
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: astral-sh/setup-uv@v5
+        with: { python-version: "3.12" }
+      - run: cp .env.example .env
+      - run: docker compose up -d --build --wait api worker web
+      - run: uv sync --frozen
+        working-directory: services/api
+      - run: scripts/dev.sh python database/seeds/demo.py --reset
+      - name: Generated types and docs match the code
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm types && scripts/dev.sh python scripts/generate-docs.py
+          git diff --exit-code packages/shared-types docs
+      - name: Security boundaries
+        run: scripts/dev.sh pytest tests/security -q -c services/api/pyproject.toml --rootdir .
+      - run: scripts/reset-login-limits.sh
+      - name: Android screens
+        run: pnpm --filter @elora/mobile test
+        env: { EXPO_PUBLIC_API_URL: "http://localhost:8000" }
+      - run: scripts/reset-login-limits.sh
+      - run: pnpm --filter @elora/e2e exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - if: failure()
+        run: docker compose logs --tail 200

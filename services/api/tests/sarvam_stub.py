@@ -1,0 +1,167 @@
+"""Local stand-in for the Sarvam API, following the request and response shapes in its public docs.
+
+It exists for automated tests only and is never selected by application configuration: a test points
+SARVAM_BASE_URL at it. It checks auth and required fields so that a wrong request fails here too.
+"""
+import asyncio
+import base64
+import hashlib
+import json
+import math
+import re
+
+import numpy as np
+from fastapi import FastAPI, Header, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse, StreamingResponse
+
+KEY = "stub-key"
+app = FastAPI()
+
+
+class State:
+    def reset(self):
+        self.chats: list[dict] = []
+        self.replies: list[str] = []
+        self.json_replies: list[dict] = []
+        self.transcripts: list[str] | dict[int, str] = []
+        self.spoken: list[str] = []
+        self.deleted_voices: list[str] = []
+        self.clones: list[dict] = []
+        self.fail_chat = 0
+        self.token_delay = 0.0
+        self.drop_next_stt = False
+        self.stt_connections = 0
+
+
+state = State()
+state.reset()
+
+
+@app.middleware("http")
+async def auth(request: Request, call_next):
+    if request.headers.get("api-subscription-key") != KEY:
+        return JSONResponse({"error": {"message": "bad key", "code": "invalid_api_key_error"}}, 403)
+    return await call_next(request)
+
+
+def embed(text: str) -> list[float]:
+    v = np.zeros(768)
+    for w in re.findall(r"[^\W_]+", text.casefold()):
+        v[int(hashlib.md5(w.encode()).hexdigest(), 16) % 768] += 1
+    n = math.sqrt(float((v * v).sum())) or 1
+    return (v / n).tolist()
+
+
+@app.post("/v2/embeddings")
+async def embeddings(body: dict):
+    assert body["model"] == "embeddinggemma-2"
+    assert all(t.startswith(("title: none | text: ", "task: search result | query: ")) for t in body["input"])
+    return {"data": [{"index": i, "embedding": embed(t.split(": ", 2)[-1])} for i, t in enumerate(body["input"])]}
+
+
+@app.post("/v2/chat/completions")
+async def chat(body: dict):
+    assert body["model"] in ("sarvam-105b", "sarvam-105b-conversations")
+    state.chats.append(body)
+    if state.fail_chat:
+        return JSONResponse({"error": {"message": "x"}}, state.fail_chat)
+    if "response_format" in body:
+        text = json.dumps(state.json_replies.pop(0))
+    else:
+        text = state.replies.pop(0) if state.replies else "Here is what I found. [S1] [S99]"
+    if not body.get("stream"):
+        return {"choices": [{"index": 0, "message": {"content": text}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+
+    async def sse():
+        for piece in re.findall(r"\S+\s*", text):
+            await asyncio.sleep(state.token_delay)
+            yield f"data: {json.dumps({'choices': [{'index': 0, 'delta': {'content': piece}}]})}\n\n"
+        yield f"data: {json.dumps({'choices': [], 'usage': {'prompt_tokens': 10, 'completion_tokens': 5}})}\n\n"
+        yield "data: [DONE]\n\n"
+    return StreamingResponse(sse(), media_type="text/event-stream")
+
+
+@app.post("/speech-to-text")
+async def stt(request: Request):
+    form = await request.form()
+    assert form["file"].size and form["model"] == "saaras:v4"
+    # A dict maps clip length in seconds to its words, so the order in which jobs run doesn't matter.
+    said = state.transcripts
+    text = said[round(form["file"].size / 32_000)] if isinstance(said, dict) else said.pop(0) if said else ""
+    return {"request_id": "r", "transcript": text or "hello from the stub",
+            "language_code": "en-IN"}
+
+
+@app.post("/text-to-speech/stream")
+async def tts(body: dict):
+    assert body["text"] and body["language_code"] and body["output_audio_codec"] in ("linear16", "mp3")
+    state.spoken.append(body["text"])
+
+    async def audio():
+        for _ in range(10):  # one second of quiet tone at 24 kHz
+            await asyncio.sleep(0.01)
+            yield (np.sin(np.arange(2400) / 10) * 2000).astype(np.int16).tobytes()
+    return StreamingResponse(audio(), media_type="audio/L16")
+
+
+@app.post("/translate")
+async def translate(body: dict):
+    assert len(body["input"]) <= 2000 and body["model"] == "sarvam-translate:v1"
+    return {"request_id": "r", "translated_text": f"[{body['target_language_code']}] {body['input']}",
+            "source_language_code": body["source_language_code"]}
+
+
+@app.post("/voices/create", status_code=201)
+async def voice_create(request: Request):
+    form = await request.form()
+    assert form["file"].size and form["name"] and form["language"]
+    return {"status": "success", "data": {"voice_id": "svc-1234", "status": "saved"}}
+
+
+@app.post("/voices/clone")
+async def voice_clone(request: Request):
+    form = await request.form()
+    assert form["voice_id"] == "svc-1234" and len(form["text"]) <= 1000
+    state.clones.append(dict(form))
+    raw = base64.b64encode(b"ID3cloned").decode()
+    return {"request_id": "r", "audio_b64": raw, "audio": raw}
+
+
+@app.delete("/voices/delete/{voice_id}")
+async def voice_delete(voice_id: str):
+    state.deleted_voices.append(voice_id)
+    return {"status": "success"}
+
+
+@app.websocket("/speech-to-text-realtime/ws")
+async def stt_ws(ws: WebSocket, api_subscription_key: str = Header()):
+    """Energy decides speech; each utterance yields the next queued transcript."""
+    assert api_subscription_key == KEY and ws.query_params["sample_rate"] == "16000"
+    await ws.accept()
+    state.stt_connections += 1
+    await ws.send_json({"event": "session.begin", "request_id": "r", "config": {}})
+    speaking, idx = False, 0
+    try:
+        while True:
+            m = await ws.receive_json()
+            if m["event"] == "end":
+                await ws.send_json({"event": "session.end", "request_id": "r"})
+                return
+            if state.drop_next_stt:
+                state.drop_next_stt = False
+                await ws.close(1011)
+                return
+            loud = np.abs(np.frombuffer(base64.b64decode(m["audio"]), dtype=np.int16)).max() > 500
+            if loud and not speaking:
+                speaking = True
+                await ws.send_json({"event": "vad.speech_start", "utterance_idx": idx, "confidence": 0.9})
+                await ws.send_json({"event": "transcript.partial", "utterance_idx": idx, "text": "..."})
+            elif not loud and speaking:
+                speaking = False
+                await ws.send_json({"event": "vad.speech_end", "utterance_idx": idx, "confidence": 0.9})
+                await ws.send_json({"event": "transcript.final", "utterance_idx": idx,
+                                    "text": state.transcripts.pop(0) if state.transcripts else "hello"})
+                idx += 1
+    except WebSocketDisconnect:
+        pass

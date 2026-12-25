@@ -1,0 +1,12 @@
+port: 7880
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50040
+  use_external_ip: false
+# Development key pair, matching .env.example. Replace both for any shared deployment.
+keys:
+  devkey: elora-livekit-dev-secret-0123456789abcdef
+room:
+  empty_timeout: 60
+  max_participants: 25

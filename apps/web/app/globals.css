@@ -1,0 +1,49 @@
+@import "tailwindcss";
+@import "@elora/design-tokens/tokens.css";
+@import "@xyflow/react/dist/style.css" layer(base);
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --color-bg: var(--bg); --color-surface: var(--surface); --color-sunken: var(--sunken); --color-line: var(--line);
+  --color-text: var(--text); --color-muted: var(--muted); --color-primary: var(--primary); --color-on-primary: var(--on-primary);
+  --color-tint: var(--tint); --color-on-tint: var(--on-tint); --color-success: var(--success); --color-error: var(--error);
+  --color-turmeric: var(--turmeric); --color-violet: #8b5cf6;
+  /* One family drawn across four scripts, so a Tamil comment under an English post still looks like it belongs. */
+  --font-sans: var(--font-latin), var(--font-tamil), var(--font-malayalam), var(--font-devanagari), sans-serif;
+  --radius-card: 24px; --radius-control: 14px;
+  --shadow-lift: 0 1px 2px rgb(40 20 90 / 0.05), 0 12px 32px -16px rgb(40 20 90 / 0.18);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html { background: var(--bg); color: var(--text); -webkit-text-size-adjust: 100%; }
+  body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.5; font-stretch: 96%; text-wrap: pretty; }
+  h1, h2, h3, .display { font-stretch: 118%; font-weight: 650; letter-spacing: -0.015em; line-height: 1.14; text-wrap: balance; }
+  button, [role="button"], a, summary, label:has(input) { -webkit-tap-highlight-color: transparent; }
+  button:not(:disabled), summary { cursor: pointer; }
+  :focus-visible { outline: 2.5px solid var(--color-violet); outline-offset: 2px; }
+  ::selection { background: var(--tint); color: var(--on-tint); }
+  input, textarea, select { font: inherit; color: inherit; }
+  * { scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
+}
+
+@utility card { background: var(--surface); border-radius: var(--radius-card); box-shadow: 0 0 0 1px var(--line); }
+@utility rise { animation: rise 0.42s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms); }
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.skeleton { background: linear-gradient(90deg, var(--sunken) 25%, var(--line) 50%, var(--sunken) 75%) 0 0 / 200% 100%; animation: shimmer 1.6s linear infinite; }
+
+/* April's kolam: the line is drawn once at rest, and keeps travelling while she works. */
+.kolam-line { stroke-dasharray: 1; animation: draw 1.5s var(--ease-out) both; }
+.kolam[data-state="thinking"] .kolam-line { stroke-dasharray: 0.62 0.38; animation: travel 2.4s linear infinite; }
+.kolam[data-state="listening"] .kolam-line, .kolam[data-state="speaking"] .kolam-line { animation: none; stroke-dasharray: none; }
+.kolam[data-state="listening"] .kolam-dots, .kolam[data-state="speaking"] .kolam-dots { animation: breathe 1.5s ease-in-out infinite; transform-origin: 50px 50px; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes travel { to { stroke-dashoffset: -1; } }
+@keyframes breathe { 50% { transform: scale(1.09); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

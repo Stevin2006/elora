@@ -1,0 +1,29 @@
+"use client";
+import { Hand, Mic, MicOff, X } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useRef } from "react";
+import { AprilText } from "@/components/april-text";
+import { Kolam, type KolamState } from "@/components/kolam";
+import { ProposalCard } from "@/components/proposal";
+import { SourceList } from "@/components/sources";
+import { Button, buttonClass, IconButton, Notice, Page } from "@/components/ui";
+import { useAprilStatus, useMe } from "@/lib/data";
+import { closeVoice, interruptVoice, muteVoice, openVoice, useVoice, type VoiceState } from "@/lib/voice";
+const WORDS: Record<VoiceState, string> = { OFF: "Tap to talk", IDLE: "Connecting", LISTENING: "Listening", USER_SPEAKING: "Listening", THINKING: "Thinking", ASSISTANT_SPEAKING: "Speaking. Just talk to interrupt", INTERRUPTED: "Go on", RECONNECTING: "Reconnecting", ENDED: "Tap to talk again" };
+const MARK: Record<VoiceState, KolamState> = { OFF: "idle", IDLE: "thinking", LISTENING: "listening", USER_SPEAKING: "listening", THINKING: "thinking", ASSISTANT_SPEAKING: "speaking", INTERRUPTED: "listening", RECONNECTING: "thinking", ENDED: "idle" };
+export default function VoicePage() {
+  const me = useMe().data!, status = useAprilStatus().data, v = useVoice(), on = !["OFF", "ENDED"].includes(v.state), end = useRef<HTMLDivElement>(null);
+  useEffect(() => closeVoice, []);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [v.turns]);
+  if (status && !status.voice) return <Page title="Talk with April" back="/april"><Notice title="Voice isn't available on this server">Talking with April needs a Sarvam key, which hasn't been added yet. Everything she can look up still works in text.</Notice><Link href="/april" className={buttonClass("primary") + " mt-5"}>Ask in text</Link></Page>;
+  return (
+    <div className="mx-auto flex h-[calc(100dvh-8.5rem)] max-w-2xl flex-col px-5 lg:h-dvh">
+      <header className="flex items-center justify-between py-4"><h1 className="text-[1.5rem]">Talk with April</h1><Link href="/april" onClick={closeVoice} aria-label="Close" className="grid size-11 place-items-center rounded-full text-muted hover:bg-sunken"><X aria-hidden /></Link></header>
+      <div className="min-h-0 flex-1 overflow-y-auto"><div className="grid gap-5 pb-6">{v.turns.map((t) => <div key={t.id} className="grid gap-3"><p className="ml-auto max-w-[85%] rounded-[22px] rounded-br-md bg-sunken px-4 py-2.5">{t.me}</p>{t.april && <div className="text-[1.1rem]"><AprilText text={t.april} sources={t.sources} /><SourceList sources={t.sources} /></div>}</div>)}{v.proposal && <ProposalCard p={v.proposal} />}{v.partial && <p className="ml-auto max-w-[85%] text-right italic text-muted">{v.partial}</p>}<div ref={end} /></div></div>
+      {v.error && <Notice tone="error">{v.error}</Notice>}
+      <div className="grid justify-items-center gap-4 pb-8 pt-4"><button type="button" onClick={() => (on ? v.state === "ASSISTANT_SPEAKING" && interruptVoice() : void openVoice(me.preferred_language))} aria-label={WORDS[v.state]} className="grid size-52 place-items-center rounded-full bg-tint transition-transform" style={{ transform: `scale(${1 + (v.state === "USER_SPEAKING" ? v.level * 0.12 : 0)})` }}><Kolam size={132} weight={3.2} state={MARK[v.state]} /></button>
+        <p role="status" className="text-[1.15rem] font-semibold">{v.muted && on ? "Your microphone is off" : WORDS[v.state]}</p>
+        {on ? <div className="flex gap-3"><IconButton label={v.muted ? "Turn microphone on" : "Turn microphone off"} icon={v.muted ? MicOff : Mic} onClick={muteVoice} className="size-13 bg-sunken" />{v.state === "ASSISTANT_SPEAKING" && <IconButton label="Stop April" icon={Hand} onClick={interruptVoice} className="size-13 bg-sunken" />}<Button tone="danger" className="min-h-13" onClick={closeVoice}>End</Button></div> : <p className="max-w-[44ch] text-center text-muted">April has a computer-made voice. Your speech is sent to Sarvam AI to be turned into text, and Elora doesn't keep the audio.</p>}</div>
+    </div>
+  );
+}

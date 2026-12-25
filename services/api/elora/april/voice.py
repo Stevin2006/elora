@@ -1,0 +1,330 @@
+"""April Voice: microphone PCM in, spoken replies out, interruptible at any point.
+
+client -> server: first text frame {token, language}; then binary PCM16 mono 16 kHz; {"type":"interrupt"};
+                  {"type":"played","generation":n,"ms":m}; {"type":"end"}
+server -> client: JSON state / transcript / reply events; binary = 4-byte little-endian generation id + PCM16 24 kHz
+"""
+import asyncio
+import base64
+import contextlib
+import json
+import logging
+import re
+import struct
+import time
+import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+
+import websockets
+from websockets.asyncio.client import connect
+
+from ..config import get_settings
+from ..db import session
+from ..errors import ApiError
+from ..models import AprilMessage, AprilSession, PrivacySettings
+from ..observability import VOICE_STAGE
+from . import emotion, orchestrator, prompts, provider
+
+log = logging.getLogger("elora.voice")
+OUT_RATE = 24000
+TRANSITIONS: dict[str, set[str]] = {
+    "IDLE": {"LISTENING", "RECONNECTING", "ENDED"},
+    "LISTENING": {"USER_SPEAKING", "THINKING", "RECONNECTING", "ENDED"},
+    "USER_SPEAKING": {"THINKING", "LISTENING", "RECONNECTING", "ENDED"},
+    "THINKING": {"ASSISTANT_SPEAKING", "USER_SPEAKING", "INTERRUPTED", "LISTENING", "RECONNECTING", "ENDED"},
+    "ASSISTANT_SPEAKING": {"LISTENING", "INTERRUPTED", "THINKING", "RECONNECTING", "ENDED"},
+    "INTERRUPTED": {"USER_SPEAKING", "LISTENING", "THINKING", "RECONNECTING", "ENDED"},
+    "RECONNECTING": {"LISTENING", "ENDED"},
+    "ENDED": set(),
+}
+UNFINISHED = re.compile(r"(,|\b(and|but|because|so|or|the|a|to|if|um|uh|with|that|like)|और|लेकिन|ஆனா|மற்றும்|പക്ഷേ)\s*$", re.I)
+SENTENCE = re.compile(r"(.+?[.!?।…]|.+?\n)(?=\s|$)", re.S)
+
+
+def turn_delay(text: str) -> float:
+    """Seconds to wait for more speech after a final transcript: longer when the sentence sounds unfinished."""
+    if UNFINISHED.search(text):
+        return 0.9
+    return 0.05 if re.search(r"[.!?।]\s*$", text) else 0.25
+
+
+def next_segments(buffer: str, final: bool = False) -> tuple[list[str], str]:
+    """Split complete sentences off a growing reply so speech can start before the reply is finished."""
+    out = []
+    while m := SENTENCE.match(buffer):
+        if len(m[0].strip()) < 12 and not final and len(buffer) == m.end():
+            break
+        out.append(m[0].strip())
+        buffer = buffer[m.end():].lstrip()
+    if final and buffer.strip():
+        out.append(buffer.strip())
+        buffer = ""
+    return [s for s in out if s], buffer
+
+
+def speakable(text: str) -> str:
+    return re.sub(r"\s*\[S\d+(?:,\s*S\d+)*\]|[*_#`]", "", text).strip()
+
+
+@dataclass
+class Generation:
+    id: int
+    task: asyncio.Task | None = None
+    spoken: list[tuple[str, int]] = field(default_factory=list)  # (sentence, duration ms)
+    played_ms: int = 0
+    done: bool = False
+
+    def delivered(self) -> str:
+        """Only what the user actually heard: whole sentences whose audio had started."""
+        out, at = [], 0
+        for text, ms in self.spoken:
+            if at < self.played_ms:
+                out.append(text)
+            at += ms
+        return " ".join(out)
+
+
+class VoiceSession:
+    def __init__(self, user_id: uuid.UUID, language: str, send_json: Callable[[dict], Awaitable[None]],
+                 send_bytes: Callable[[bytes], Awaitable[None]]):
+        self.user_id, self.language = user_id, language
+        self.send_json, self.send_bytes = send_json, send_bytes
+        self.state = "IDLE"
+        self.generation = Generation(0)
+        self.history: list[dict] = []
+        self.pending = ""
+        self.turn_task: asyncio.Task | None = None
+        self.audio: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=200)
+        self.utterance = bytearray()
+        self.speech_end = 0.0
+        self.adapt = False
+        self.record: uuid.UUID | None = None
+
+    async def to(self, state: str) -> None:
+        if state == self.state:
+            return
+        if state not in TRANSITIONS[self.state]:
+            log.warning("voice transition refused", extra={"fields": {"from": self.state, "to": state}})
+            return
+        self.state = state
+        await self.send_json({"type": "state", "state": state})
+
+    async def open(self) -> None:
+        async with session() as db:
+            p = await db.get(PrivacySettings, self.user_id)
+            self.adapt = p.emotion_adaptation
+            rec = AprilSession(id=uuid.uuid4(), user_id=self.user_id, title="Voice conversation", mode="VOICE")
+            db.add(rec)
+            await db.commit()
+            self.record = rec.id
+        await self.send_json({"type": "ready", "session_id": str(self.record), "sample_rate": OUT_RATE})
+
+    # ------------------------------------------------------------ recognition
+    async def listen(self) -> None:
+        """Keeps a recognition stream open, reconnecting with backoff when the network drops."""
+        failures = 0
+        while self.state != "ENDED":
+            try:
+                await self._recognise()
+                return
+            except (OSError, websockets.WebSocketException, TimeoutError) as exc:
+                failures += 1
+                log.warning("stt dropped", extra={"fields": {"error": type(exc).__name__, "attempt": failures}})
+                if failures > 4:
+                    await self.send_json({"type": "error", "code": "speech_unavailable",
+                                          "message": "April can't hear you right now. Please try again shortly."})
+                    await self.to("ENDED")
+                    return
+                await self.to("RECONNECTING")
+                await asyncio.sleep(min(0.5 * 2**failures, 5))
+
+    async def _recognise(self) -> None:
+        st = get_settings()
+        url = st.sarvam_base_url.replace("http", "ws", 1) + (
+            f"/speech-to-text-realtime/ws?language_code={self.language}&model={st.sarvam_stt_model}"
+            "&stream_type=balanced&endpointing=vad&encoding=linear16&sample_rate=16000&silence_duration_ms=500")
+        async with connect(url, additional_headers={"API-SUBSCRIPTION-KEY": st.sarvam_api_key}, open_timeout=8) as ws:
+            await self.to("LISTENING")
+
+            async def pump() -> None:
+                while (frame := await self.audio.get()) is not None:
+                    await ws.send(json.dumps({"event": "audio_input", "audio": base64.b64encode(frame).decode()}))
+                await ws.send(json.dumps({"event": "end"}))
+
+            pumping = asyncio.create_task(pump())
+            try:
+                async for raw in ws:
+                    if await self.on_speech_event(json.loads(raw)):
+                        return
+                if self.state != "ENDED":
+                    raise ConnectionError("recognition stream closed")
+            finally:
+                pumping.cancel()
+                with contextlib.suppress(asyncio.CancelledError, websockets.WebSocketException):
+                    await pumping
+
+    async def on_speech_event(self, e: dict) -> bool:
+        kind = e.get("event")
+        if kind == "vad.speech_start":
+            if self.state in ("ASSISTANT_SPEAKING", "THINKING"):
+                await self.interrupt()
+            if self.turn_task:  # the user carried on: hold the turn and merge what comes next
+                self.turn_task.cancel()
+            self.utterance.clear()
+            await self.to("USER_SPEAKING")
+        elif kind == "vad.speech_end":
+            self.speech_end = time.perf_counter()
+        elif kind == "transcript.partial":
+            await self.send_json({"type": "partial", "text": f"{self.pending} {e.get('text', '')}".strip()})
+        elif kind == "transcript.final" and e.get("text", "").strip():
+            VOICE_STAGE.labels("stt_final").observe(max(time.perf_counter() - self.speech_end, 0) if self.speech_end else 0)
+            self.pending = f"{self.pending} {e['text']}".strip()
+            if self.turn_task:
+                self.turn_task.cancel()
+            self.turn_task = asyncio.create_task(self._end_of_turn(self.pending))
+        elif kind == "error":
+            if e.get("is_fatal"):
+                raise ConnectionError("recognition error")
+        return kind == "session.end"
+
+    async def _end_of_turn(self, text: str) -> None:
+        await asyncio.sleep(turn_delay(text))
+        self.pending = ""
+        VOICE_STAGE.labels("turn_detection").observe(max(time.perf_counter() - self.speech_end, 0) if self.speech_end else 0)
+        await self.send_json({"type": "final", "text": text})
+        await self.respond(text)
+
+    # ------------------------------------------------------------ replying
+    async def interrupt(self) -> None:
+        """Barge-in: silence the client first, then cancel the model and the synthesiser."""
+        started = time.perf_counter()
+        gen = self.generation
+        if not gen.task or gen.done:
+            return
+        await self.send_json({"type": "stop_audio", "generation": gen.id})
+        gen.task.cancel()
+        await asyncio.gather(gen.task, return_exceptions=True)
+        await self._remember(gen, interrupted=True)
+        await self.to("INTERRUPTED")
+        VOICE_STAGE.labels("interrupt").observe(time.perf_counter() - started)
+
+    async def respond(self, text: str) -> None:
+        if self.generation.task and not self.generation.done:
+            await self.interrupt()
+        gen = self.generation = Generation(self.generation.id + 1)
+        audio = bytes(self.utterance)
+        self.utterance.clear()
+        await self.to("THINKING")
+        gen.task = asyncio.create_task(self._generate(gen, text, audio))
+
+    async def _generate(self, gen: Generation, text: str, audio: bytes) -> None:
+        t0 = self.speech_end or time.perf_counter()
+        try:
+            await provider.spend(self.user_id)
+            extra, pace = emotion.style(emotion.read(audio, text)) if self.adapt else ("", 1.0)
+            r0 = time.perf_counter()
+            async with session() as db:
+                turn = await orchestrator.prepare(db, self.user_id, text)
+                await db.commit()
+            VOICE_STAGE.labels("retrieval").observe(time.perf_counter() - r0)
+            self.history.append({"role": "user", "content": text})
+            await self._save("USER", text)
+            if turn.proposal:
+                await self.send_json({"type": "proposal", "proposal": turn.proposal.model_dump(mode="json")})
+            segments: asyncio.Queue[str | None] = asyncio.Queue()
+            speaking = asyncio.create_task(self._speak(gen, segments, pace, t0))
+            try:
+                buffer, full, first = "", "", True
+                l0 = time.perf_counter()
+                stream = orchestrator.answer(turn, self.history[:-1], extra=prompts.VOICE + extra,
+                                             model=get_settings().sarvam_voice_llm_model)
+                async for delta in stream:
+                    if first:
+                        VOICE_STAGE.labels("llm_first_token").observe(time.perf_counter() - l0)
+                        first = False
+                    buffer, full = buffer + delta, full + delta
+                    await self.send_json({"type": "reply", "generation": gen.id, "delta": delta})
+                    ready, buffer = next_segments(buffer)
+                    for s in ready:
+                        await segments.put(s)
+                for s in next_segments(buffer, final=True)[0]:
+                    await segments.put(s)
+                await segments.put(None)
+                await speaking
+            finally:
+                speaking.cancel()
+                await asyncio.gather(speaking, return_exceptions=True)
+            _, sources = orchestrator.cite(turn, full)
+            await self.send_json({"type": "reply_done", "generation": gen.id, "sources": sources})
+            gen.done = True
+            await self._remember(gen, interrupted=False)
+            await self.to("LISTENING")
+        except ApiError as exc:
+            gen.done = True
+            await self.send_json({"type": "error", "code": exc.code, "message": exc.message})
+            await self.to("LISTENING")
+
+    async def _speak(self, gen: Generation, segments: asyncio.Queue, pace: float, t0: float) -> None:
+        first = True
+        while (sentence := await segments.get()) is not None:
+            clean = speakable(sentence)
+            if not clean:
+                continue
+            size = 0
+            gen.spoken.append((clean, 0))
+            tail = b""
+            async for chunk in provider.speak_stream(clean, self.language, pace=pace, rate=OUT_RATE):
+                if gen is not self.generation:
+                    return
+                if first:
+                    VOICE_STAGE.labels("end_to_end").observe(time.perf_counter() - t0)
+                    first = False
+                    await self.to("ASSISTANT_SPEAKING")
+                chunk = tail + chunk
+                cut = len(chunk) // 2 * 2
+                tail = chunk[cut:]
+                size += cut
+                gen.spoken[-1] = (clean, size * 1000 // (2 * OUT_RATE))
+                await self.send_bytes(struct.pack("<I", gen.id) + chunk[:cut])
+
+    async def _remember(self, gen: Generation, interrupted: bool) -> None:
+        heard = gen.delivered() if interrupted else " ".join(t for t, _ in gen.spoken)
+        if heard:
+            self.history.append({"role": "assistant", "content": heard + (" —" if interrupted else "")})
+            self.history = self.history[-12:]
+            await self._save("ASSISTANT", heard, {"interrupted": interrupted})
+        gen.done = True
+
+    async def _save(self, role: str, body: str, meta: dict | None = None) -> None:
+        async with session() as db:
+            db.add(AprilMessage(session_id=self.record, role=role, body=body, meta=meta or {}))
+            await db.commit()
+
+    # ------------------------------------------------------------ client input
+    async def feed(self, pcm: bytes) -> None:
+        if len(pcm) > 16_000 or len(pcm) % 2:
+            raise ValueError("bad audio frame")
+        if self.state == "USER_SPEAKING" and self.adapt and len(self.utterance) < 16_000 * 2 * 20:
+            self.utterance += pcm
+        if self.audio.full():  # while reconnecting keep only recent audio
+            self.audio.get_nowait()
+        self.audio.put_nowait(pcm)
+
+    async def on_client(self, msg: dict) -> None:
+        kind = msg.get("type")
+        if kind == "interrupt":
+            await self.interrupt()
+            await self.to("LISTENING")
+        elif kind == "played" and msg.get("generation") == self.generation.id:
+            self.generation.played_ms = max(self.generation.played_ms, int(msg["ms"]))
+        elif kind == "text" and str(msg.get("text", "")).strip():
+            self.speech_end = time.perf_counter()
+            await self.respond(str(msg["text"])[:1000])
+
+    async def close(self) -> None:
+        self.state = "ENDED"
+        for t in (self.turn_task, self.generation.task):
+            if t:
+                t.cancel()
+        await asyncio.gather(*[t for t in (self.turn_task, self.generation.task) if t], return_exceptions=True)

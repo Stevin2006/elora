@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+  - tests/e2e
+# One React Native and one React for the Android app. Without this, looser peer ranges pull in newer copies beside Expo's.
+overrides:
+  "@react-native/metro-config": 0.88.2
+  "@react-native/virtualized-lists": 0.88.2
+  "expo>react-dom": 19.3.0
+  "expo-router>react-dom": 19.3.0
+# Its install step only compiles a copy when no ready-made one exists for this computer. We never need that.
+allowBuilds:
+  "@parcel/watcher": false

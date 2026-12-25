@@ -1,0 +1,6 @@
+port: 7880
+rtc: { tcp_port: 7881, port_range_start: 50000, port_range_end: 50200, use_external_ip: false }
+# Many mobile networks need TURN over TLS. Add it once you have a certificate for a turn. name:
+# turn: { enabled: true, domain: turn.example.com, tls_port: 5349, cert_file: /certs/fullchain.pem, key_file: /certs/privkey.pem }
+room: { auto_create: true, empty_timeout: 60, max_participants: 25 }
+logging: { level: info }

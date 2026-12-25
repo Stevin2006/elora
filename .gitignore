@@ -1,0 +1,17 @@
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.local
+.next/
+.expo/
+dist/
+android/
+ios/
+*.tsbuildinfo
+.pytest_cache/
+.ruff_cache/
+test-results/
+playwright-report/
+next-env.d.ts

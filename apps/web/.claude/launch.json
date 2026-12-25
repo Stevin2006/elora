@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "elora-web", "runtimeExecutable": "pnpm", "runtimeArgs": ["--dir", "/run/media/stevin/New Volume1/Projects/Elora", "dev:web"], "port": 3000 }
+  ]
+}

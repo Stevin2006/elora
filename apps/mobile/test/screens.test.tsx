@@ -1,0 +1,61 @@
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { renderRouter } from "expo-router/testing-library";
+import accounts from "../../../database/seeds/demo_accounts.json";
+import { api, ok, queries } from "@/lib/data";
+import { signIn, signOut } from "@/lib/session";
+
+type Find = RegExp | string;
+const ids: Record<string, string> = {};
+let errors: string[] = [];
+beforeAll(async () => {
+  await signIn("login", { identifier: "ananya@example.com", password: accounts.password });
+  const [chats, families, feed, stories, calls, tree] = await Promise.all([ok(api.GET("/api/v1/conversations")), ok(api.GET("/api/v1/families")), ok(api.GET("/api/v1/feed")), ok(api.GET("/api/v1/stories")), ok(api.GET("/api/v1/calls")), ok(api.GET("/api/v1/relationships/tree"))]);
+  Object.assign(ids, { chat: chats.find((c) => c.type === "FAMILY")!.id, direct: chats.find((c) => c.type === "DIRECT")!.id, family: families[0]!.id, post: feed.items[0]!.id, story: stories[0]!.id, call: calls.items.find((c) => c.has_transcript)!.id, person: tree.nodes.find((n) => n.user_id && n.id !== tree.root_person_id)!.id });
+});
+beforeEach(() => { errors = []; jest.spyOn(console, "error").mockImplementation((...a) => { errors.push(a.map(String).join(" ").slice(0, 400)); }); });
+afterEach(() => { queries.clear(); jest.restoreAllMocks(); });
+const open = async (path: string) => { await renderRouter("./app", { initialUrl: path.replace(/:(\w+)/g, (_, k) => ids[k]!) }); };
+// expo-router's test kit fakes the clock, but the API answers in real time, so wait for real and move the fake clock along.
+const later = globalThis.setTimeout;
+async function until<R>(look: () => R | Promise<R>): Promise<R> {
+  for (let i = 0; ; i++) {
+    try { return await look(); } catch (e) { if (i >= 160) throw e; }
+    await act(async () => { await new Promise((r) => later(r, 50)); jest.advanceTimersByTime(50); });
+  }
+}
+const see = (text: Find) => until(() => expect(screen.getAllByText(text).length).toBeGreaterThan(0));
+
+const SCREENS: [string, Find][] = [
+  ["/", /Good (morning|afternoon|evening), Ananya/], ["/roots", "Kamala Raghavan"], ["/april", "What would you like to remember?"], ["/messages", "Messages"], ["/profile", "Your posts"],
+  ["/messages/:chat", /people/], ["/messages/:direct", /./], ["/posts/:post", "Comments"], ["/people/:person", "How you're related"], ["/families", "Families"], ["/families/:family", "Invite"], ["/calls", "Calls"], ["/calls/:call", "What was said"],
+  ["/heritage", "Heritage"], ["/heritage/new", "Save story"], ["/heritage/:story", /Told by/], ["/events", "Events"], ["/notifications", "Notifications"], ["/search?q=kamala", "People"], ["/memories", "Memories"], ["/settings", "Where you're signed in"],
+  ["/echo", "Your voice archive"], ["/echo/practice", "Start practising"], ["/reconnect", "Talk it through with April"], ["/april/voice", "Talk with April"], ["/join", "Open invitation"],
+];
+test.each(SCREENS)("%s opens", async (path, text) => {
+  await open(path); await see(text);
+  expect(errors).toEqual([]);
+});
+test("a message typed in a chat is sent and shown", async () => {
+  await open("/messages/:direct");
+  const text = `Android test ${Date.now()}`, box = await until(() => screen.getByLabelText("Write a message"));
+  await act(async () => { fireEvent.changeText(box, text); });
+  await act(async () => { fireEvent.press(screen.getByLabelText("Send")); });
+  await until(async () => { const page = await ok(api.GET("/api/v1/conversations/{conversation_id}/messages", { params: { path: { conversation_id: ids.direct! }, query: { limit: 5 } } })); expect(page.items.some((m) => m.body === text)).toBe(true); });
+  await see(text);
+});
+test("April answers with sources that can be opened", async () => {
+  await open("/april");
+  await act(async () => { fireEvent.press(await until(() => screen.getByText("What happened in the family this week?"))); });
+  await see(/\d+ sources?/);
+});
+test("signed out, only the welcome screens are reachable", async () => {
+  await signOut(); await open("/settings"); await see("Create your account");
+  expect(screen.queryByText("Where you're signed in")).toBeNull();
+});
+
+test("the API's tree links open the Roots tab, and other links are untouched", () => {
+  const { go } = require("@/components/parts") as typeof import("@/components/parts"); // eslint-disable-line @typescript-eslint/no-require-imports
+  expect(go("/tree?person=1")).toBe("/roots?person=1");
+  expect(go("/tree")).toBe("/roots");
+  expect(go("/posts/1")).toBe("/posts/1");
+});

@@ -1,0 +1,243 @@
+"""Sarvam AI adapter. Endpoints and fields follow docs.sarvam.ai as read on 2026-12-24 (docs/APRIL_ARCHITECTURE.md)."""
+import base64
+import json
+import logging
+import time
+import uuid
+from collections.abc import AsyncIterator
+from datetime import date
+
+import httpx
+
+from ..config import get_settings
+from ..errors import ApiError, unavailable
+from ..infra import redis_client
+from ..observability import AI_CALLS, AI_LATENCY, AI_TOKENS
+
+log = logging.getLogger("elora.ai")
+TIMEOUT = httpx.Timeout(45, connect=5)
+
+
+def require() -> None:
+    _headers()
+
+
+def enabled() -> bool:
+    return get_settings().ai_enabled
+
+
+async def spend(user_id: uuid.UUID | None) -> None:
+    """Per-user daily request budget."""
+    if user_id is None:
+        return
+    key = f"ai:{user_id}:{date.today()}"
+    r = redis_client()
+    n = await r.incr(key)
+    if n == 1:
+        await r.expire(key, 90_000)
+    if n > get_settings().ai_daily_request_limit:
+        raise ApiError(429, "ai_budget_reached", "April has reached today's limit for your account. Try again tomorrow.")
+
+
+def _headers(key: str | None = None) -> dict:
+    k = key or get_settings().sarvam_api_key
+    if not k:
+        raise unavailable("April's AI provider isn't configured on this server", "ai_not_configured")
+    return {"api-subscription-key": k}
+
+
+def _client(key: str | None = None) -> httpx.AsyncClient:
+    return httpx.AsyncClient(base_url=get_settings().sarvam_base_url, headers=_headers(key), timeout=TIMEOUT)
+
+
+def _check(op: str, r: httpx.Response) -> None:
+    if r.is_success:
+        AI_CALLS.labels(op, "ok").inc()
+        return
+    AI_CALLS.labels(op, str(r.status_code)).inc()
+    log.warning("provider error", extra={"fields": {"op": op, "status": r.status_code}})
+    if r.status_code == 402:
+        raise unavailable("April's AI credits have run out", "ai_credits_exhausted")
+    if r.status_code == 429:
+        raise unavailable("April is busy right now. Try again in a moment.", "ai_rate_limited")
+    if r.status_code in (401, 403):
+        raise unavailable("April's AI provider rejected this server's key", "ai_key_rejected")
+    raise unavailable("April couldn't reach its AI provider", "ai_failed")
+
+
+async def _send(op: str, client: httpx.AsyncClient, method: str, url: str, **kw) -> httpx.Response:
+    start = time.perf_counter()
+    try:
+        r = await client.request(method, url, **kw)
+    except httpx.HTTPError as exc:
+        AI_CALLS.labels(op, "network").inc()
+        raise unavailable("April couldn't reach its AI provider", "ai_failed") from exc
+    AI_LATENCY.labels(op).observe(time.perf_counter() - start)
+    _check(op, r)
+    return r
+
+
+# ---------------------------------------------------------------- language model
+async def chat(messages: list[dict], *, schema: dict | None = None, max_tokens: int = 1200,
+               temperature: float = 0.3) -> str:
+    st = get_settings()
+    body: dict = {"model": st.sarvam_llm_model, "messages": messages, "max_tokens": max_tokens,
+                  "temperature": temperature, "reasoning_effort": "low"}
+    if schema:
+        body["response_format"] = {"type": "json_schema", "json_schema": {"name": "result", "schema": schema,
+                                                                          "strict": True}}
+    async with _client() as c:
+        data = (await _send("chat", c, "POST", "/v2/chat/completions", json=body)).json()
+    usage = data.get("usage") or {}
+    for kind in ("prompt_tokens", "completion_tokens"):
+        AI_TOKENS.labels(kind).inc(usage.get(kind) or 0)
+    return data["choices"][0]["message"].get("content") or ""
+
+
+async def chat_json(messages: list[dict], schema: dict, **kw) -> dict:
+    raw = await chat(messages, schema=schema, **kw)
+    try:
+        return json.loads(raw)
+    except ValueError as exc:
+        raise unavailable("April returned something unreadable. Please try again.", "ai_bad_output") from exc
+
+
+async def chat_stream(messages: list[dict], *, model: str | None = None, max_tokens: int = 900,
+                      temperature: float = 0.4) -> AsyncIterator[str]:
+    st = get_settings()
+    model = model or st.sarvam_llm_model
+    body: dict = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature,
+                  "stream": True, "stream_options": {"include_usage": True}}
+    if model == "sarvam-105b":
+        body["reasoning_effort"] = "low"
+    start, first = time.perf_counter(), True
+    try:
+        async with _client() as c, c.stream("POST", "/v2/chat/completions", json=body) as r:
+            if not r.is_success:
+                await r.aread()
+            _check("chat_stream", r)
+            async for line in r.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if payload == "[DONE]":
+                    break
+                chunk = json.loads(payload)
+                if usage := chunk.get("usage"):
+                    for kind in ("prompt_tokens", "completion_tokens"):
+                        AI_TOKENS.labels(kind).inc(usage.get(kind) or 0)
+                for choice in chunk.get("choices") or []:
+                    if text := (choice.get("delta") or {}).get("content"):
+                        if first:
+                            AI_LATENCY.labels("first_token").observe(time.perf_counter() - start)
+                            first = False
+                        yield text
+    except httpx.HTTPError as exc:
+        AI_CALLS.labels("chat_stream", "network").inc()
+        raise unavailable("April lost its connection mid-answer. Please try again.", "ai_failed") from exc
+
+
+async def embed(texts: list[str], *, query: bool = False) -> list[list[float]]:
+    st = get_settings()
+    prefix = "task: search result | query: " if query else "title: none | text: "
+    async with _client() as c:
+        data = (await _send("embed", c, "POST", "/v2/embeddings", json={
+            "model": st.sarvam_embedding_model, "input": [prefix + t[:12_000] for t in texts]})).json()
+    vectors = [d["embedding"] for d in sorted(data["data"], key=lambda d: d["index"])]
+    if any(len(v) != st.embedding_dimension for v in vectors):
+        raise unavailable("Embedding size doesn't match EMBEDDING_DIMENSION", "embedding_dimension_mismatch")
+    return vectors
+
+
+# ---------------------------------------------------------------- speech
+async def transcribe(audio: bytes, content_type: str, language: str = "unknown") -> tuple[str, str | None]:
+    """One clip of at most 30 seconds, the REST limit. Longer audio is split by jobs.transcribe_long."""
+    async with _client() as c:
+        data = (await _send("stt", c, "POST", "/speech-to-text", files={"file": ("audio", audio, content_type)}, data={
+            "model": get_settings().sarvam_stt_model, "mode": "transcribe", "language_code": language})).json()
+    return data.get("transcript") or "", data.get("language_code")
+
+
+async def speak_stream(text: str, language: str, *, pace: float = 1.0, codec: str = "linear16",
+                       rate: int = 24000) -> AsyncIterator[bytes]:
+    st = get_settings()
+    body = {"text": text[:3500], "language_code": language, "model": st.sarvam_tts_model,
+            "speaker": st.sarvam_tts_speaker, "pace": pace, "output_audio_codec": codec, "speech_sample_rate": rate}
+    start, first = time.perf_counter(), True
+    try:
+        async with _client() as c, c.stream("POST", "/text-to-speech/stream", json=body) as r:
+            if not r.is_success:
+                await r.aread()
+            _check("tts", r)
+            async for chunk in r.aiter_bytes():
+                if first:
+                    AI_LATENCY.labels("first_audio").observe(time.perf_counter() - start)
+                    first = False
+                yield chunk
+    except httpx.HTTPError as exc:
+        raise unavailable("April's voice is unavailable right now", "ai_failed") from exc
+
+
+async def translate(text: str, source: str, target: str) -> str:
+    out = []
+    async with _client() as c:
+        for part in split_text(text, 1900):
+            data = (await _send("translate", c, "POST", "/translate", json={
+                "input": part, "source_language_code": source, "target_language_code": target,
+                "model": "sarvam-translate:v1", "mode": "formal"})).json()
+            out.append(data["translated_text"])
+    return "\n".join(out)
+
+
+def split_text(text: str, limit: int) -> list[str]:
+    parts, cur = [], ""
+    for para in text.splitlines():
+        while len(para) > limit:
+            cut = max(para.rfind(x, 0, limit) for x in (". ", "। ", "? ", "! ", " "))
+            cut = cut + 1 if cut > 0 else limit
+            parts.append((cur + "\n" + para[:cut]).strip() if cur else para[:cut])
+            cur, para = "", para[cut:].lstrip()
+        if len(cur) + len(para) + 1 > limit:
+            parts.append(cur)
+            cur = para
+        else:
+            cur = f"{cur}\n{para}" if cur else para
+    if cur.strip():
+        parts.append(cur)
+    return [p for p in parts if p.strip()]
+
+
+# ---------------------------------------------------------------- voice cloning (provider-independent interface)
+class VoiceCloner:
+    """Implementations: SarvamCloner. Selected by VOICE_CLONING_PROVIDER; "disabled" yields None."""
+
+    async def create(self, audio: bytes, content_type: str, language: str) -> str: ...
+    async def speak(self, voice_id: str, text: str, language: str) -> bytes: ...
+    async def delete(self, voice_id: str) -> None: ...
+
+
+class SarvamCloner(VoiceCloner):
+    def _c(self):
+        return _client(get_settings().voice_cloning_api_key or None)
+
+    async def create(self, audio, content_type, language):
+        async with self._c() as c:
+            data = (await _send("clone_create", c, "POST", "/voices/create",
+                                files={"file": ("sample", audio, content_type)},
+                                data={"name": f"elora-{uuid.uuid4().hex[:12]}", "language": language})).json()
+        return data["data"]["voice_id"]
+
+    async def speak(self, voice_id, text, language):
+        async with self._c() as c:
+            r = await _send("clone_speak", c, "POST", "/voices/clone", files={
+                "voice_id": (None, voice_id), "text": (None, text[:1000]), "language_code": (None, language),
+                "output_audio_codec": (None, "mp3")})
+        return base64.b64decode(r.json()["audio_b64"])
+
+    async def delete(self, voice_id):
+        async with self._c() as c:
+            await _send("clone_delete", c, "DELETE", f"/voices/delete/{voice_id}")
+
+
+def cloner() -> VoiceCloner | None:
+    return SarvamCloner() if get_settings().voice_cloning_provider == "sarvam" else None

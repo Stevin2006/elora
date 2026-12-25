@@ -1,0 +1,227 @@
+from datetime import date
+
+import httpx
+
+from .conftest import PASSWORD, dm, drain, join, say, sql
+
+
+async def test_register_requires_verification_then_login(http, signup):
+    u = await signup("Ravi")
+    r = await http.post("/api/v1/auth/login", json={"identifier": u.email.upper(), "password": PASSWORD})
+    assert r.status_code == 200
+    r = await http.post("/api/v1/auth/login", json={"identifier": u.email, "password": "wrong password"})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "invalid_credentials"
+    r = await http.post("/api/v1/auth/register", json={"identifier": "new-person@example.com", "password": PASSWORD,
+                                                       "display_name": "N", "birth_date": "1990-01-01"})
+    assert r.status_code == 201
+    r = await http.post("/api/v1/auth/login", json={"identifier": "new-person@example.com", "password": PASSWORD})
+    assert r.json()["error"]["code"] == "not_verified"
+
+
+async def test_phone_signup_and_age_gate(http):
+    body = {"identifier": "98765 43210", "password": PASSWORD, "display_name": "P", "birth_date": "1990-01-01"}
+    r = await http.post("/api/v1/auth/register", json=body)
+    assert r.json()["identifier"] == "+919876543210"
+    r = await http.post("/api/v1/auth/register", json={**body, "birth_date": str(date.today().replace(year=date.today().year - 9))})
+    assert r.json()["error"]["code"] == "too_young"
+
+
+async def test_refresh_rotation_and_reuse_ends_session(http, signup):
+    u = await signup("Uma")
+    first = u.refresh
+    r = await http.post("/api/v1/auth/refresh", json={"refresh_token": first})
+    assert r.status_code == 200 and r.json()["refresh_token"] != first
+    assert (await http.post("/api/v1/auth/refresh", json={"refresh_token": first})).status_code == 409  # two tabs
+    await sql("update auth_sessions set last_used_at = now() - interval '5 minutes' where user_id = :u", u=u.id)
+    assert (await http.post("/api/v1/auth/refresh", json={"refresh_token": first})).status_code == 401
+    assert (await http.post("/api/v1/auth/refresh", json={"refresh_token": r.json()["refresh_token"]})).status_code == 401
+    await u.get("/users/me", expect=401)
+
+
+async def test_otp_attempts_are_limited(http, signup):
+    u = await signup("Otto")
+    code = (await http.post("/api/v1/auth/code", json={"identifier": u.email, "purpose": "RECOVER"})).json()["dev_code"]
+    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(5):
+        r = await http.post("/api/v1/auth/recover", json={"identifier": u.email, "code": wrong, "new_password": PASSWORD})
+        assert r.status_code == 422
+    r = await http.post("/api/v1/auth/recover", json={"identifier": u.email, "code": code, "new_password": PASSWORD})
+    assert r.status_code == 422
+
+
+async def test_login_is_rate_limited(http, signup):
+    u = await signup("Rita")
+    codes = [(await http.post("/api/v1/auth/login", json={"identifier": u.email, "password": "x"})).status_code
+             for _ in range(12)]
+    assert codes[-1] == 429
+
+
+async def test_logout_is_immediate(signup):
+    u = await signup("Lola")
+    await u.post("/auth/logout")
+    await u.get("/users/me", expect=401)
+
+
+async def test_family_isolation(family):
+    fam_a, (a, _) = await family("Asha", "Bala")
+    _, (c,) = await family("Chitra")
+    await c.get(f"/families/{fam_a['id']}", expect=404)
+    await c.get(f"/families/{fam_a['id']}/members", expect=404)
+    await c.get("/relationships/tree", expect=404, family_id=fam_a["id"])
+    await c.get(f"/users/{a.id}", expect=404)
+    await c.post("/conversations/direct", {"user_id": a.id}, expect=404)
+    assert await c.get("/relationships/search", q="Asha") == []
+
+
+async def test_one_account_many_families_with_separate_chats(family):
+    fam, (a, b) = await family("Asha", "Bala")
+    second = await b.post("/families", {"name": "Other side"})
+    fams = await b.get("/families")
+    assert {f["id"] for f in fams} == {fam["id"], second["id"]}
+    assert len({f["conversation_id"] for f in fams}) == 2
+    assert [f["id"] for f in await a.get("/families")] == [fam["id"]]
+
+
+async def test_invitation_rules(family, signup):
+    fam, (a, b) = await family("Asha", "Bala")
+    guest, other = await signup("Gita"), await signup("Omar")
+    inv = await a.post(f"/families/{fam['id']}/invitations", {"contact": guest.email})
+    await other.post("/families/invitations/accept", {"token": inv["token"]}, expect=403)
+    await guest.post("/families/invitations/accept", {"token": inv["token"]})
+    await other.post("/families/invitations/accept", {"token": inv["token"]}, expect=410)
+    inv = await b.post(f"/families/{fam['id']}/invitations", {})
+    await a.delete(f"/families/{fam['id']}/invitations/{inv['id']}")
+    await other.post("/families/invitations/accept", {"token": inv["token"]}, expect=410)
+
+
+async def add(u, fam, anchor, relation, name, gender="FEMALE", birth=None, expect=None, **kw):
+    r = await u.post("/relationships", {"family_id": fam["id"], "anchor_person_id": anchor, "relation": relation,
+                                        "new_person": {"name": name, "gender": gender, "birth_date": birth}, **kw}, expect)
+    return r.get("id")
+
+
+async def test_tree_claim_and_viewer_relative_labels(family, signup):
+    fam, (a,) = await family("Asha")
+    mother = await add(a, fam, a.person, "PARENT", "Meena", birth="1965-01-01")
+    aunt = await add(a, fam, a.person, "AUNT_UNCLE", "Tara", via_person_id=mother)
+    cousin = await add(a, fam, aunt, "CHILD", "Anjali")
+    labels = {m["person"]["name"]: (m["person"]["relationship"] or {}).get("label")
+              for m in await a.get(f"/families/{fam['id']}/members")}
+    assert labels == {"Asha": None, "Meena": "mother", "Tara": "maternal aunt", "Anjali": "maternal first cousin"}
+    found = (await a.get(f"/relationships/with/{cousin}"))["relationships"][0]
+    assert found["explanation"] == \
+        "Anjali is your mother's sister's daughter, making her your maternal first cousin."
+    guest = await signup("Anjali")
+    await join(a, guest, fam["id"], cousin)
+    tree = await guest.get("/relationships/tree")
+    asha = next(n for n in tree["nodes"] if n["name"] == "Asha")
+    assert asha["relationship"]["label"] == "maternal first cousin" and tree["root_person_id"] == guest.person
+    assert len(tree["nodes"]) == 4  # claimed, not duplicated
+    await a.post(f"/families/{fam['id']}/invitations", {"person_id": guest.person}, expect=409)
+
+
+async def test_contradictions_are_refused(family):
+    fam, (a,) = await family("Asha")
+    kid = await add(a, fam, a.person, "CHILD", "Kid", birth="2015-01-01")
+    r = await a.post("/relationships", {"family_id": fam["id"], "anchor_person_id": a.person, "relation": "PARENT",
+                                        "person_id": kid}, expect=409)
+    assert "CYCLE" in r["error"]["details"]["problems"]
+    await add(a, fam, a.person, "PARENT", "Too young", birth="1999-01-01", expect=409)
+    await add(a, fam, a.person, "COUSIN", "Nobody", expect=422)
+
+
+async def cross_network(signup, discoverable: bool):
+    """Asha -- mother Meena -- sister Tara (both networks) -- daughter Anjali (other network only)."""
+    asha, meena, tara, anjali = [await signup(n) for n in ("Asha", "Meena", "Tara", "Anjali")]
+    fam = await asha.post("/families", {"name": "One"})
+    other = await tara.post("/families", {"name": "Two"})
+    await join(asha, meena, fam["id"])
+    await join(asha, tara, fam["id"])
+    await join(tara, anjali, other["id"])
+    for fid, anchor, rel, who, by in ((fam["id"], asha.person, "PARENT", meena.person, asha),
+                                      (fam["id"], meena.person, "SIBLING", tara.person, asha),
+                                      (other["id"], tara.person, "CHILD", anjali.person, tara)):
+        await sql("update users set birth_date = '1960-01-01' where id in (:a, :b)", a=meena.id, b=tara.id)
+        await sql("update persons set birth_date = null")
+        await by.post("/relationships", {"family_id": fid, "anchor_person_id": anchor, "relation": rel, "person_id": who})
+    p = await anjali.get("/privacy")
+    await anjali.put("/privacy", {**p, "discoverable": discoverable})
+    return asha, meena, tara, anjali
+
+
+async def test_cross_network_discovery_needs_opt_in_and_grants_nothing(signup):
+    asha, _, tara, anjali = await cross_network(signup, True)
+    hit = (await asha.get("/relationships/search", q="anjali"))[0]
+    assert not hit["in_my_networks"] and hit["person"]["birth_date"] is None
+    assert hit["relationships"][0]["label"] == "maternal first cousin"
+    post = await anjali.post("/posts", {"body": "Only for Two", "audience": {
+        "family_ids": [(await anjali.get("/families"))[0]["id"]]}})
+    await asha.get(f"/posts/{post['id']}", expect=404)  # being related is not permission
+    await asha.post("/conversations/direct", {"user_id": anjali.id}, expect=404)
+    await anjali.put(f"/privacy/blocks/{asha.id}")
+    assert await asha.get("/relationships/search", q="anjali") == []
+
+
+async def test_hidden_people_and_private_edges_stay_hidden(signup):
+    asha, meena, tara, anjali = await cross_network(signup, False)
+    assert await asha.get("/relationships/search", q="anjali") == []
+    await asha.get(f"/relationships/with/{anjali.person}", expect=404)
+    await anjali.put("/privacy", {**await anjali.get("/privacy"), "discoverable": True})
+    await sql("update relationship_claims set visibility='PRIVATE' where to_person_id = :p", p=anjali.person)
+    assert await asha.get("/relationships/search", q="anjali") == []
+
+
+async def test_leaving_revokes_chat_and_feed(family):
+    fam, (a, b, c) = await family("Asha", "Bala", "Chitra")
+    conv = fam["conversation_id"]
+    post = await a.post("/posts", {"body": "Hello all", "audience": {"family_ids": [fam["id"]]}})
+    await b.get(f"/posts/{post['id']}")
+    await b.delete(f"/families/{fam['id']}/members/{c.person}", expect=403)
+    await a.delete(f"/families/{fam['id']}/members/{b.person}")
+    await b.get(f"/posts/{post['id']}", expect=404)
+    await b.get(f"/conversations/{conv}/messages", expect=404)
+    await b.post(f"/conversations/{conv}/messages", {"client_id": "abcdefgh1", "body": "still here?"}, expect=404)
+    assert await b.get("/conversations") == []
+
+
+async def test_last_admin_cannot_abandon_family(family):
+    fam, (a, b) = await family("Asha", "Bala")
+    await a.delete(f"/families/{fam['id']}/members/{a.person}", expect=409)
+    await a.put(f"/families/{fam['id']}/members/{b.person}/role", {"role": "ADMIN"})
+    await a.delete(f"/families/{fam['id']}/members/{a.person}")
+
+
+async def test_only_the_people_involved_verify_a_relationship(family):
+    fam, (a, b, c) = await family("Asha", "Bala", "Chitra")
+    await a.post("/relationships", {"family_id": fam["id"], "anchor_person_id": a.person, "relation": "SIBLING",
+                                    "person_id": b.person})
+    edge = (await a.get("/relationships/tree"))["edges"][0]
+    await c.post(f"/relationships/{edge['id']}/verify", expect=403)
+    await b.post(f"/relationships/{edge['id']}/verify", agree=False)
+    member = next(m for m in await a.get(f"/families/{fam['id']}/members") if m["person"]["id"] == b.person)
+    assert member["person"]["relationship"] is None  # a disputed claim is not used
+
+
+async def test_account_deletion_and_export(family):
+    fam, (a, b) = await family("Asha", "Bala")
+    conv = await dm(b, a)
+    await say(b, conv, "a secret from Bala")
+    post = await b.post("/posts", {"body": "Bala's post", "audience": {"family_ids": [fam["id"]]}})
+    data = await b.get("/privacy/export")
+    assert data["posts"][0]["body"] == "Bala's post" and data["account"]["email"] == b.email
+    await drain()
+    await b.post("/users/me/delete", {"password": "nope"}, expect=403)
+    await b.post("/users/me/delete", {"password": PASSWORD})
+    await b.get("/users/me", expect=401)
+    await drain()
+    await a.get(f"/posts/{post['id']}", expect=404)
+    assert all(m["deleted"] for m in (await a.get(f"/conversations/{conv}/messages"))["items"])
+    assert not await sql("select 1 from search_documents where content like '%Bala%'")
+    assert not await sql("select 1 from users where id = :i", i=b.id)
+
+
+async def test_errors_are_uniform_and_never_echo_input(http):
+    r = await http.post("/api/v1/auth/login", json={"identifier": "not-an-identifier", "password": "hunter2hunter2"})
+    e = r.json()["error"]
+    assert r.status_code == 422 and e["code"] == "invalid_request" and e["request_id"] and "hunter2" not in r.text
+    assert isinstance(r, httpx.Response) and r.headers["x-request-id"]

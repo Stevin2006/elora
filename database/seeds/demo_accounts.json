@@ -1,0 +1,6 @@
+{
+  "note": "Fictional accounts for local demos only. The seed refuses to run with ELORA_ENV=production.",
+  "domain": "example.com",
+  "password": "elora-demo-family",
+  "accounts": ["ananya", "kamala", "suresh", "radha", "arjun", "anjali", "ammini", "vikram"]
+}

@@ -1,0 +1,37 @@
+"use client";
+import type { Conversation } from "@elora/shared-types";
+import { useQuery } from "@tanstack/react-query";
+import { LogOut, Pin, UserPlus, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { api, ok, useAct, useMe, useTree } from "@/lib/data";
+import { ago } from "@/lib/format";
+import { Avatar, Badge, Button, Dialog, IconButton, Input, Toggle } from "./ui";
+export function ChatDetails({ c, open, onClose, onJump }: { c: Conversation; open: boolean; onClose: () => void; onJump: (seq: number) => void }) {
+  const me = useMe().data!, router = useRouter(), at = { params: { path: { conversation_id: c.id } } }, group = c.type !== "DIRECT", admin = c.my_role === "ADMIN";
+  const [q, setQ] = useState(""), [adding, setAdding] = useState(false), refresh = [["conversations"], ["conversation", c.id]];
+  const set = useAct((body: { ai_consent?: boolean; muted?: boolean; april_enabled?: boolean }) => ok(api.PATCH("/api/v1/conversations/{conversation_id}/settings", { ...at, body })), { refresh });
+  const leave = useAct((user_id: string) => ok(api.DELETE("/api/v1/conversations/{conversation_id}/members/{user_id}", { params: { path: { conversation_id: c.id, user_id } } })), { refresh, onDone: (_, u) => { if (u === me.id) router.push("/messages"); } });
+  const add = useAct((u: string) => ok(api.POST("/api/v1/conversations/{conversation_id}/members", { ...at, body: { user_ids: [u] } })), { refresh });
+  const found = useQuery({ queryKey: ["messages", c.id, "search", q], enabled: open && q.trim().length > 1, queryFn: () => ok(api.GET("/api/v1/conversations/{conversation_id}/search", { params: { path: { conversation_id: c.id }, query: { q: q.trim() } } })) });
+  const pinned = useQuery({ queryKey: ["messages", c.id, "pinned"], enabled: open, queryFn: () => ok(api.GET("/api/v1/conversations/{conversation_id}/pinned", at)) });
+  const tree = useTree(c.family_id ?? undefined).data, inside = new Set(c.members.map((m) => m.user.id));
+  const rows = q.trim().length > 1 ? found.data : pinned.data;
+  return (
+    <Dialog open={open} onClose={onClose} title={c.title}>
+      <div className="grid gap-6">
+        <section aria-label="Search and pinned" className="grid gap-2"><Input type="search" aria-label="Search this chat" placeholder="Search this chat" value={q} onChange={(e) => setQ(e.target.value)} />
+          {rows?.map((m) => <button key={m.id} type="button" onClick={() => { onJump(m.seq); onClose(); }} className="flex gap-3 rounded-control p-2 text-left hover:bg-sunken">{m.pinned && <Pin className="mt-1 size-4 shrink-0 text-primary" aria-label="Pinned" />}<span className="min-w-0"><span className="line-clamp-2">{m.body || "Attachment"}</span><span className="text-[0.93rem] text-muted">{m.sender?.name ?? "April"} · {ago(m.created_at)}</span></span></button>)}
+          {q.trim().length > 1 && found.data?.length === 0 && <p className="text-muted">No messages with "{q}".</p>}</section>
+        <section aria-label="April and this chat" className="divide-y divide-line rounded-card bg-sunken px-5 py-1">
+          <Toggle label="Let April use my messages here" hint={group ? "April can then answer from what you wrote, for people in this chat. Only your own messages: everyone decides for themselves." : `April can then help you both recall what you wrote. ${c.title.split(" ")[0]} decides about their own messages.`} checked={c.my_ai_consent} disabled={set.isPending} onChange={(ai_consent) => set.mutate({ ai_consent })} />
+          {group && <Toggle label="April can be asked in this chat" hint={admin ? "Anyone can write @April. She answers only from what this chat and family share." : "Only an admin can change this."} checked={c.april_enabled} disabled={!admin || set.isPending} onChange={(april_enabled) => set.mutate({ april_enabled })} />}
+          <Toggle label="Mute notifications" checked={c.muted} disabled={set.isPending} onChange={(muted) => set.mutate({ muted })} /></section>
+        <section aria-label="People"><div className="mb-1 flex items-center justify-between"><h3 className="text-[1.1rem]">{c.members.length} people</h3>{c.type === "GROUP" && admin && <Button size="sm" tone="soft" icon={UserPlus} onClick={() => setAdding(!adding)}>Add</Button>}</div>
+          {adding && <ul className="mb-3 rounded-control bg-sunken p-1.5">{tree?.nodes.filter((n) => n.user_id && !inside.has(n.user_id)).map((n) => <li key={n.id}><button type="button" onClick={() => add.mutate(n.user_id!)} className="flex w-full items-center gap-3 rounded-xl p-1.5 text-left hover:bg-tint"><Avatar id={n.id} name={n.name} url={n.avatar_url} size={34} />{n.name}</button></li>)}</ul>}
+          <ul>{c.members.map((m) => <li key={m.user.id} className="flex items-center gap-3 py-1.5"><Avatar id={m.user.id} name={m.user.name} url={m.user.avatar_url} online={m.online} size={40} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{m.user.id === me.id ? "You" : m.user.name}</span>{m.ai_consent && <span className="text-[0.93rem] text-muted">Shares messages with April</span>}</span>{m.role === "ADMIN" && c.type === "GROUP" && <Badge>Admin</Badge>}{c.type === "GROUP" && admin && m.user.id !== me.id && <IconButton label={`Remove ${m.user.name}`} icon={X} onClick={() => leave.mutate(m.user.id)} />}</li>)}</ul></section>
+        {c.type === "GROUP" && <Button tone="danger" icon={LogOut} busy={leave.isPending} onClick={() => leave.mutate(me.id)}>Leave group</Button>}
+      </div>
+    </Dialog>
+  );
+}

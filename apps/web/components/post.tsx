@@ -1,0 +1,56 @@
+"use client";
+import type { Emoji, Post } from "@elora/shared-types";
+import { Bookmark, BookOpen, Flag, Heart, MessageCircle, Pencil, Trash2, Ellipsis } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { cn } from "@/lib/cn";
+import { api, ok, useAct } from "@/lib/data";
+import { ago, fullDate, sentence } from "@/lib/format";
+import { Gallery } from "./media";
+import { ReactionPicker } from "./reactions";
+import { ReportDialog } from "./report";
+import { Avatar, Badge, Button, Dialog, IconButton, Menu, Textarea } from "./ui";
+
+const LISTS = [["feed"], ["post"]];
+export function PostCard({ post, index = 0, detail, onDeleted }: { post: Post; index?: number; detail?: boolean; onDeleted?: () => void }) {
+  const at = { params: { path: { post_id: post.id } } };
+  const [editing, setEditing] = useState(false), [body, setBody] = useState(post.body), [report, setReport] = useState(false), [removing, setRemoving] = useState(false);
+  const react = useAct((emoji: Emoji | null) => ok(api.PUT("/api/v1/posts/{post_id}/reaction", { ...at, body: { emoji } })), { refresh: LISTS });
+  const save = useAct((saved: boolean) => ok(api.PUT("/api/v1/posts/{post_id}/saved", { params: { ...at.params, query: { saved } } })), { refresh: LISTS });
+  const edit = useAct(() => ok(api.PATCH("/api/v1/posts/{post_id}", { ...at, body: { body } })), { refresh: LISTS, onDone: () => setEditing(false) });
+  const remove = useAct(() => ok(api.DELETE("/api/v1/posts/{post_id}", at)), { refresh: [["feed"]], done: "Post deleted", onDone: onDeleted });
+  const total = post.reactions.reduce((n, r) => n + r.count, 0);
+  const who = post.author.person_id ? `/people/${post.author.person_id}` : undefined;
+  return (
+    <article className="card rise p-4 sm:p-5" style={{ "--i": Math.min(index, 6) } as React.CSSProperties} aria-label={`Post by ${post.author.name}`}>
+      <header className="flex items-center gap-3">
+        <Avatar id={post.author.id} name={post.author.name} url={post.author.avatar_url} />
+        <div className="min-w-0 flex-1 leading-snug">
+          <p className="truncate font-semibold">{who ? <Link href={who} className="hover:underline">{post.author.name}</Link> : post.author.name}{post.author.relationship && <span className="font-normal text-muted"> · {post.author.relationship.native_label ?? post.author.relationship.label}</span>}</p>
+          <p className="truncate text-[0.95rem] text-muted"><Link href={`/posts/${post.id}`} className="hover:underline"><time dateTime={post.created_at} title={fullDate(post.created_at)}>{ago(post.created_at)}</time></Link> · {post.audience_label}{post.edited_at && " · Edited"}</p>
+        </div>
+        {post.type !== "UPDATE" && <Badge>{sentence(post.type)}</Badge>}
+        <Menu trigger={<IconButton label="More" icon={Ellipsis} className="-mr-2" />} items={[
+          { label: post.saved ? "Remove from saved" : "Save post", icon: Bookmark, onSelect: () => save.mutate(!post.saved) },
+          post.mine && { label: "Edit", icon: Pencil, onSelect: () => setEditing(true) }, post.mine && { label: "Delete", icon: Trash2, danger: true, onSelect: () => setRemoving(true) },
+          !post.mine && { label: "Report", icon: Flag, onSelect: () => setReport(true) }]} />
+      </header>
+      {post.body && <p className={cn("mt-3 whitespace-pre-wrap break-words", detail || post.body.length < 140 ? "text-[1.2rem] leading-relaxed" : "text-[1.1rem]")}>{post.body}</p>}
+      {post.mentions.length > 0 && <p className="mt-2 text-muted">With {post.mentions.map((m) => m.name).join(", ")}</p>}
+      {post.story_id && <Link href={`/heritage/${post.story_id}`} className="mt-3 flex items-center gap-3 rounded-control bg-tint px-4 py-3 font-semibold text-on-tint"><BookOpen className="size-5" aria-hidden />Read the story</Link>}
+      {post.media.length > 0 && <Gallery media={post.media} className="mt-3" />}
+      <footer className="-mb-1 -ml-2 mt-2 flex items-center gap-1 text-muted">
+        <ReactionPicker mine={post.my_reaction} onPick={(e) => react.mutate(e)} trigger={<button type="button" className="flex min-h-11 items-center gap-2 rounded-full px-3 hover:bg-sunken" aria-label={post.my_reaction ? `You reacted ${post.my_reaction}. ${total} reactions` : `React. ${total} reactions`}>
+          {total ? <><span aria-hidden className="text-[1.15rem] leading-none">{post.reactions.slice(0, 3).map((r) => r.emoji).join("")}</span><span className={cn("font-medium tabular-nums", post.my_reaction && "text-primary")}>{total}</span></> : <><Heart className="size-5" aria-hidden />React</>}</button>} />
+        <Link href={`/posts/${post.id}`} className="flex min-h-11 items-center gap-2 rounded-full px-3 hover:bg-sunken" aria-label={`${post.comment_count} comments`}><MessageCircle className="size-5" aria-hidden />{post.comment_count || "Comment"}</Link>
+        {post.saved && <Bookmark className="ml-auto mr-2 size-5 text-primary" fill="currentColor" aria-label="Saved" />}
+      </footer>
+      <Dialog open={editing} onClose={() => setEditing(false)} title="Edit post"><Textarea aria-label="Post" value={body} onChange={(e) => setBody(e.target.value)} rows={5} /><Button className="mt-4 w-full" busy={edit.isPending} onClick={() => edit.mutate()}>Save</Button></Dialog>
+      <Confirm open={removing} onClose={() => setRemoving(false)} title="Delete this post?" text="It disappears for everyone, along with its comments and photos. April forgets it too." action="Delete post" busy={remove.isPending} onYes={() => remove.mutate()} />
+      <ReportDialog target={report ? { target_type: "POST", target_id: post.id } : null} onClose={() => setReport(false)} />
+    </article>
+  );
+}
+export function Confirm({ open, onClose, title, text, action, busy, onYes }: { open: boolean; onClose: () => void; title: string; text: string; action: string; busy?: boolean; onYes: () => void }) {
+  return <Dialog open={open} onClose={onClose} title={title} description={text}><div className="mt-2 flex gap-3"><Button tone="soft" className="flex-1" onClick={onClose}>Keep it</Button><Button tone="danger" className="flex-1" busy={busy} onClick={onYes}>{action}</Button></div></Dialog>;
+}

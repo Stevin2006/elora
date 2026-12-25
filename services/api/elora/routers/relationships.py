@@ -1,0 +1,297 @@
+import uuid
+from datetime import date
+from typing import Literal
+
+from fastapi import APIRouter, Query
+from pydantic import Field
+from sqlalchemy import func, select
+
+from ..authz import require_family
+from ..deps import DB, Me
+from ..errors import ApiError, forbidden, invalid, not_found
+from ..graph import viewer_graph
+from ..infra import audit, enqueue
+from ..kinship.engine import Edge, FamilyGraph, Node
+from ..kinship.labels import english, explain, native
+from ..models import FamilyMembership, Person, RelationshipClaim
+from ..views import KinLookup, Model, Ok, PersonCard, kin_lookup, person_cards
+
+router = APIRouter(prefix="/relationships", tags=["relationships"])
+
+EdgeType = Literal["PARENT_OF", "ADOPTIVE_PARENT_OF", "STEP_PARENT_OF", "GUARDIAN_OF", "SPOUSE_OF", "SIBLING_OF",
+                   "HALF_SIBLING_OF"]
+# "The new person is the <relation> of the anchor" -> (edge type, anchor is the source)
+DIRECT: dict[str, tuple[str, bool]] = {
+    "PARENT": ("PARENT_OF", False), "CHILD": ("PARENT_OF", True), "SPOUSE": ("SPOUSE_OF", True),
+    "SIBLING": ("SIBLING_OF", True), "HALF_SIBLING": ("HALF_SIBLING_OF", True),
+    "ADOPTIVE_PARENT": ("ADOPTIVE_PARENT_OF", False), "ADOPTED_CHILD": ("ADOPTIVE_PARENT_OF", True),
+    "STEP_PARENT": ("STEP_PARENT_OF", False), "STEP_CHILD": ("STEP_PARENT_OF", True),
+    "GUARDIAN": ("GUARDIAN_OF", False), "WARD": ("GUARDIAN_OF", True),
+}
+# Wider relations need the connecting relative: (who `via` must be to the anchor, relation of new person to via)
+THROUGH: dict[str, tuple[set[str], str]] = {
+    "GRANDPARENT": ({"PARENT"}, "PARENT"), "GRANDCHILD": ({"CHILD"}, "CHILD"), "AUNT_UNCLE": ({"PARENT"}, "SIBLING"),
+    "NIECE_NEPHEW": ({"SIBLING"}, "CHILD"), "COUSIN": ({"AUNT_UNCLE"}, "CHILD"),
+    "PARENT_IN_LAW": ({"SPOUSE"}, "PARENT"), "CHILD_IN_LAW": ({"CHILD"}, "SPOUSE"),
+    "SIBLING_IN_LAW": ({"SIBLING"}, "SPOUSE"),
+}
+Relation = Literal["PARENT", "CHILD", "SPOUSE", "SIBLING", "HALF_SIBLING", "ADOPTIVE_PARENT", "ADOPTED_CHILD",
+                   "STEP_PARENT", "STEP_CHILD", "GUARDIAN", "WARD", "GRANDPARENT", "GRANDCHILD", "AUNT_UNCLE",
+                   "NIECE_NEPHEW", "COUSIN", "PARENT_IN_LAW", "CHILD_IN_LAW", "SIBLING_IN_LAW"]
+PROBLEMS = {
+    "CYCLE": "That would make someone their own ancestor.",
+    "TOO_MANY_BIRTH_PARENTS": "This person already has two birth parents. Use adoptive or step-parent instead.",
+    "PARENT_YOUNGER_THAN_CHILD": "The parent's date of birth is after the child's.",
+    "ALREADY_SIBLINGS": "They are already recorded as siblings.",
+    "ALREADY_ANCESTOR": "One of them is already recorded as the other's ancestor.",
+    "SELF_RELATIONSHIP": "Someone can't be related to themselves.",
+    "UNKNOWN_PERSON": "That relative isn't in this family.",
+}
+
+
+class NewPerson(Model):
+    name: str = Field(min_length=1, max_length=80)
+    gender: Literal["MALE", "FEMALE", "OTHER", "UNSPECIFIED"] = "UNSPECIFIED"
+    birth_date: date | None = None
+    is_deceased: bool = False
+
+
+class AddRelative(Model):
+    family_id: uuid.UUID
+    anchor_person_id: uuid.UUID
+    relation: Relation = Field(description="The added person is the anchor's <relation>")
+    via_person_id: uuid.UUID | None = Field(None, description="Connecting relative, needed for wider relations")
+    person_id: uuid.UUID | None = Field(None, description="Connect someone already in the family")
+    new_person: NewPerson | None = None
+    is_private: bool = False
+
+
+class EdgeView(Model):
+    id: uuid.UUID
+    from_person_id: uuid.UUID
+    to_person_id: uuid.UUID
+    type: EdgeType
+    verification_status: str
+    visibility: str
+
+
+class TreeNode(PersonCard):
+    generation: int
+    branch: Literal["MATERNAL", "PATERNAL"] | None = None
+
+
+class TreeView(Model):
+    root_person_id: uuid.UUID | None
+    nodes: list[TreeNode]
+    edges: list[EdgeView]
+
+
+class PathStep(Model):
+    person: PersonCard
+    step: str | None = Field(description="How this person relates to the previous one")
+
+
+class RelationshipView(Model):
+    label: str
+    native_label: str | None
+    explanation: str
+    code: str
+    side: str | None
+    cousin_degree: int | None
+    removed: int
+    generation: int
+    verified: bool
+    path: list[PathStep]
+
+
+class Discovery(Model):
+    person: PersonCard
+    in_my_networks: bool
+    relationships: list[RelationshipView]
+
+
+STEP_WORD = {"U": "parent", "D": "child", "S": "sibling", "P": "spouse"}
+
+
+async def _describe(db: DB, kin: KinLookup, target: uuid.UUID) -> list[RelationshipView]:
+    if kin.me is None or target == kin.me:
+        return []
+    rels = kin.graph.relationships(kin.me, target)
+    cards = await person_cards(db, [kin.people[i] for i in {i for r in rels for i in r.path}])
+    out = []
+    for r in rels:
+        genders = [kin.graph.nodes[i].gender for i in r.path[1:]]
+        out.append(RelationshipView(
+            label=english(r), native_label=native(r, kin.language), code=r.code, side=r.side,
+            explanation=explain(cards[target].name, r, genders), cousin_degree=r.cousin_degree, removed=r.removed,
+            generation=r.generation, verified=r.verified,
+            path=[PathStep(person=cards[r.path[0]], step=None)] + [
+                PathStep(person=cards[i], step=STEP_WORD[k]) for i, k in zip(r.path[1:], r.steps, strict=True)]))
+    return out
+
+
+@router.get("/tree", response_model=TreeView)
+async def tree(me: Me, db: DB, family_id: uuid.UUID | None = None):
+    """The graph of everyone in my networks, or one of them, with generations relative to me."""
+    kin = await kin_lookup(db, me.id)
+    ids = set(kin.people)
+    if family_id:
+        await require_family(db, me.id, family_id)
+        ids &= set(await db.scalars(select(FamilyMembership.person_id).where(
+            FamilyMembership.family_network_id == family_id, FamilyMembership.status == "ACTIVE")))
+    level = kin.graph.neighbourhood(kin.me, depth=12) if kin.me else {}
+    cards = await person_cards(db, [kin.people[i] for i in ids], kin)
+    branch: dict[uuid.UUID, str] = {}
+    for pid in ids:
+        if kin.me and pid != kin.me and (found := kin.graph.relationships(kin.me, pid, limit=1)):
+            first = found[0].path[1]
+            if found[0].steps.startswith("U"):
+                branch[pid] = found[0].side or {"FEMALE": "MATERNAL", "MALE": "PATERNAL"}.get(
+                    kin.graph.nodes[first].gender) if len(found[0].path) == 2 else found[0].side
+    seen: set[tuple] = set()
+    edges = []
+    for c in await db.scalars(select(RelationshipClaim).where(
+            RelationshipClaim.from_person_id.in_(ids), RelationshipClaim.to_person_id.in_(ids),
+            RelationshipClaim.family_network_id.in_(
+                [family_id] if family_id else select(FamilyMembership.family_network_id).where(
+                    FamilyMembership.user_id == me.id, FamilyMembership.status == "ACTIVE")),
+            (RelationshipClaim.visibility == "NETWORK") | (RelationshipClaim.created_by == me.id))):
+        key = (c.type, c.from_person_id, c.to_person_id)
+        if key not in seen:
+            seen.add(key)
+            edges.append(EdgeView.model_validate(c))
+    nodes = [TreeNode(**cards[i].model_dump(), generation=level.get(i, 0), branch=branch.get(i)) for i in ids]
+    nodes.sort(key=lambda n: (-n.generation, n.name))
+    return TreeView(root_person_id=kin.me if kin.me in ids else None, nodes=nodes, edges=edges)
+
+
+@router.get("/search", response_model=list[Discovery])
+async def search(me: Me, db: DB, q: str = Query(min_length=2, max_length=60)):
+    """Relatives by name, including people outside my networks who opted in *and* have an authorised path to me."""
+    kin = await kin_lookup(db, me.id, cross_network=True)
+    _, own = await viewer_graph(db, me.id)
+    needle = q.casefold().strip()
+    out = []
+    for p in kin.people.values():
+        if needle not in p.display_name.casefold() or p.user_id == me.id:
+            continue
+        rels = await _describe(db, kin, p.id)
+        if p.id not in own and not rels:
+            continue  # a stranger stays invisible; we don't even confirm the name exists
+        card = (await person_cards(db, [p], kin))[p.id]
+        if p.id not in own:
+            card.birth_date = None
+        out.append(Discovery(person=card, in_my_networks=p.id in own, relationships=rels))
+    out.sort(key=lambda d: (not d.in_my_networks, d.person.name))
+    return out[:20]
+
+
+@router.get("/with/{person_id}", response_model=Discovery)
+async def relationship_with(person_id: uuid.UUID, me: Me, db: DB):
+    kin = await kin_lookup(db, me.id, cross_network=True)
+    _, own = await viewer_graph(db, me.id)
+    if person_id not in kin.people:
+        raise not_found("Relative")
+    rels = await _describe(db, kin, person_id)
+    if person_id not in own and not rels:
+        raise not_found("Relative")
+    card = (await person_cards(db, [kin.people[person_id]], kin))[person_id]
+    if person_id not in own:
+        card.birth_date = None
+    return Discovery(person=card, in_my_networks=person_id in own, relationships=rels)
+
+
+async def _family_graph(db: DB, family_id: uuid.UUID) -> FamilyGraph:
+    """The whole family including private edges, used only to validate additions."""
+    people = list(await db.scalars(select(Person).join(FamilyMembership, FamilyMembership.person_id == Person.id).where(
+        FamilyMembership.family_network_id == family_id, FamilyMembership.status == "ACTIVE")))
+    claims = await db.scalars(select(RelationshipClaim).where(RelationshipClaim.family_network_id == family_id))
+    return FamilyGraph([Node(p.id, p.display_name, p.gender, p.birth_date) for p in people],
+                       [Edge(c.from_person_id, c.to_person_id, c.type) for c in claims])
+
+
+@router.post("", response_model=PersonCard, status_code=201)
+async def add_relative(body: AddRelative, me: Me, db: DB):
+    await require_family(db, me.id, body.family_id)
+    if (body.person_id is None) == (body.new_person is None):
+        raise invalid("Choose someone already in the family or add a new person")
+    # Serialise additions per family so two people can't create a contradiction at the same moment.
+    await db.execute(select(func.pg_advisory_xact_lock(body.family_id.int & 0x7FFFFFFFFFFFFFFF)))
+    graph = await _family_graph(db, body.family_id)
+    anchor, relation = body.anchor_person_id, body.relation
+    if anchor not in graph.nodes or (body.person_id and body.person_id not in graph.nodes):
+        raise not_found("Relative")
+    if relation in THROUGH:
+        needed, relation = THROUGH[relation]
+        via = body.via_person_id
+        if via is None:
+            raise invalid("Choose the relative who connects them", "connecting_relative_needed",
+                          connecting_relation=sorted(needed))
+        found = {r.code for r in graph.relationships(anchor, via)} if via in graph.nodes else set()
+        if not found & needed:
+            raise invalid("That relative doesn't connect them in this way", "wrong_connecting_relative",
+                          connecting_relation=sorted(needed))
+        anchor = via
+    if body.new_person:
+        np = body.new_person
+        person = Person(id=uuid.uuid4(), display_name=np.name.strip(), gender=np.gender, birth_date=np.birth_date,
+                        is_deceased=np.is_deceased, created_by=me.id)
+        db.add(person)
+        await db.flush()
+        db.add(FamilyMembership(family_network_id=body.family_id, person_id=person.id))
+        graph.nodes[person.id] = Node(person.id, person.display_name, person.gender, person.birth_date)
+        await enqueue(db, "graph.sync", {"kind": "person", "id": person.id})
+    else:
+        person = await db.get(Person, body.person_id)
+    etype, anchor_first = DIRECT[relation]
+    a, b = (anchor, person.id) if anchor_first else (person.id, anchor)
+    if problems := graph.problems_with(Edge(a, b, etype)):
+        raise ApiError(409, "contradiction", PROBLEMS[problems[0]], {"problems": problems})
+    exists = await db.scalar(select(RelationshipClaim.id).where(
+        RelationshipClaim.family_network_id == body.family_id, RelationshipClaim.type == etype,
+        ((RelationshipClaim.from_person_id == a) & (RelationshipClaim.to_person_id == b)) |
+        ((RelationshipClaim.from_person_id == b) & (RelationshipClaim.to_person_id == a))))
+    if exists:
+        raise ApiError(409, "already_related", "That relationship is already recorded")
+    claim = RelationshipClaim(id=uuid.uuid4(), family_network_id=body.family_id, from_person_id=a, to_person_id=b,
+                              type=etype, visibility="PRIVATE" if body.is_private else "NETWORK", created_by=me.id)
+    db.add(claim)
+    await enqueue(db, "graph.sync", {"kind": "edge", "id": claim.id})
+    audit(db, me.id, "relationship.add", "relationship", claim.id, type=etype)
+    await db.commit()
+    return (await person_cards(db, [person], await kin_lookup(db, me.id)))[person.id]
+
+
+async def _claim(db: DB, me: Me, claim_id: uuid.UUID) -> tuple[RelationshipClaim, FamilyMembership]:
+    c = await db.get(RelationshipClaim, claim_id)
+    if not c or (c.visibility == "PRIVATE" and c.created_by != me.id):
+        raise not_found("Relationship")
+    return c, await require_family(db, me.id, c.family_network_id)
+
+
+@router.post("/{claim_id}/verify", response_model=Ok)
+async def verify(claim_id: uuid.UUID, me: Me, db: DB, agree: bool = True):
+    """Only the two people described may confirm or dispute it; an admin may act for profiles without an account."""
+    c, mine = await _claim(db, me, claim_id)
+    a, b = await db.get(Person, c.from_person_id), await db.get(Person, c.to_person_id)
+    involved = me.id in (a.user_id, b.user_id)
+    if not involved and not (mine.role == "ADMIN" and not (a.user_id and b.user_id)):
+        raise forbidden("Only the people in this relationship can confirm it")
+    c.verification_status, c.verified_by = ("VERIFIED" if agree else "DISPUTED"), me.id
+    await enqueue(db, "graph.sync", {"kind": "edge", "id": c.id})
+    audit(db, me.id, "relationship.verify", "relationship", c.id, agree=agree)
+    await db.commit()
+    return Ok()
+
+
+@router.delete("/{claim_id}", response_model=Ok)
+async def remove(claim_id: uuid.UUID, me: Me, db: DB):
+    c, mine = await _claim(db, me, claim_id)
+    people = {(await db.get(Person, i)).user_id for i in (c.from_person_id, c.to_person_id)}
+    if c.created_by != me.id and mine.role != "ADMIN" and me.id not in people:
+        raise forbidden("Only an admin or someone in this relationship can remove it")
+    await db.delete(c)
+    await enqueue(db, "graph.sync", {"kind": "edge", "id": claim_id})
+    audit(db, me.id, "relationship.remove", "relationship", claim_id)
+    await db.commit()
+    return Ok()

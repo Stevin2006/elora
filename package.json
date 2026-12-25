@@ -1,0 +1,16 @@
+{
+  "name": "elora",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "types": "bash scripts/generate-types.sh",
+    "dev:web": "pnpm --filter @elora/web dev",
+    "dev:android": "pnpm --filter @elora/mobile android",
+    "build": "pnpm --filter @elora/web build",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "lint": "pnpm --filter @elora/web lint",
+    "test": "pnpm -r --parallel --if-present test",
+    "e2e": "pnpm --filter @elora/e2e e2e"
+  },
+  "devDependencies": { "typescript": "~5.9.3" }
+}

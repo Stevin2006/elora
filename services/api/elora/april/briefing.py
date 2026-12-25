@@ -1,0 +1,126 @@
+"""What might be worth asking about before a call. Private to the caller, dismissible, never in the way."""
+import json
+import uuid
+from datetime import datetime, timedelta
+
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..authz import event_visible, post_visible, require_person
+from ..infra import redis_client
+from ..kinship.labels import english
+from ..models import Call, CallParticipant, FamilyEvent, Memory, Message, PersonPreference, Post, PrivacySettings
+from ..observability import CACHE
+from ..security import now
+from . import retrieval
+
+TTL = 900
+
+
+class BriefItem(BaseModel):
+    kind: str  # COMMITMENT FOLLOW_UP POST EVENT BIRTHDAY MESSAGE ...
+    text: str
+    link: str
+    source_id: uuid.UUID
+    when: datetime | None = None
+    inferred: bool = False
+    score: float = 0
+
+
+class Briefing(BaseModel):
+    person_id: uuid.UUID
+    person_name: str
+    relationship: str | None
+    last_talked_at: datetime | None
+    items: list[BriefItem]
+    enabled: bool = True
+
+
+async def touch(*user_ids) -> None:
+    """Invalidate every cached briefing that depends on these users."""
+    r = redis_client()
+    async with r.pipeline(transaction=False) as p:
+        for u in {u for u in user_ids if u}:
+            p.incr(f"briefver:{u}")
+        await p.execute()
+
+
+async def build(db: AsyncSession, me: uuid.UUID, person_id: uuid.UUID, *, fresh: bool = False) -> Briefing:
+    person = await require_person(db, me, person_id)  # permission first, even on a cache hit
+    pref = await db.get(PersonPreference, (me, person_id))
+    if pref and not pref.briefings:
+        return Briefing(person_id=person_id, person_name=person.display_name, relationship=None, last_talked_at=None,
+                        items=[], enabled=False)
+    r = redis_client()
+    vers = await r.mget(f"briefver:{me}", f"briefver:{person.user_id}")
+    key = f"brief:{me}:{person_id}:{vers[0]}:{vers[1]}"
+    if not fresh and (hit := await r.get(key)):
+        CACHE.labels("briefing", "hit").inc()
+        return Briefing(**json.loads(hit))
+    CACHE.labels("briefing", "miss").inc()
+    b = await _compute(db, me, person)
+    await r.set(key, b.model_dump_json(), ex=TTL)
+    return b
+
+
+async def _compute(db: AsyncSession, me: uuid.UUID, person) -> Briefing:
+    from ..views import kin_lookup
+    kin = await kin_lookup(db, me)
+    rels = kin.graph.relationships(kin.me, person.id, limit=1) if kin.me else []
+    today = now().date()
+    items: list[BriefItem] = []
+    base = {"COMMITMENT": 0.95, "FOLLOW_UP": 0.9, "UNRESOLVED_TOPIC": 0.6, "HEALTH_UPDATE": 0.8, "EVENT": 0.8,
+            "PERSONAL_MILESTONE": 0.75, "LIFE_UPDATE": 0.65}
+    for m in await db.scalars(select(Memory).where(
+            Memory.owner_user_id == me, Memory.status == "ACTIVE", Memory.related_person_ids.contains([person.id]),
+            (Memory.expires_at.is_(None)) | (Memory.expires_at > now()))):
+        age = max((now() - m.created_at).days, 0)
+        due = m.follow_up_date or m.event_date
+        near = 0.35 if due and abs((due - today).days) <= 7 else 0
+        score = base.get(m.memory_type, 0.4) * (0.5 + m.importance_score / 2) * m.extraction_confidence \
+            * max(0.4, 1 - age / 120) + near
+        items.append(BriefItem(kind=m.memory_type, text=m.content, link="/memories", source_id=m.id, when=m.created_at,
+                               inferred=m.extraction_confidence < 1, score=score))
+    if person.user_id:
+        ok = await db.scalar(select(PrivacySettings.ai_use_posts).where(PrivacySettings.user_id == person.user_id))
+        if ok:
+            for p in await db.scalars(select(Post).where(
+                    post_visible(me), Post.author_id == person.user_id, Post.created_at > now() - timedelta(days=21),
+                    Post.body != "").order_by(Post.created_at.desc()).limit(3)):
+                days = (now() - p.created_at).days
+                big = p.type in ("ANNOUNCEMENT", "MILESTONE")
+                items.append(BriefItem(kind="POST", text=f"Posted: “{p.body[:140]}”", link=f"/posts/{p.id}",
+                                       source_id=p.id, when=p.created_at, score=(0.7 if big else 0.5) * (1 - days / 42)))
+        shared = await retrieval.shared_family_ids(db, me, person.user_id)
+        for e in await db.scalars(select(FamilyEvent).where(
+                event_visible(me), FamilyEvent.family_network_id.in_(shared), FamilyEvent.starts_at > now(),
+                FamilyEvent.starts_at < now() + timedelta(days=30)).order_by(FamilyEvent.starts_at).limit(2)):
+            days = (e.starts_at - now()).days
+            items.append(BriefItem(kind="EVENT", text=f"{e.title} is coming up", link="/events", source_id=e.id,
+                                   when=e.starts_at, score=0.7 - days / 100))
+    if person.birth_date and not person.is_deceased:
+        from ..routers.events import next_occurrence
+        away = (next_occurrence(person.birth_date, today) - today).days
+        if away <= 14:
+            text = "Their birthday is today" if away == 0 else f"Their birthday is in {away} day{'s' * (away != 1)}"
+            items.append(BriefItem(kind="BIRTHDAY", text=text, link="/events", source_id=person.id, score=1.1 - away / 50))
+    items.sort(key=lambda i: i.score, reverse=True)
+    return Briefing(person_id=person.id, person_name=person.display_name,
+                    relationship=english(rels[0]) if rels else None, items=items[:5],
+                    last_talked_at=await _last_talk(db, me, person.user_id))
+
+
+async def _last_talk(db: AsyncSession, me: uuid.UUID, other: uuid.UUID | None) -> datetime | None:
+    if not other:
+        return None
+    from ..messaging import direct_key
+    from ..models import Conversation
+    msg = await db.scalar(select(Message.created_at).join(Conversation, Conversation.id == Message.conversation_id).where(
+        Conversation.direct_key == direct_key(me, other), Message.sender_id.is_not(None)).order_by(
+        Message.seq.desc()).limit(1))
+    a, b = CallParticipant.__table__.alias(), CallParticipant.__table__.alias()
+    call = await db.scalar(select(Call.started_at).join(a, a.c.call_id == Call.id).join(b, b.c.call_id == Call.id).where(
+        a.c.user_id == me, b.c.user_id == other, a.c.joined_at.is_not(None), b.c.joined_at.is_not(None))
+        .order_by(Call.started_at.desc()).limit(1))
+    return max((x for x in (msg, call) if x), default=None)

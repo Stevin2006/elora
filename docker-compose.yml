@@ -1,0 +1,98 @@
+name: elora
+x-api: &api
+  build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile }
+  image: elora-api
+  env_file: .env
+  environment: &apienv
+    DATABASE_URL: postgresql+asyncpg://elora:elora_dev_password@postgres:5432/elora
+    REDIS_URL: redis://redis:6379/0
+    NEO4J_URI: bolt://neo4j:7687
+    S3_ENDPOINT: http://minio:9000
+    LIVEKIT_INTERNAL_URL: http://livekit:7880
+  restart: unless-stopped
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment: { POSTGRES_USER: elora, POSTGRES_PASSWORD: elora_dev_password, POSTGRES_DB: elora }
+    ports: ["127.0.0.1:5440:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U elora"], interval: 3s, retries: 20 }
+  redis:
+    image: redis:8-alpine
+    command: redis-server --appendonly yes
+    ports: ["127.0.0.1:6390:6379"]
+    volumes: [redisdata:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 20 }
+  neo4j:
+    image: neo4j:5-community
+    environment:
+      NEO4J_AUTH: neo4j/elora_dev_password
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 128m
+    ports: ["127.0.0.1:7690:7687", "127.0.0.1:7475:7474"]
+    volumes: [neo4jdata:/data]
+    healthcheck: { test: ["CMD-SHELL", "wget -qO- http://localhost:7474 >/dev/null"], interval: 5s, retries: 30 }
+  minio:
+    # Upstream no longer publishes minio/minio images; Chainguard maintains this build.
+    image: cgr.dev/chainguard/minio:latest
+    command: server /data --console-address :9001
+    environment: { MINIO_ROOT_USER: elora, MINIO_ROOT_PASSWORD: elora_dev_password }
+    ports: ["9010:9000", "127.0.0.1:9011:9001"]
+    volumes: [miniodata:/data]
+  livekit:
+    image: livekit/livekit-server:latest
+    command: --config /etc/livekit.yaml --node-ip ${LIVEKIT_NODE_IP:-127.0.0.1}
+    volumes: ["./infrastructure/livekit/livekit.yaml:/etc/livekit.yaml:ro"]
+    ports: ["7880:7880", "7881:7881", "50000-50040:50000-50040/udp"]
+  migrate:
+    <<: *api
+    command: alembic -c database/alembic.ini upgrade head
+    restart: "no"
+    depends_on: { postgres: { condition: service_healthy } }
+  api:
+    <<: *api
+    command: uvicorn elora.main:app --host 0.0.0.0 --port 8000 --proxy-headers
+    environment:
+      <<: *apienv
+      # Lets the web server and nginx pass on the visitor's address for rate limiting. Port 8000 is published here for
+      # development, so a direct caller can fake it; the production overlay leaves nginx as the only way in.
+      FORWARDED_ALLOW_IPS: "*"
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      minio: { condition: service_started }
+      neo4j: { condition: service_healthy }
+    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen('http://localhost:8000/health')"], interval: 10s, retries: 10 }
+  worker:
+    <<: *api
+    environment: { <<: *apienv, PROMETHEUS_MULTIPROC_DIR: /tmp/metrics }
+    tmpfs: ["/tmp/metrics:uid=10001,mode=700"]
+    command: celery -A elora.worker worker -B --loglevel INFO --concurrency 2 -s /tmp/celerybeat
+    depends_on: { api: { condition: service_healthy } }
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args: { NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:8000}" }
+    environment: { API_INTERNAL_URL: "http://api:8000" }
+    ports: ["3000:3000"]
+    depends_on: { api: { condition: service_healthy } }
+    restart: unless-stopped
+  nginx:
+    profiles: [proxy]
+    image: nginx:alpine
+    volumes: ["./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    ports: ["8080:80"]
+    depends_on: [api, web]
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:latest
+    volumes: ["./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9095:9090"]
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:latest
+    volumes: ["./infrastructure/monitoring/grafana:/etc/grafana/provisioning:ro"]
+    ports: ["127.0.0.1:3005:3000"]
+volumes: { pgdata: {}, redisdata: {}, neo4jdata: {}, miniodata: {} }
