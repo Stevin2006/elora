@@ -8,6 +8,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Backend tools run through `scripts/dev.sh`, e.g. `cd services/api && ../../scripts/dev.sh pytest -q -n 4 --dist loadfile`
 - Lint: same folder, `../../scripts/dev.sh ruff check elora tests ../../database ../../scripts ../../tests/security`
 - Android app: `scripts/build-android.sh` (phone) or `scripts/build-android.sh x86_64` (emulator)
+- Family server: `scripts/deploy-family.sh root@server`, see `docs/FAMILY_SERVER.md`. GitHub builds the public APK (`.github/workflows/android.yml`) for `api.elora.jerrycomputers.com`
 - Clients: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm e2e`, `pnpm --filter @elora/mobile bundle`
 - After changing API shapes: `pnpm types`, then `scripts/dev.sh python scripts/generate-docs.py`
 - "Too many attempts" in tests: `scripts/reset-login-limits.sh`

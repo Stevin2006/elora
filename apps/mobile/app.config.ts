@@ -11,6 +11,7 @@ export default {
   extra: { eas: { projectId: process.env.EXPO_PROJECT_ID } },
   android: {
     package: "app.elora.family",
+    versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1), // phones refuse an update with a lower number
     adaptiveIcon: { foregroundImage: "./assets/adaptive.png", backgroundColor: "#C2185B" },
     ...(existsSync(firebase) ? { googleServicesFile: firebase } : {}),
     permissions: ["RECORD_AUDIO", "CAMERA", "MODIFY_AUDIO_SETTINGS", "BLUETOOTH_CONNECT", "POST_NOTIFICATIONS", "VIBRATE"],

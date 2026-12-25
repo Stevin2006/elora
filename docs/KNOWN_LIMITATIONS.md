@@ -34,4 +34,4 @@
 - Not tried: Bluetooth, mobile data, long calls, recording on a real phone, TalkBack.
 - On the web only: reminders, month calendar, timeline, saved stories, finding a relation between two people, adding a story from a file.
 - The app remembers the server address it was built with.
-- Signed with a test key, so it can't go in a store.
+- Not in the Play Store. The download is signed with our own key; apps built with `scripts/build-android.sh` have a test key, so uninstall one before installing the other.

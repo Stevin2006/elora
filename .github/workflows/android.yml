@@ -1,0 +1,57 @@
+# Builds the Android app for the family server and offers it at a fixed address:
+# https://github.com/Stevin2006/elora/releases/download/android/elora.apk
+name: Android app
+on:
+  push:
+    branches: [main]
+    paths: ["apps/mobile/**", "packages/**", "pnpm-lock.yaml", "pnpm-workspace.yaml", "scripts/build-android.sh", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: android, cancel-in-progress: true }
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_API_URL: https://api.elora.jerrycomputers.com
+      EXPO_PUBLIC_WEB_URL: https://elora.jerrycomputers.com
+      APP_ENV: production # allows only https
+      ANDROID_VERSION_CODE: "${{ github.run_number }}"
+      WORKERS: "4"
+    steps:
+      - name: Signing key is set
+        env: { KEY: "${{ secrets.ANDROID_KEYSTORE }}", PASS: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" }
+        run: '[ -n "$KEY" ] && [ -n "$PASS" ] || { echo "::error::Run scripts/make-android-key.sh once to set the signing key."; exit 1; }'
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "build-tools;36.0.0" "ndk;27.1.12297006" "cmake;3.22.1" >/dev/null
+      - run: pnpm install --frozen-lockfile
+      - run: scripts/build-android.sh arm64-v8a,armeabi-v7a
+      - name: Sign
+        env: { KEY: "${{ secrets.ANDROID_KEYSTORE }}", KS_PASS: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" }
+        run: |
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/elora.jks"
+          tool="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$tool" sign --ks "$RUNNER_TEMP/elora.jks" --ks-key-alias elora --ks-pass env:KS_PASS --out elora.apk apps/mobile/apk/elora-arm64-v8a_armeabi-v7a.apk
+          rm "$RUNNER_TEMP/elora.jks"; "$tool" verify --print-certs elora.apk | head -2
+          unzip -p elora.apk assets/index.android.bundle | grep -aq "api.elora.jerrycomputers.com"
+      - name: Offer it for download
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --title "Elora for Android" --notes "." --target "$GITHUB_SHA"
+          gh release upload android elora.apk --clobber
+          gh release edit android --notes "Build ${{ github.run_number }}, from commit ${GITHUB_SHA::7}. Works on Android 8 and newer. It connects to elora.jerrycomputers.com, where accounts are by invitation to a family."

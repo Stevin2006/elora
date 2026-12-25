@@ -1,0 +1,21 @@
+# Elora on a server that runs other sites
+
+For a small family test at `elora.jerrycomputers.com`, beside two existing apps behind Caddy. Files are in `infrastructure/family`. The same files were run on a development computer on 25 December 2026: sign-up by email, an invitation, a photo, a live message, a video call, and a backup restored.
+
+1. Take a snapshot in the hosting panel.
+2. At the domain's DNS, add two A records, `elora` and `api.elora`, both to the server's address. The Android app uses the second.
+3. `scripts/deploy-family.sh root@server`. This makes new secrets in `/opt/elora/.env` and starts Elora, reachable only on the server itself.
+4. Add `Caddyfile.elora` to the end of Caddy's settings, after a copy. Append in place, because Caddy has that one file mounted. Validate, then reload.
+5. Allow 7881/tcp and 7882/udp, in the hosting panel's firewall too if it's on.
+6. On the server: `/opt/elora/setup.sh keys` asks for the Gmail app password and Sarvam key.
+7. Add a nightly run of `/opt/elora/backup.sh` to cron.
+
+## Android app
+
+`.github/workflows/android.yml` builds it on GitHub when the app's code changes on `main`, and replaces the file at `releases/download/android/elora.apk`. Run `scripts/make-android-key.sh` once first: it makes the signing key in `~/elora-android-key` and stores it in the repository's secrets. Losing that key means everyone must uninstall before updating.
+
+## Later
+
+To update the server, repeat step 3. To remove it, run `docker compose down` in `/opt/elora` and take Elora's part out of Caddy; data stays until its volumes are deleted.
+
+Differences from the full setup: no Neo4j, memory limits, 60 April requests per person per day, one UDP port for calls. Demo accounts aren't added, because their password is public. Phone-number sign-up doesn't work, because no text sender is set up.

@@ -1,0 +1,60 @@
+# --- Elora (/opt/elora) ---
+# The Android app talks to this name. Photos and calls use the one below.
+api.elora.jerrycomputers.com {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	@api path /api/* /ws /ws/*
+	handle @api {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy 127.0.0.1:8100
+	}
+
+	handle {
+		respond 404
+	}
+}
+
+elora.jerrycomputers.com {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	@api path /api/* /ws /ws/*
+	handle @api {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy 127.0.0.1:8100
+	}
+
+	# Call signalling. LiveKit's admin interface is not passed on.
+	@calls path /rtc /rtc/*
+	handle @calls {
+		reverse_proxy 127.0.0.1:7880
+	}
+
+	# Photos and recordings, by signed links only. They may never run as a page of this site.
+	handle /elora-media/* {
+		request_body {
+			max_size 210MB
+		}
+		reverse_proxy 127.0.0.1:9100
+		header >Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; form-action 'none'"
+		header >X-Content-Type-Options nosniff
+	}
+
+	handle {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy 127.0.0.1:3200
+	}
+}

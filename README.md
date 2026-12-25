@@ -2,7 +2,8 @@
 
 <h1 align="center">Elora</h1>
 <p align="center"><b>Closer hearts. Timeless bonds.</b><br>A private place for one family, across homes, cities and languages. Built for "Call Family More".</p>
-<p align="center"><a href="#the-problem">Problem</a> · <a href="#a-walk-through-elora">Walk through</a> · <a href="#start-it">Start</a> · <a href="#april-and-sarvam-ai">April and Sarvam</a> · <a href="#privacy-and-consent">Privacy</a> · <a href="#how-its-built">Architecture</a> · <a href="#testing">Testing</a> · <a href="docs/HACKATHON_DEMO.md">Demo and pitch</a> · <a href="docs/KNOWN_LIMITATIONS.md">Limits</a></p>
+<p align="center"><a href="https://github.com/Stevin2006/elora/releases/download/android/elora.apk"><b>Download for Android</b></a> · <a href="https://elora.jerrycomputers.com"><b>Open on the web</b></a></p>
+<p align="center"><a href="#the-problem">Problem</a> · <a href="#a-walk-through-elora">Walk through</a> · <a href="#get-the-app">Get the app</a> · <a href="#start-it-yourself">Start</a> · <a href="#april-and-sarvam-ai">April and Sarvam</a> · <a href="#privacy-and-consent">Privacy</a> · <a href="#how-its-built">Architecture</a> · <a href="#testing">Testing</a> · <a href="docs/HACKATHON_DEMO.md">Demo and pitch</a> · <a href="docs/KNOWN_LIMITATIONS.md">Limits</a></p>
 
 ## The problem
 
@@ -79,7 +80,17 @@ Record a grandparent or write it down. Stories are transcribed, translated and k
 
 [docs/WORKFLOW_TEST_REPORT.md](docs/WORKFLOW_TEST_REPORT.md) says how each was tested and what isn't finished.
 
-## Start it
+## Get the app
+
+**Android 8 or newer:** [download elora.apk](https://github.com/Stevin2006/elora/releases/download/android/elora.apk) and open it. Android asks once to allow installing from your browser; Play Protect may warn, because Elora isn't in the Play Store. To update, download it again and install over the old one.
+
+**iPhone or computer:** open [elora.jerrycomputers.com](https://elora.jerrycomputers.com).
+
+You need an email address to sign up. The app connects to `api.elora.jerrycomputers.com`, a small server for a family test.
+
+GitHub builds the app again whenever its code changes on `main`: [![Android app](https://github.com/Stevin2006/elora/actions/workflows/android.yml/badge.svg)](https://github.com/Stevin2006/elora/actions/workflows/android.yml)
+
+## Start it yourself
 
 You need Docker, and [`uv`](https://docs.astral.sh/uv/) for the demo family.
 
@@ -115,7 +126,7 @@ The shared password is in [`demo_accounts.json`](database/seeds/demo_accounts.js
 | `SMTP_*` | Sending sign-in codes by email. Otherwise they're printed in the API's log |
 </details>
 
-<details><summary><b>Android app</b></summary><br>
+<details><summary><b>Android app for your own server</b></summary><br>
 
 ```bash
 scripts/set-address.sh
