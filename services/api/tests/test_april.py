@@ -1,4 +1,5 @@
 import json
+import uuid
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -8,7 +9,7 @@ from elora.april import orchestrator, retrieval
 from elora.april.orchestrator import parse_when
 from elora.april.retrieval import route
 
-from .conftest import dm, drain, say, sql
+from .conftest import PASSWORD, dm, drain, say, sql
 from .sarvam_stub import state
 from .test_social import extraction, recorded_call
 
@@ -306,3 +307,27 @@ def test_family_words_match_however_they_are_spelt():
     assert who["paatti"] == who["patti"] == who["pati"] == who["ammamma"] == who["nani"] == {"grandmother"}
     assert who["thaatha"] == {"grandfather"} and who["daddy"] == {"father"}
     assert who["அம்மா"] == {"mother"} and who["പാട്ട്"] == set()
+
+
+def test_old_time_zone_names_work_without_the_systems_list():
+    """Browsers in India say Asia/Calcutta. The server's Debian image doesn't list it, so it must come from tzdata."""
+    import zoneinfo
+    zoneinfo.reset_tzpath(to=[])
+    try:
+        for name in ("Asia/Calcutta", "Asia/Katmandu", "Asia/Kolkata", "US/Pacific"):
+            assert zoneinfo.ZoneInfo.no_cache(name) and name in zoneinfo.available_timezones()
+    finally:
+        zoneinfo.reset_tzpath()
+
+
+async def test_signing_up_keeps_a_known_time_zone_and_replaces_an_unknown_one(http):
+    for zone, kept in (("Asia/Calcutta", "Asia/Calcutta"), ("Mars/Olympus", "Asia/Kolkata")):
+        email = f"zone{uuid.uuid4().hex[:8]}@example.com"
+        r = await http.post("/api/v1/auth/register", json={"identifier": email, "password": PASSWORD, "time_zone": zone,
+                                                           "display_name": "Zone", "birth_date": "1990-01-01"})
+        assert r.status_code == 201
+        r = await http.post("/api/v1/auth/verify", json={"identifier": email, "code": r.json()["dev_code"]})
+        head = {"Authorization": f"Bearer {r.json()['access_token']}"}
+        assert (await http.get("/api/v1/users/me", headers=head)).json()["time_zone"] == kept
+        r = await http.post("/api/v1/april/ask", json={"text": "What is happening this week?"}, headers=head)
+        assert r.status_code == 200, r.text

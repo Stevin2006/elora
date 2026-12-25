@@ -6,7 +6,7 @@
 
 | Check | Result |
 |---|---|
-| Backend | 172 passed |
+| Backend | 175 passed |
 | Security boundaries on the running stack | 28 passed |
 | Browser | 38 passed |
 | Android screens against the live API | 39 passed |
@@ -64,6 +64,7 @@ Three short conversations, from recognised question to first sound: 1.0, 1.4, 1.
 | April missed answers given in a reply to a question | She reads the lines around a match |
 | A reminder "on 2 January" lost its date | Dates like that are understood |
 | A Tamil or Malayalam reader's home page was half in English | Main screens and April's short lines are translated |
+| April failed for real sign-ups in India, whose browsers say "Asia/Calcutta", a name missing from the server's image. Voice then stayed on "Thinking" | All old names are included and checked at build time; voice reports the error and listens again |
 | Old messages catching up after someone switches translation on delayed new ones by up to 40 seconds | Catch-up jobs are spaced out; new messages go first |
 
 ## Translation with the real Sarvam service, 25 December 2026

@@ -352,6 +352,15 @@ class VoiceSession:
             gen.done = True
             await self.send_json({"type": "error", "code": exc.code, "message": exc.message})
             await self.to("LISTENING")
+        except Exception:  # without this she would stay on "Thinking" for good
+            gen.done = True
+            if self.state == "ENDED":
+                return
+            log.exception("april voice failed")
+            with contextlib.suppress(Exception):  # the app may have gone
+                await self.send_json({"type": "error", "code": "internal_error",
+                                      "message": "April stopped unexpectedly. Please try again."})
+                await self.to("LISTENING")
 
     async def _speak(self, gen: Generation, segments: asyncio.Queue, pace: float, t0: float) -> None:
         first = True

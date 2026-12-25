@@ -2,9 +2,10 @@ import re
 import uuid
 from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
+from zoneinfo import available_timezones
 
 from fastapi import APIRouter, Request
-from pydantic import AfterValidator, EmailStr, Field, TypeAdapter
+from pydantic import AfterValidator, EmailStr, Field, TypeAdapter, field_validator
 from sqlalchemy import or_, select, update
 
 from .. import otp
@@ -45,6 +46,11 @@ class Register(Model):
     preferred_language: Literal["en-IN", "ta-IN", "ml-IN", "hi-IN"] = "en-IN"
     communication_language: SpokenLanguage | None = Field(None, description="For April and chats. The app's if left out")
     time_zone: str = Field("Asia/Kolkata", max_length=60)
+
+    @field_validator("time_zone")
+    @classmethod
+    def _tz(cls, v):
+        return v if v in available_timezones() else "Asia/Kolkata"  # it can be changed later; an unknown one breaks April
 
 
 class CodeSent(Model):

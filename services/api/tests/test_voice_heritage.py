@@ -150,6 +150,23 @@ async def test_voice_survives_model_failure(family, stub):
         await c.wait(lambda e: c.states()[-1] == "LISTENING")
 
 
+async def test_voice_recovers_from_an_unexpected_error(family, stub, monkeypatch):
+    _, (a,) = await family("Asha")
+    stub.transcripts, stub.replies = ["Hello.", "Hello again."], ["Hello Asha."]
+
+    async def broken(*_a, **_k):
+        raise KeyError("surprise")
+    real = voice.AprilTalk.reply
+    monkeypatch.setattr(voice.AprilTalk, "reply", broken)
+    async with talk(a) as c:
+        await c.utter()
+        await c.wait(lambda e: e["type"] == "error" and e["code"] == "internal_error")
+        await c.wait(lambda e: c.states()[-1] == "LISTENING")
+        monkeypatch.setattr(voice.AprilTalk, "reply", real)
+        await c.utter()
+        await c.wait(lambda e: e["type"] == "reply_done")
+
+
 def test_turn_detection_and_segments():
     assert voice.turn_delay("I went to the market and") > voice.turn_delay("I went to the market.")
     ready, rest = voice.next_segments("This is one sentence. And this is")

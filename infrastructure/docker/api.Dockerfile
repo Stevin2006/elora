@@ -15,5 +15,7 @@ COPY services/api/elora ./elora
 COPY database ./database
 ENV PATH=/venv/bin:$PATH PYTHONPATH=/app PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER elora
+# Browsers still say Asia/Calcutta. Debian's own list leaves old names out; the tzdata package has them.
+RUN python -c "from zoneinfo import ZoneInfo; ZoneInfo('Asia/Calcutta')"
 EXPOSE 8000
 CMD ["uvicorn", "elora.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

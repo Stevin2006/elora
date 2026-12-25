@@ -49,6 +49,8 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Refresh tokens rotate, and browsers offer `navigator.locks` only on https and localhost, so tabs retry in `lib/session.ts`. Don't clear the cookie on a 401.
 - Sarvam's language detection calls Tamil in English letters English. `translate_chat` asks `mayura:v1` with `auto` instead, then translates real English with the more exact `sarvam-translate:v1`.
 - Sarvam's live recognition says `or-IN` for Odia (everything else `od-IN`), and with `auto` keeps the first language it heard until a `config.update`.
+- Browsers in India report `Asia/Calcutta`, which Debian leaves out of its list; the `tzdata` package has it. The computer running the tests may know more zones than the image does.
+- If the computer changes network, run tests with `LIVEKIT_INTERNAL_URL=http://localhost:7880`. If the drive's name changes, use `scripts/dev.sh python -m pytest`.
 - `ruff --fix` strips the needed `noqa` in `database/migrations/env.py`; restore it.
 - Don't run the browser and Android tests at the same time: they share the sign-in limit.
 - `sarvam-105b` thinks before answering and that counts towards `max_tokens`; `provider.py` adds `THINKING_ROOM`.
