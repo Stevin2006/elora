@@ -16,7 +16,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import graph, storage
+from . import graph, storage, translation
 from .april import briefing, index, memory, orchestrator, prompts, provider, reconnect
 from .config import get_settings
 from .consent import active, revoke
@@ -36,6 +36,7 @@ from .models import (
     Memory,
     MemorySource,
     Message,
+    MessageTranslation,
     Notification,
     OutboxEvent,
     Person,
@@ -152,6 +153,17 @@ async def transcribe_long(raw: bytes, language: str = "unknown") -> tuple[list[t
             if text.strip():
                 out.append((i * 28_000, i * 28_000 + len(data) // 32, text.strip()))
     return out, lang
+
+
+def voice_sample(raw: bytes) -> bytes | None:
+    """Up to 14 seconds of the speaker for a voice copy, or None if they said too little. Sarvam takes 15 at most."""
+    with tempfile.TemporaryDirectory() as d:
+        src, out = Path(d) / "in", Path(d) / "out.wav"
+        src.write_bytes(raw)
+        _ffmpeg("-i", str(src), "-ac", "1", "-ar", "24000", "-af",
+                "silenceremove=start_periods=1:start_threshold=-45dB", "-t", "14", str(out))
+        data = out.read_bytes()
+    return data if len(data) > 2 * 48_000 else None
 
 
 # ---------------------------------------------------------------- calls
@@ -300,6 +312,7 @@ async def purge(db: AsyncSession, p: dict) -> None:
     elif kind == "MESSAGE":
         from .models import MessageAttachment
         media = MessageAttachment.media_id, MessageAttachment.message_id
+        await storage.delete(*await translation.drop(db, MessageTranslation.message_id == sid))
     elif kind == "STORY":
         media = StoryMedia.media_id, StoryMedia.story_id
     else:
@@ -371,6 +384,11 @@ async def consent_revoked(db: AsyncSession, p: dict) -> None:
                     await db.delete(s)
                     await db.flush()
                     await media_delete(db, {"media_id": str(mid)})
+    if c.scope == "CHAT_TRANSLATION" and not await active(db, c.subject_id, "CHAT_TRANSLATION"):
+        await storage.delete(*await translation.drop(db, translation.by(c.subject_id)))
+    if c.scope == "VOICE_TRANSLATION" and not await active(db, c.subject_id, "VOICE_TRANSLATION"):
+        await storage.delete(*await translation.drop(db, translation.by(c.subject_id), MessageTranslation.voice == "CLONED"))
+        await enqueue(db, "messages.translate_recent", {"user_id": c.subject_id})  # again, in a stock voice
     if c.scope == "BEHAVIORAL_SIMULATION":
         await db.execute(update(SimulationSession).where(SimulationSession.consent_id == c.id,
                                                          SimulationSession.ended_at.is_(None)).values(ended_at=now()))
@@ -395,6 +413,7 @@ async def account_delete(db: AsyncSession, p: dict) -> None:
     for m in list(await db.scalars(select(MediaAsset).where(MediaAsset.owner_id == uid))):
         await storage.delete(m.object_key, m.thumb_key)
     await db.execute(delete(TranscriptSegment).where(TranscriptSegment.speaker_id == uid))
+    await db.execute(delete(MessageTranslation).where(translation.by(uid)))
     await db.execute(update(Message).where(Message.sender_id == uid).values(deleted_at=now(), body="", data={}))
     await db.execute(update(Story).where(Story.created_by == uid).values(deleted_at=now(), original_text="", summary=None,
                                                                         translations={}))
@@ -513,6 +532,7 @@ HANDLERS = {
     "conversation.reindex": conversation_reindex, "consent.revoked": consent_revoked, "account.delete": account_delete,
     "story.process": story_process, "april.group": april_group, "chat.settled": chat_settled, "notify.deliver": notify_deliver,
     "push.message": push_message, "push.call": push_call, "graph.sync": graph_sync,
+    "message.translate": translation.translate_message, "messages.translate_recent": translation.translate_recent,
 }
 
 

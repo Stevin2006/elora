@@ -42,6 +42,7 @@ from elora.models import (
     Memory,
     MemorySource,
     Message,
+    MessageTranslation,
     OutboxEvent,
     Person,
     Post,
@@ -257,6 +258,14 @@ def ahead(days: int, hour: int, minute: int = 0) -> datetime:
 def email(key: str) -> str:
     return f"{key}@{CONFIG['domain']}"
 
+# Written by hand for the demo, so these can be read in English without a Sarvam key.
+IN_ENGLISH = {
+    "சாப்பிட்டாயா?": ("ta-IN", "Have you eaten?"),
+    "ஆமாம், வராண்டா உள்ள வீடு நல்லது. தாத்தாவுக்கு பிடிக்கும்.": ("ta-IN", "Yes, the house with the veranda is good. Thatha will like it."),
+    "എല്ലാവരും വരണം.": ("ml-IN", "Everyone must come."),
+    "മോളേ, മാങ്ങ അച്ചാർ ഇട്ടു. നിനക്ക് ഒരു കുപ്പി മാറ്റിവച്ചിട്ടുണ്ട്.": ("ml-IN", "I've made mango pickle, dear. I've kept a jar aside for you."),
+}
+
 
 class Seed:
     def __init__(self, db):
@@ -272,8 +281,10 @@ class Seed:
             if account:
                 self.db.add(User(id=uid, email=email(key), password_hash=pw, email_verified_at=NOW, birth_date=born))
                 await self.db.flush()
-                profile = UserProfile(user_id=uid, display_name=name, bio=bio, preferred_language=lang, onboarded=True)
+                profile = UserProfile(user_id=uid, display_name=name, bio=bio, preferred_language=lang, communication_language=lang,
+                                      languages_chosen=True, onboarded=True)
                 self.db.add(profile)
+                self.db.add(ConsentRecord(subject_id=uid, scope="CHAT_TRANSLATION", purposes=["CHAT_TRANSLATION"], status="ACTIVE"))
                 self.db.add(PrivacySettings(user_id=uid, discoverable=key in ("ananya", "anjali", "deepa", "karthik")))
                 self.u[key] = uid
                 if key in LOOKS:
@@ -343,6 +354,10 @@ class Seed:
             m = Message(id=uuid.uuid4(), conversation_id=conv.id, seq=conv.last_seq, sender_id=self.u[sender],
                         kind="TEXT", body=body, created_at=when)
             self.db.add(m)
+            if body in IN_ENGLISH:
+                await self.db.flush()
+                source, text = IN_ENGLISH[body]
+                self.db.add(MessageTranslation(message_id=m.id, language="en-IN", source_language=source, text=text))
             await enqueue(self.db, "index", {"type": "MESSAGE", "id": m.id})
         await self.db.flush()
         await self.db.execute(update(ConversationMember).where(ConversationMember.conversation_id == conv.id).values(

@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     sarvam_embedding_model: str = "embeddinggemma-2"
     embedding_dimension: int = 768
     ai_daily_request_limit: int = 300
+    translation_daily_limit: int = 500  # messages per author, counted apart from April
 
     voice_cloning_provider: str = "disabled"
     voice_cloning_api_key: str = ""

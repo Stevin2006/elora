@@ -10,6 +10,7 @@ from .security import now
 
 CALL_SCOPES = ("AUDIO_RECORDING", "TRANSCRIPTION", "AI_MEMORY", "HEALTH_MEMORY")
 VOICE_SCOPES = ("VOICE_ARCHIVE", "VOICE_CLONING", "VOICE_LEGACY", "VOICE_SIMULATION", "BEHAVIORAL_SIMULATION")
+LANGUAGE_SCOPES = ("CHAT_TRANSLATION", "VOICE_TRANSLATION")
 
 
 async def active(db: AsyncSession, subject: uuid.UUID, scope: str, *, context_id: uuid.UUID | None = None,

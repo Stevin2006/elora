@@ -2199,6 +2199,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Languages */
+        get: operations["get_languages_api_v1_users_me_languages_get"];
+        /**
+         * Put Languages
+         * @description Languages, and what may be done with this person's own messages so that relatives can follow them.
+         */
+        put: operations["put_languages_api_v1_users_me_languages_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/voice-profiles/me": {
         parameters: {
             query?: never;
@@ -3271,6 +3292,62 @@ export interface components {
             /** Native Label */
             native_label?: string | null;
         };
+        /** LanguagesIn */
+        LanguagesIn: {
+            /**
+             * Communication Language
+             * @enum {string}
+             */
+            communication_language: "en-IN" | "hi-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "bn-IN" | "pa-IN" | "od-IN";
+            /**
+             * Preferred Language
+             * @enum {string}
+             */
+            preferred_language: "en-IN" | "ta-IN" | "ml-IN" | "hi-IN";
+            /**
+             * Translate Messages
+             * @description My messages may be translated for relatives who use another language
+             */
+            translate_messages: boolean;
+            /**
+             * Translate Voice
+             * @description Translated voice messages may use an AI copy of my voice
+             */
+            translate_voice: boolean;
+        };
+        /** LanguagesView */
+        LanguagesView: {
+            /**
+             * Available
+             * @description This server can translate
+             */
+            available: boolean;
+            /**
+             * Communication Language
+             * @enum {string}
+             */
+            communication_language: "en-IN" | "hi-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "bn-IN" | "pa-IN" | "od-IN";
+            /**
+             * Preferred Language
+             * @enum {string}
+             */
+            preferred_language: "en-IN" | "ta-IN" | "ml-IN" | "hi-IN";
+            /**
+             * Translate Messages
+             * @description My messages may be translated for relatives who use another language
+             */
+            translate_messages: boolean;
+            /**
+             * Translate Voice
+             * @description Translated voice messages may use an AI copy of my voice
+             */
+            translate_voice: boolean;
+            /**
+             * Voice Available
+             * @description This person may switch on translate_voice
+             */
+            voice_available: boolean;
+        };
         /** LineIn */
         LineIn: {
             /** Reaction Style */
@@ -3527,6 +3604,8 @@ export interface components {
             seq: number;
             /** Status */
             status: ("sent" | "delivered" | "read") | null;
+            /** @description In the reader's language, if it was in another */
+            translation: components["schemas"]["TranslationView"] | null;
         };
         /** MeView */
         MeView: {
@@ -3536,6 +3615,12 @@ export interface components {
             bio: string;
             /** Birth Date */
             birth_date: string | null;
+            /**
+             * Communication Language
+             * @description April, and what chats are translated into
+             * @enum {string}
+             */
+            communication_language: "en-IN" | "hi-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "bn-IN" | "pa-IN" | "od-IN";
             /** Display Name */
             display_name: string;
             /** Email */
@@ -3549,6 +3634,8 @@ export interface components {
             id: string;
             /** Is Minor */
             is_minor: boolean;
+            /** Languages Chosen */
+            languages_chosen: boolean;
             /** Onboarded */
             onboarded: boolean;
             /** Person Id */
@@ -3557,6 +3644,7 @@ export interface components {
             phone: string | null;
             /**
              * Preferred Language
+             * @description Menus and buttons
              * @enum {string}
              */
             preferred_language: "en-IN" | "ta-IN" | "ml-IN" | "hi-IN";
@@ -3824,6 +3912,8 @@ export interface components {
             avatar_media_id?: string | null;
             /** Bio */
             bio?: string | null;
+            /** Communication Language */
+            communication_language?: ("en-IN" | "hi-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "bn-IN" | "pa-IN" | "od-IN") | null;
             /** Display Name */
             display_name?: string | null;
             /** Gender */
@@ -3939,6 +4029,11 @@ export interface components {
              * Format: date
              */
             birth_date: string;
+            /**
+             * Communication Language
+             * @description For April and chats. The app's if left out
+             */
+            communication_language?: ("en-IN" | "hi-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "bn-IN" | "pa-IN" | "od-IN") | null;
             /** Display Name */
             display_name: string;
             /** Identifier */
@@ -4405,6 +4500,26 @@ export interface components {
              * @enum {string}
              */
             language: "en-IN" | "ta-IN" | "ml-IN" | "hi-IN";
+        };
+        /** TranslationView */
+        TranslationView: {
+            audio: components["schemas"]["MediaView"] | null;
+            /**
+             * Copied Voice
+             * @description The audio is an AI copy of the sender's voice, not a stock one
+             */
+            copied_voice: boolean;
+            /** Language */
+            language: string;
+            /** Source Language */
+            source_language: string;
+            /** Text */
+            text: string;
+            /**
+             * Transcript
+             * @description What was said, for a voice message
+             */
+            transcript: string;
         };
         /** TreeNode */
         TreeNode: {
@@ -9162,6 +9277,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_languages_api_v1_users_me_languages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguagesView"];
+                };
+            };
+        };
+    };
+    put_languages_api_v1_users_me_languages_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguagesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguagesView"];
                 };
             };
             /** @description Validation Error */

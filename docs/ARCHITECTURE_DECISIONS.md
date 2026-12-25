@@ -20,6 +20,10 @@
 | A search hit in a chat brings its neighbouring lines | Questions and answers are separate messages | Slightly more text per question. The same permission rule covers the extra lines |
 | April's spoken turn ends when it has been heard | Speech arrives faster than it plays, so she couldn't be interrupted near the end | Depends on playback reports, with a clock as fallback |
 | Family words are matched by sound | Paatti, paati and patti are the same word | Rare words could collide |
+| App language and communication language are separate | Menus exist in four languages, but April speaks eleven, and many people read English menus and talk in another language | One more question at sign-up |
+| The author, not the reader, allows chat translation | Their words go to Sarvam. Off until they say yes, and separate from April reading the chat | A reader waits until the relative switches it on |
+| A translated voice message is spoken from a sample of that same message | No voice is enrolled or stored, and it can only repeat what the author just said, so no speaker check is needed | Each message sends its sample again; clips under a few seconds get a stock voice |
+| Text in Indian scripts goes to `sarvam-translate:v1`, English letters to `mayura:v1` | Sarvam's language detection takes Tamil typed in English letters for English | Two models |
 
 ## Changing the design safely
 

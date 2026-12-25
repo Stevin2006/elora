@@ -14,7 +14,7 @@ from ..errors import ApiError, conflict, invalid, not_found
 from ..infra import audit, rate_limit
 from ..models import AuthSession, Person, PrivacySettings, User, UserProfile
 from ..security import access_token, digest, hash_password, new_token, now, verify_password
-from ..views import Model, Ok
+from ..views import Model, Ok, SpokenLanguage
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 _email = TypeAdapter(EmailStr)
@@ -42,6 +42,7 @@ class Register(Model):
     display_name: str = Field(min_length=1, max_length=80)
     birth_date: date
     preferred_language: Literal["en-IN", "ta-IN", "ml-IN", "hi-IN"] = "en-IN"
+    communication_language: SpokenLanguage | None = Field(None, description="For April and chats. The app's if left out")
     time_zone: str = Field("Asia/Kolkata", max_length=60)
 
 
@@ -143,7 +144,8 @@ async def register(body: Register, request: Request, db: DB):
     await db.flush()
     db.add_all([
         UserProfile(user_id=user.id, display_name=body.display_name.strip(),
-                    preferred_language=body.preferred_language, time_zone=body.time_zone),
+                    preferred_language=body.preferred_language,
+                    communication_language=body.communication_language or body.preferred_language, time_zone=body.time_zone),
         PrivacySettings(user_id=user.id),
         Person(user_id=user.id, display_name=body.display_name.strip(), birth_date=body.birth_date,
                created_by=user.id),

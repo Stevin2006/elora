@@ -16,21 +16,21 @@
   --turmeric: #F2A516;
   /* The same in both themes: the welcome panel and the call screen. */
   --deep: #5A0F31;
-  --night: #150C11;
+  --night: #000000;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #150C11;
-  --surface: #1E1419;
-  --sunken: #2A1D24;
-  --line: #3C2B34;
-  --text: #FCF5F8;
-  --muted: #BBA8B2;
+  --bg: #000000;
+  --surface: #121213;
+  --sunken: #1C1C1E;
+  --line: #303033;
+  --text: #F5F5F6;
+  --muted: #A9A9AF;
   --primary: #FF8DB3;
   --fill: #C2185B;
   --on-primary: #FFFFFF;
-  --tint: #47172D;
-  --on-tint: #FFD5E2;
+  --tint: #2A2A2D;
+  --on-tint: #FFC4D7;
   --success: #8EBDF0;
   --error: #FF9E8C;
 }

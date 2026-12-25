@@ -153,7 +153,7 @@ async def _system(db: DB, me: uuid.UUID, s: SimulationSession, style: str) -> st
     p, them = await db.get(UserProfile, me), await db.get(Person, s.person_id) if s.person_id else None
     return prompts.REHEARSE.format(name=p.display_name, part=them.display_name if them else "the relative", scenario=s.scenario, style=style.lower(),
                                    style_note=prompts.STYLES[style], context=await _context(db, me, s),
-                                   language=orchestrator.LANG[p.preferred_language])
+                                   language=orchestrator.LANG[p.communication_language])
 
 
 async def _history(db: DB, sid: uuid.UUID) -> list[dict]:
@@ -207,7 +207,7 @@ async def audio(session_id: uuid.UUID, message_id: uuid.UUID, me: Me, db: DB):
     person = await db.get(Person, s.person_id) if s.person_id else None
     if s.mode != "VOICE_SIMULATION" or not await _voice_ok(db, me.id, person):
         raise forbidden("This voice hasn't been shared with you for practice")
-    lang = await db.scalar(select(UserProfile.preferred_language).where(UserProfile.user_id == me.id))
+    lang = await db.scalar(select(UserProfile.communication_language).where(UserProfile.user_id == me.id))
     data = await synthesise(db, person.user_id, me.id, "VOICE_SIMULATION", line.body[:900], lang)
     return Response(data, media_type="audio/mpeg", headers={"x-elora-synthetic": "true"})
 
@@ -224,7 +224,7 @@ async def finish(session_id: uuid.UUID, me: Me, db: DB):
         said = "\n".join(f"{p.display_name if m['role'] == 'user' else 'Practice partner'}: {m['content']}" for m in history)
         s.guidance = (await provider.chat([
             {"role": "system", "content": prompts.GUIDANCE.format(name=p.display_name,
-                                                                 language=orchestrator.LANG[p.preferred_language])},
+                                                                 language=orchestrator.LANG[p.communication_language])},
             {"role": "user", "content": f"Scenario: {s.scenario}\n\n{said}"}])).strip()
     s.ended_at = s.ended_at or now()
     await db.commit()

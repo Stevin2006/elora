@@ -9,6 +9,8 @@ This was designed with India's Digital Personal Data Protection Act in mind. It 
 | Relatives outside your families can find you | Off |
 | April may use your posts | On |
 | April may read your messages in a chat | Off, per chat |
+| Sarvam may translate what you write and say in chats | Off |
+| Your translated voice messages may use an AI copy of your voice (18 and over) | Off |
 | Check-ins about friction | Off |
 | Adapting to your mood in April Voice | Off |
 | Recording, transcription, AI memory, health memory | Asked separately on each call |
@@ -21,6 +23,8 @@ No permission implies another. Each is read from the database when it's needed, 
 | Action | Removed |
 |---|---|
 | Turn April off in a chat | Your messages leave her index |
+| Stop translating your messages | Every translation of them, with its audio |
+| Stop using your voice for translations | Audio made in your voice. A stock voice replaces it |
 | Withdraw recording | Your audio and transcript lines, and everyone's memories from that call |
 | Withdraw transcription | Your transcript lines and those memories |
 | Delete a post, message or story | Its index entry, and memories that rested only on it |

@@ -1860,6 +1860,116 @@
     "title": "Kin",
     "type": "object"
    },
+   "LanguagesIn": {
+    "properties": {
+     "communication_language": {
+      "enum": [
+       "en-IN",
+       "hi-IN",
+       "ta-IN",
+       "te-IN",
+       "kn-IN",
+       "ml-IN",
+       "mr-IN",
+       "gu-IN",
+       "bn-IN",
+       "pa-IN",
+       "od-IN"
+      ],
+      "title": "Communication Language",
+      "type": "string"
+     },
+     "preferred_language": {
+      "enum": [
+       "en-IN",
+       "ta-IN",
+       "ml-IN",
+       "hi-IN"
+      ],
+      "title": "Preferred Language",
+      "type": "string"
+     },
+     "translate_messages": {
+      "description": "My messages may be translated for relatives who use another language",
+      "title": "Translate Messages",
+      "type": "boolean"
+     },
+     "translate_voice": {
+      "description": "Translated voice messages may use an AI copy of my voice",
+      "title": "Translate Voice",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "preferred_language",
+     "communication_language",
+     "translate_messages",
+     "translate_voice"
+    ],
+    "title": "LanguagesIn",
+    "type": "object"
+   },
+   "LanguagesView": {
+    "properties": {
+     "available": {
+      "description": "This server can translate",
+      "title": "Available",
+      "type": "boolean"
+     },
+     "communication_language": {
+      "enum": [
+       "en-IN",
+       "hi-IN",
+       "ta-IN",
+       "te-IN",
+       "kn-IN",
+       "ml-IN",
+       "mr-IN",
+       "gu-IN",
+       "bn-IN",
+       "pa-IN",
+       "od-IN"
+      ],
+      "title": "Communication Language",
+      "type": "string"
+     },
+     "preferred_language": {
+      "enum": [
+       "en-IN",
+       "ta-IN",
+       "ml-IN",
+       "hi-IN"
+      ],
+      "title": "Preferred Language",
+      "type": "string"
+     },
+     "translate_messages": {
+      "description": "My messages may be translated for relatives who use another language",
+      "title": "Translate Messages",
+      "type": "boolean"
+     },
+     "translate_voice": {
+      "description": "Translated voice messages may use an AI copy of my voice",
+      "title": "Translate Voice",
+      "type": "boolean"
+     },
+     "voice_available": {
+      "description": "This person may switch on translate_voice",
+      "title": "Voice Available",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "preferred_language",
+     "communication_language",
+     "translate_messages",
+     "translate_voice",
+     "available",
+     "voice_available"
+    ],
+    "title": "LanguagesView",
+    "type": "object"
+   },
    "LineIn": {
     "properties": {
      "reaction_style": {
@@ -1974,6 +2084,24 @@
       ],
       "title": "Birth Date"
      },
+     "communication_language": {
+      "description": "April, and what chats are translated into",
+      "enum": [
+       "en-IN",
+       "hi-IN",
+       "ta-IN",
+       "te-IN",
+       "kn-IN",
+       "ml-IN",
+       "mr-IN",
+       "gu-IN",
+       "bn-IN",
+       "pa-IN",
+       "od-IN"
+      ],
+      "title": "Communication Language",
+      "type": "string"
+     },
      "display_name": {
       "title": "Display Name",
       "type": "string"
@@ -2000,6 +2128,10 @@
      },
      "is_minor": {
       "title": "Is Minor",
+      "type": "boolean"
+     },
+     "languages_chosen": {
+      "title": "Languages Chosen",
       "type": "boolean"
      },
      "onboarded": {
@@ -2030,6 +2162,7 @@
       "title": "Phone"
      },
      "preferred_language": {
+      "description": "Menus and buttons",
       "enum": [
        "en-IN",
        "ta-IN",
@@ -2055,6 +2188,8 @@
      "birth_date",
      "avatar_url",
      "preferred_language",
+     "communication_language",
+     "languages_chosen",
      "time_zone",
      "onboarded",
      "is_minor"
@@ -2715,6 +2850,17 @@
        }
       ],
       "title": "Status"
+     },
+     "translation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TranslationView"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "In the reader's language, if it was in another"
      }
     },
     "required": [
@@ -2728,6 +2874,7 @@
      "body",
      "data",
      "media",
+     "translation",
      "reply_to",
      "poll",
      "reactions",
@@ -3475,6 +3622,30 @@
       ],
       "title": "Bio"
      },
+     "communication_language": {
+      "anyOf": [
+       {
+        "enum": [
+         "en-IN",
+         "hi-IN",
+         "ta-IN",
+         "te-IN",
+         "kn-IN",
+         "ml-IN",
+         "mr-IN",
+         "gu-IN",
+         "bn-IN",
+         "pa-IN",
+         "od-IN"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Communication Language"
+     },
      "display_name": {
       "anyOf": [
        {
@@ -3819,6 +3990,31 @@
       "format": "date",
       "title": "Birth Date",
       "type": "string"
+     },
+     "communication_language": {
+      "anyOf": [
+       {
+        "enum": [
+         "en-IN",
+         "hi-IN",
+         "ta-IN",
+         "te-IN",
+         "kn-IN",
+         "ml-IN",
+         "mr-IN",
+         "gu-IN",
+         "bn-IN",
+         "pa-IN",
+         "od-IN"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "For April and chats. The app's if left out",
+      "title": "Communication Language"
      },
      "display_name": {
       "maxLength": 80,
@@ -5005,6 +5201,52 @@
      "language"
     ],
     "title": "TranslateIn",
+    "type": "object"
+   },
+   "TranslationView": {
+    "properties": {
+     "audio": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MediaView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "copied_voice": {
+      "description": "The audio is an AI copy of the sender's voice, not a stock one",
+      "title": "Copied Voice",
+      "type": "boolean"
+     },
+     "language": {
+      "title": "Language",
+      "type": "string"
+     },
+     "source_language": {
+      "title": "Source Language",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "transcript": {
+      "description": "What was said, for a voice message",
+      "title": "Transcript",
+      "type": "string"
+     }
+    },
+    "required": [
+     "language",
+     "source_language",
+     "text",
+     "transcript",
+     "audio",
+     "copied_voice"
+    ],
+    "title": "TranslationView",
     "type": "object"
    },
    "TreeNode": {
@@ -13036,6 +13278,77 @@
      }
     ],
     "summary": "Register Device",
+    "tags": [
+     "users"
+    ]
+   }
+  },
+  "/api/v1/users/me/languages": {
+   "get": {
+    "operationId": "get_languages_api_v1_users_me_languages_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LanguagesView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Languages",
+    "tags": [
+     "users"
+    ]
+   },
+   "put": {
+    "description": "Languages, and what may be done with this person's own messages so that relatives can follow them.",
+    "operationId": "put_languages_api_v1_users_me_languages_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LanguagesIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LanguagesView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Put Languages",
     "tags": [
      "users"
     ]

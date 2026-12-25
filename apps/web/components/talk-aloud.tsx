@@ -13,7 +13,7 @@ export function TalkAloud({ about, onEnd, disabled }: { about: About; onEnd: (se
   useProblem(v.error);
   useEffect(() => closeVoice, []);
   if (!ready) return null;
-  if (!on) return <Button tone="soft" icon={AudioLines} disabled={disabled} onClick={() => void openVoice(me.preferred_language, about)}>Speak instead</Button>;
+  if (!on) return <Button tone="soft" icon={AudioLines} disabled={disabled} onClick={() => void openVoice(me.communication_language, about)}>Speak instead</Button>;
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-card bg-tint p-2 pl-4 text-on-tint"><span aria-hidden className="size-3 rounded-full bg-fill" style={{ transform: `scale(${1 + v.level})` }} /><p role="status" className="min-w-36 flex-1 font-semibold">{v.muted ? "Your microphone is off" : WORDS[v.state]}</p>
       <IconButton label={v.muted ? "Turn microphone on" : "Turn microphone off"} icon={v.muted ? MicOff : Mic} onClick={muteVoice} />{v.state === "ASSISTANT_SPEAKING" && <IconButton label="Stop speaking" icon={Hand} onClick={interruptVoice} />}

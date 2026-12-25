@@ -5,12 +5,13 @@ that the ordinary API would have refused to return.
 """
 import uuid
 
-from sqlalchemy import ColumnElement, and_, exists, false, or_, select
+from sqlalchemy import ColumnElement, and_, exists, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from .errors import forbidden, not_found
 from .models import (
+    ConsentRecord,
     Conversation,
     ConversationMember,
     FamilyEvent,
@@ -51,6 +52,14 @@ def message_visible(user_id: uuid.UUID) -> ColumnElement[bool]:
     m = aliased(ConversationMember)
     return exists().where(m.conversation_id == Message.conversation_id, m.user_id == user_id, m.left_at.is_(None),
                           Message.seq > m.visible_from_seq)
+
+
+def translation_allowed(voice: bool = False) -> ColumnElement[bool]:
+    """The author still lets their words be translated or, with `voice`, still lets a copy of their voice speak."""
+    c = aliased(ConsentRecord)
+    return exists().where(c.subject_id == Message.sender_id, c.status == "ACTIVE", c.revoked_at.is_(None),
+                          c.scope == ("VOICE_TRANSLATION" if voice else "CHAT_TRANSLATION"),
+                          or_(c.expires_at.is_(None), c.expires_at > func.now()))
 
 
 def story_visible(user_id: uuid.UUID) -> ColumnElement[bool]:

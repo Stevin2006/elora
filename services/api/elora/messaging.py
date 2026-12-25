@@ -24,6 +24,7 @@ async def find_by_client_id(db: AsyncSession, sender: uuid.UUID, client_id: str)
 async def post_message(db: AsyncSession, conv: Conversation, sender: uuid.UUID | None, body: str, *,
                        kind: str = "TEXT", data: dict | None = None, media_ids: list[uuid.UUID] | None = None,
                        reply_to: uuid.UUID | None = None, client_id: str | None = None) -> Message:
+    from . import translation
     from .april import reconnect
     started = time.perf_counter()
     if sender and conv.type == "DIRECT":
@@ -69,6 +70,7 @@ async def post_message(db: AsyncSession, conv: Conversation, sender: uuid.UUID |
         await enqueue(db, "push.message", {
             "user_ids": [m.user_id for m in members if m.user_id != sender and not m.muted],
             "title": name if conv.type == "DIRECT" else f"{name} · {conv.title}", "conversation_id": conv.id})
+        await translation.queue(db, msg)
         if conv.type != "DIRECT" and conv.april_enabled and sender and APRIL_MENTION.search(body):
             await enqueue(db, "april.group", {"message_id": msg.id})
         if conv.type == "DIRECT" and kind == "TEXT" and await reconnect.wants_look(db, conv.id):

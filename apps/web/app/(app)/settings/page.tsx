@@ -1,23 +1,23 @@
 "use client";
-import type { Gender, Language, Privacy } from "@elora/shared-types";
+import type { Gender, Privacy } from "@elora/shared-types";
 import { useQuery } from "@tanstack/react-query";
 import { Download, LogOut, Monitor, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { LanguageForm } from "@/components/languages";
 import { PhotoPicker } from "@/components/photo-picker";
 import { Avatar, Badge, Button, Dialog, Field, IconButton, Input, Loaded, Page, Select, Tabs, Textarea, Toggle } from "@/components/ui";
 import { api, failed, ok, useAct, useMe } from "@/lib/data";
-import { ago, LANGUAGES } from "@/lib/format";
+import { ago } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import { useView } from "@/lib/nav";
 import { signOut } from "@/lib/session";
+import { setTheme, useTheme } from "@/lib/theme";
 const Section = ({ id, title, intro, children }: { id: string; title: string; intro?: ReactNode; children: ReactNode }) => <section id={id} aria-labelledby={`${id}-t`} className="scroll-mt-6 border-t border-line pt-7 first:border-0 first:pt-0"><h2 id={`${id}-t`} className="text-[1.4rem]">{title}</h2>{intro && <p className="mt-1 text-muted">{intro}</p>}<div className="mt-3">{children}</div></section>;
-const themes = { subscribe: (f: () => void) => { window.addEventListener("elora-theme", f); return () => window.removeEventListener("elora-theme", f); }, get: () => localStorage.getItem("elora-theme") ?? "system" };
-function setTheme(v: string) { if (v === "system") localStorage.removeItem("elora-theme"); else localStorage.setItem("elora-theme", v); document.documentElement.dataset.theme = v === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : v; window.dispatchEvent(new Event("elora-theme")); }
 const HOURS = Array.from({ length: 24 }, (_, h) => [h, new Date(2000, 0, 1, h).toLocaleTimeString("en-IN", { hour: "numeric" })] as const);
 export default function SettingsPage() {
-  const t = useT(), view = useView(), me = useMe().data!, theme = useSyncExternalStore(themes.subscribe, themes.get, () => "system");
-  const [f, setF] = useState({ display_name: me.display_name, bio: me.bio, gender: me.gender as Gender, preferred_language: me.preferred_language }), [closing, setClosing] = useState(false);
+  const t = useT(), view = useView(), me = useMe().data!, theme = useTheme();
+  const [f, setF] = useState({ display_name: me.display_name, bio: me.bio, gender: me.gender as Gender }), [closing, setClosing] = useState(false);
   const save = useAct((body: Partial<typeof f> & { avatar_media_id?: string }) => ok(api.PATCH("/api/v1/users/me", { body })), { refresh: [["me"], ["tree"], ["feed"]], done: "Saved" });
   const privacy = useQuery({ queryKey: ["privacy"], queryFn: () => ok(api.GET("/api/v1/privacy")) }), sessions = useQuery({ queryKey: ["sessions"], queryFn: () => ok(api.GET("/api/v1/auth/sessions")) }), blocks = useQuery({ queryKey: ["blocks"], queryFn: () => ok(api.GET("/api/v1/privacy/blocks")) });
   const set = useAct((p: Privacy) => ok(api.PUT("/api/v1/privacy", { body: p })), { refresh: [["privacy"], ["briefing"]] });
@@ -31,7 +31,7 @@ export default function SettingsPage() {
         <form className="grid gap-4" aria-label="Your profile" onSubmit={(e) => { e.preventDefault(); save.mutate({ display_name: f.display_name, bio: f.bio, gender: f.gender }); }}><PhotoPicker me={me} onPicked={(avatar_media_id) => save.mutate({ avatar_media_id })} />
           <Field label="Name">{(p) => <Input {...p} required value={f.display_name} maxLength={80} onChange={(e) => setF({ ...f, display_name: e.target.value })} />}</Field>
           <Field label="About you">{(p) => <Textarea {...p} value={f.bio} maxLength={300} onChange={(e) => setF({ ...f, bio: e.target.value })} />}</Field><Field label="Gender" hint="Used only to name relationships.">{(p) => <Select {...p} value={f.gender} onChange={(e) => setF({ ...f, gender: e.target.value as Gender })}><option value="UNSPECIFIED">Prefer not to say</option><option value="FEMALE">Female</option><option value="MALE">Male</option><option value="OTHER">Another</option></Select>}</Field><Button type="submit" className="w-fit" busy={save.isPending}>{t("Save")}</Button></form>
-        <Section id="look" title="Appearance"><Tabs label="Theme" value={theme} onChange={setTheme} options={[["system", "Match my device"], ["light", "Light"], ["dark", "Dark"]]} /></Section>
+        <Section id="look" title={t("Theme")}><Tabs label="Theme" value={theme} onChange={setTheme} options={[["system", "Match my device"], ["light", "Light"], ["dark", "Dark"]]} /></Section>
         <Section id="data" title="Your data"><div className="flex flex-wrap gap-3"><Button tone="soft" icon={Download} busy={saving} onClick={download}>Download my data</Button><Button tone="danger" icon={Trash2} onClick={() => setClosing(true)}>Delete my account</Button></div></Section>
       </div>}
       {["privacy", "consent", "notifications"].includes(view) && <Loaded query={privacy}>{(p) => { const on = (k: keyof Privacy) => ({ checked: !!p[k], disabled: set.isPending, onChange: (v: boolean) => set.mutate({ ...p, [k]: v }) }); return view === "privacy" ? <div className="grid gap-9"><Section id="privacy" title="Privacy"><div className="divide-y divide-line"><Toggle label="Relatives outside my families can find me" hint="Only people with a confirmed path to you in the tree. They see your name and how you're related, nothing else." {...on("discoverable")} /><Toggle label="Show when I'm online" {...on("show_presence")} /><Toggle label="Tell people when I've read their messages" {...on("read_receipts")} /></div></Section>
@@ -44,7 +44,7 @@ export default function SettingsPage() {
       {view === "security" && <div className="grid gap-9"><Section id="devices" title="Where you're signed in"><Loaded query={sessions}>{(l) => <ul>{l.map((s) => <li key={s.id} className="flex items-center gap-3 py-2"><Monitor className="size-5 text-muted" aria-hidden /><span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-medium">{device(s.user_agent)}{s.current && <Badge>This one</Badge>}</span><span className="text-[0.95rem] text-muted">Active {ago(s.last_used_at)}</span></span>{!s.current && <IconButton label="Sign out this device" icon={LogOut} onClick={() => end.mutate(s.id)} />}</li>)}</ul>}</Loaded><Button tone="soft" icon={LogOut} className="mt-3" onClick={() => signOut()}>Sign out</Button></Section>
         <Section id="password" title="Change your password" intro="You stay signed in here, and every other device is signed out."><ChangePassword onDone={() => void sessions.refetch()} /></Section>
         <Section id="password" title="Password"><p className="text-muted">To change it, sign out and choose Forgot your password. We send a code to your email or phone, and every other device is signed out.</p></Section></div>}
-      {view === "language" && <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); save.mutate({ preferred_language: f.preferred_language }); }}><Field label="Language" hint="Used for menus, April and new stories. Some screens are still in English.">{(p) => <Select {...p} value={f.preferred_language} onChange={(e) => setF({ ...f, preferred_language: e.target.value as Language })}>{LANGUAGES.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</Select>}</Field><Button type="submit" className="w-fit" busy={save.isPending}>Save</Button></form>}
+      {view === "language" && <LanguageForm />}
       {closing && <Close onClose={() => setClosing(false)} />}
     </Page>
   );

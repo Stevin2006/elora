@@ -6,10 +6,10 @@
 
 | Check | Result |
 |---|---|
-| Backend | 130 passed |
+| Backend | 144 passed |
 | Security boundaries on the running stack | 28 passed |
-| Browser | 27 passed |
-| Android screens against the live API | 32 passed |
+| Browser | 31 passed |
+| Android screens against the live API | 34 passed |
 | Shared packages | 28 passed |
 | Types, lint | Clean |
 | Android release build | Built, installed and used on an emulator |
@@ -64,3 +64,16 @@ Three short conversations, from recognised question to first sound: 1.0, 1.4, 1.
 | April missed answers given in a reply to a question | She reads the lines around a match |
 | A reminder "on 2 January" lost its date | Dates like that are understood |
 | A Tamil or Malayalam reader's home page was half in English | Main screens and April's short lines are translated |
+| Old messages catching up after someone switches translation on delayed new ones by up to 40 seconds | Catch-up jobs are spaced out; new messages go first |
+
+## Translation with the real Sarvam service, 25 December 2026
+
+Invented words between two fictional accounts, with a stock voice as the speaker.
+
+| Tried | Result |
+|---|---|
+| English text to Tamil | Shown after 2.3 s |
+| Tamil typed in English letters to English | Right, after 2.7 s |
+| A 10-second English voice message to Tamil in a copy of the speaker's voice | After 4.6 s. Transcribed again, the audio said the same words. "Paatti" was heard as "Patty" |
+
+Not tried: a real person's voice, how alike the copy sounds to a relative, other languages, and the new Android screens on a phone.

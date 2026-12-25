@@ -19,6 +19,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Permission lives in `elora/authz.py` as SQL predicates. Routers, search and April all use them. Never fetch first and filter afterwards, and never put a permission or consent rule in a prompt.
 - Being related grants nothing. Chat membership doesn't mean April may read it: that is `conversation_members.ai_consent`, per author.
 - Check consent with `consent.active()` at the moment of use; never cache it.
+- Two languages per person: `preferred_language` for menus (4), `communication_language` for April and chats (11). Chat translation is `elora/translation.py`; the author's consent decides, and it never opens a chat to April.
 - Kinship comes from `kinship/engine.py`, never from a model.
 - April proposes; the user confirms. No tool sends, calls or shares.
 - Side effects go through `infra.enqueue` in the same transaction. Job handlers re-read state and must be safe to run twice.
@@ -43,6 +44,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Ask the model for notes as numbered plain lines, not forced JSON: JSON came back empty, wrong or accusing. Quarrels never become notes.
 - Sarvam makes speech faster than it plays. April's voice turn ends when the client reports it played, not when `reply_done` is sent.
 - Refresh tokens rotate, and browsers offer `navigator.locks` only on https and localhost, so tabs retry in `lib/session.ts`. Don't clear the cookie on a 401.
+- Sarvam's language detection calls Tamil in English letters English. `translate_chat` sends Latin text to `mayura:v1` with `auto` instead.
 - `ruff --fix` strips the needed `noqa` in `database/migrations/env.py`; restore it.
 - Don't run the browser and Android tests at the same time: they share the sign-in limit.
 - `sarvam-105b` thinks before answering and that counts towards `max_tokens`; `provider.py` adds `THINKING_ROOM`.
@@ -50,7 +52,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 
 ## Design
 
-Elora's identity is a marigold garland (toran): relatives hang from it on the home page, couples in the tree are joined by it, and a flower marks the current place in the menu. Rani pink `#C2185B` for actions, marigold `#F2A516` for the garland and small marks, near-black plum in dark mode. All type is Anek, which covers Latin, Tamil, Malayalam and Devanagari. Corners are 12 (controls) and 20 (cards). It replaced the purple design, which is at the tag `before-redesign`. The user doesn't want green (only the Answer button is green) or a face for April: Elora's mark is the heart with two relatives, April's is the four-pointed sparkle.
+Elora's identity is a marigold garland (toran): relatives hang from it on the home page, couples in the tree are joined by it, and a flower marks the current place in the menu. Rani pink `#C2185B` for actions, marigold `#F2A516` for the garland and small marks, plain black in dark mode. All type is Anek, which covers Latin, Tamil, Malayalam and Devanagari. Corners are 12 (controls) and 20 (cards). It replaced the purple design, which is at the tag `before-redesign`. The user doesn't want green (only the Answer button is green) or a face for April: Elora's mark is the heart with two relatives, April's is the four-pointed sparkle.
 
 Five places everywhere: Home, Chats, April, Family, Memories. The web list with its sub-sections is `apps/web/lib/nav.ts`; sub-sections live in the address, some as `?view=`. Computers have a narrow rail (`components/rail.tsx`), phones a bar at the bottom. On Android, Family is the tab `roots` and Memories is `heritage`. Every page is 56rem wide except Home, the tree and chats, so titles and tabs share one left edge; the user cares about alignment. Page titles match their menu name. Prefer lists to rows of cards. Full-height pages subtract `--top` and `--dock`. Tokens are in `packages/design-tokens`: `primary` colours text and lines, `fill` goes behind white text.
 

@@ -105,6 +105,8 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **message_attachments**: `message_id` (key) → messages, `media_id` (key) → media_assets, `position`
 
+**message_translations**: `id` (key), `message_id` → messages, `language`, `source_language`, `transcript`, `text`, `media_id` → media_assets, `voice`, `created_at`
+
 **messages**: `id` (key), `conversation_id` → conversations, `seq`, `sender_id` → users, `kind`, `body`, `data`, `reply_to_id` → messages, `client_id`, `pinned_at`, `created_at`, `edited_at`, `deleted_at`
 
 **notifications**: `id` (key), `user_id` → users, `kind`, `title`, `body`, `link`, `is_nudge`, `dedupe_key`, `read_at`, `snoozed_until`, `dismissed_at`, `created_at`
@@ -161,7 +163,7 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **user_devices**: `id` (key), `user_id` → users, `platform`, `push_token`, `created_at`
 
-**user_profiles**: `user_id` (key) → users, `display_name`, `bio`, `avatar_media_id` → media_assets, `preferred_language`, `time_zone`, `onboarded`
+**user_profiles**: `user_id` (key) → users, `display_name`, `bio`, `avatar_media_id` → media_assets, `preferred_language`, `communication_language`, `languages_chosen`, `time_zone`, `onboarded`
 
 **users**: `id` (key), `email`, `phone`, `password_hash`, `email_verified_at`, `phone_verified_at`, `birth_date`, `status`, `created_at`
 

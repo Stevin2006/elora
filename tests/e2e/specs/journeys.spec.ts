@@ -97,9 +97,11 @@ test("someone new creates a family, adds a parent and invites them into that pla
     const ctx = await browser.newContext(view), p = await ctx.newPage();
     if (link) { await p.goto(link); await p.getByRole("link", { name: "Create your account" }).click(); } else await p.goto("/signup");
     await p.getByLabel("Your name").fill(name); await p.getByLabel("Email or phone").fill(`${name.split(" ")[0]!.toLowerCase()}.${stamp}@example.com`);
+    if (link) await p.getByLabel("Language for April and chats").selectOption("te-IN");
     await p.getByLabel("Date of birth").fill(link ? "1962-04-02" : "1990-06-11"); await p.getByLabel("Password").fill(pass); await p.getByRole("button", { name: "Continue" }).click();
     await p.getByLabel("Six-digit code").fill((await p.getByRole("status").or(p.locator("strong.tabular-nums")).filter({ hasText: /\d{6}/ }).first().innerText()).match(/\d{6}/)![0]);
     await p.getByRole("button", { name: "Create account" }).click(); await p.getByRole("button", { name: "Continue" }).click();
+    await expect(p.getByRole("heading", { name: "Your languages" })).toBeVisible(); await expect(p.getByLabel("Language for April and chats")).toHaveValue(link ? "te-IN" : "en-IN"); await p.getByRole("button", { name: "Continue" }).click();
     return { ctx, p };
   };
   const { ctx, p } = await join("Meera Pillai");

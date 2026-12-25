@@ -235,6 +235,8 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 |---|---|---|---|---|
 | `GET` | `/api/v1/users/me` | Get Me |  | `MeView` |
 | `PATCH` | `/api/v1/users/me` | Patch Me | `ProfilePatch` | `MeView` |
+| `GET` | `/api/v1/users/me/languages` | Get Languages |  | `LanguagesView` |
+| `PUT` | `/api/v1/users/me/languages` | Languages, and what may be done with this person's own messages so that relatives can follow them. | `LanguagesIn` | `LanguagesView` |
 | `GET` | `/api/v1/users/{user_id}` | Get User |  | `UserCard` |
 | `GET` | `/api/v1/privacy` | Get Privacy |  | `PrivacyView` |
 | `PUT` | `/api/v1/privacy` | Put Privacy | `PrivacyView` | `PrivacyView` |

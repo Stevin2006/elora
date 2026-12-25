@@ -97,7 +97,7 @@ export function Toggle({ label, hint, value, onChange, disabled }: { label: stri
   const c = useC();
   return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ checked: value, disabled: !!disabled }} disabled={disabled} onPress={() => onChange(!value)} style={{ flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 11, opacity: disabled ? 0.55 : 1 }}>
     <View style={{ flex: 1 }}><T weight={600}>{label}</T>{!!hint && <T size={15.5} color="muted">{hint}</T>}</View>
-    <View style={{ width: 52, height: 30, borderRadius: 15, padding: 3, backgroundColor: value ? c.fill : c.isDark ? "#5C4853" : "#B9ACB3", alignItems: value ? "flex-end" : "flex-start" }}><View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: "#fff" }} /></View></Pressable>;
+    <View style={{ width: 52, height: 30, borderRadius: 15, padding: 3, backgroundColor: value ? c.fill : c.isDark ? "#4A4A4E" : "#B9ACB3", alignItems: value ? "flex-end" : "flex-start" }}><View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: "#fff" }} /></View></Pressable>;
 }
 export function DateField({ label, value, onChange, time, max }: { label: string; value: Date | null; onChange: (d: Date) => void; time?: boolean; max?: Date }) {
   const c = useC(), [mode, setMode] = useState<"date" | "time" | null>(null);

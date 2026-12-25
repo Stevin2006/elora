@@ -14,6 +14,7 @@ import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { CallLayer } from "@/components/call";
+import { LanguagePrompt } from "@/components/languages";
 import { go } from "@/components/parts";
 import { loadTheme, Toaster, useC } from "@/components/ui";
 import { useCall } from "@/lib/call";
@@ -49,5 +50,5 @@ function Signed() {
   useEffect(() => (id ? startLive(id) : undefined), [id]);
   useEffect(() => { if (me && !me.onboarded) router.replace("/onboarding"); }, [me, router]);
   useEffect(() => { if (!id) return; void registerPush().catch(() => null); return onPushTap((l) => router.push(go(l))); }, [id, router]);
-  return me ? <CallLayer me={me} /> : null;
+  return me ? <><CallLayer me={me} />{me.onboarded && !me.languages_chosen && <LanguagePrompt />}</> : null;
 }

@@ -11,7 +11,9 @@ import { startLive, useLive } from "@/lib/live";
 import { accessToken, onSignedOut } from "@/lib/session";
 import { CallLayer } from "./call";
 import { Heart, Wordmark } from "./marks";
+import { LanguagePrompt } from "./languages";
 import { Rail, Tabbar } from "./rail";
+import { ThemeButton } from "./theme-button";
 import { Avatar, LoadFailed } from "./ui";
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -44,6 +46,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
       <Tabbar path={path} className={chatOpen ? "hidden" : undefined} />
       <CallLayer me={me.data} />
+      {me.data.onboarded && !me.data.languages_chosen && <LanguagePrompt />}
     </div>
   );
 }
@@ -56,6 +59,7 @@ function TopBar({ me, path, className }: { path: string; me: { id: string; displ
     <header className={cn("sticky top-0 z-20 flex h-[var(--top)] items-center gap-0.5 bg-bg px-3 lg:hidden", className)}>
       <Link href="/" aria-label="Elora home" className="mr-auto rounded-control px-1"><Wordmark /></Link>
       {path !== "/search" && <Link href="/search" aria-label={t("Search")} className={link}><Search aria-hidden className="size-[1.4rem]" /></Link>}
+      <ThemeButton className={link} />
       <Link href="/notifications" aria-label={news ? `Notifications, ${news} unread` : "Notifications"} className={link}><Bell aria-hidden className="size-[1.4rem]" />{news > 0 && <span className="absolute right-2.5 top-2.5 size-2.5 rounded-full bg-fill ring-2 ring-bg" />}</Link>
       <Link href="/profile" aria-label="Your profile" className="p-1"><Avatar id={me.id} name={me.display_name} url={me.avatar_url} size={34} /></Link>
     </header>

@@ -17,11 +17,19 @@
 - Rehearsal shows one way a talk might go. It can't predict a person.
 - She needs a Sarvam key and credits. Where people allow it, noticing and note-taking also use credits in the background.
 
+## Translated chats
+
+- Nothing is translated until the author allows it. Older messages catch up only for the last 20 messages in the last 10 chats.
+- Translations contain mistakes, most often in short messages and in Tamil or Hindi typed in English letters. The original is one press away.
+- Voice messages too short to copy, and Urdu or Assamese, don't get the author's voice.
+- Push alerts and search use the original words.
+- Everyone has a daily limit. Past it, messages stay in their own language.
+
 ## Not available
 
 | Part | Why |
 |---|---|
-| Voice cloning | Nothing reliable to check who is speaking. The rehearsal partner uses a stock voice |
+| A saved copy of a voice | Nothing reliable to check who is speaking. The rehearsal partner uses a stock voice |
 | Push when the app is closed | Needs a Firebase project |
 | SMS codes | Needs a paid sender |
 | Email codes | Written, untried. Until then codes are in the API log |

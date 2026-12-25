@@ -9,7 +9,7 @@ Last updated 25 December 2026.
 | Backend, web app, container stack | Built and tested on this machine |
 | Android app | New design built and used on an emulator. The previous design was used on a real phone (Nothing A059), with voice and video calls both ways |
 | April with Sarvam | Questions in English and Tamil, notes, tense chats, rehearsal in text, and April Voice in English work with the real service. Translation, long transcripts and spoken rehearsal have only met a stand-in |
-| Voice cloning | Consent protocol built; **switched off**, because there's no speaker verification |
+| Voice cloning | Translated voice messages can use a copy of the author's voice, made from that message. A saved voice: consent protocol built; **switched off**, because there's no speaker verification |
 | Family server | Running at elora.jerrycomputers.com since 25 December 2026, beside two other apps. See [FAMILY_SERVER.md](FAMILY_SERVER.md) |
 | Larger production setup | Written and validated, never run |
 
@@ -34,6 +34,7 @@ This isn't a load test.
 - Several families, invitations, tree, kinship in four languages, discovery across families
 - Posts, comments, reactions, polls, events, reminders, notifications, search
 - Chats with live updates, receipts and offline resend
+- Chats translated into each reader's language, voice messages included, with the author's permission
 - Audio and video calls, briefings, recording by consent, transcripts, memories
 - April: questions with sources, confirmed actions, group replies, voice
 - Heritage, Echo archive, rehearsal, check-ins and shared sessions

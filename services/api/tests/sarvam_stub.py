@@ -29,6 +29,9 @@ class State:
         self.clones: list[dict] = []
         self.fail_chat = 0
         self.token_delay = 0.0
+        self.heard_language = "en-IN"
+        self.translated: list[dict] = []
+        self.fail_clone = 0
         self.drop_next_stt = False
         self.stt_connections = 0
 
@@ -93,7 +96,7 @@ async def stt(request: Request):
     said = state.transcripts
     text = said[round(form["file"].size / 32_000)] if isinstance(said, dict) else said.pop(0) if said else ""
     return {"request_id": "r", "transcript": text or "hello from the stub",
-            "language_code": "en-IN"}
+            "language_code": state.heard_language}
 
 
 @app.post("/text-to-speech/stream")
@@ -110,9 +113,21 @@ async def tts(body: dict):
 
 @app.post("/translate")
 async def translate(body: dict):
-    assert len(body["input"]) <= 2000 and body["model"] == "sarvam-translate:v1"
+    mayura = body["model"] == "mayura:v1"
+    assert len(body["input"]) <= (1000 if mayura else 2000) and body["model"] in ("mayura:v1", "sarvam-translate:v1")
+    assert (body["source_language_code"] == "auto") == mayura  # only Mayura detects the language
+    state.translated.append(body)
+    if mayura:  # Tamil typed in English letters, as people do
+        body["source_language_code"] = "ta-IN" if "saptiya" in body["input"].lower() else "en-IN"
+        if body["source_language_code"] == body["target_language_code"]:
+            return {"request_id": "r", "translated_text": body["input"], "source_language_code": body["target_language_code"]}
     return {"request_id": "r", "translated_text": f"[{body['target_language_code']}] {body['input']}",
             "source_language_code": body["source_language_code"]}
+
+
+@app.post("/text-lid")
+async def detect(body: dict):
+    return {"request_id": "r", "language_code": "mr-IN" if "आहे" in body["input"] else "hi-IN", "script_code": "Deva"}
 
 
 @app.post("/voices/create", status_code=201)
@@ -125,7 +140,13 @@ async def voice_create(request: Request):
 @app.post("/voices/clone")
 async def voice_clone(request: Request):
     form = await request.form()
-    assert form["voice_id"] == "svc-1234" and len(form["text"]) <= 1000
+    assert len(form["text"]) <= 1000 and ("voice_id" in form) != ("ref_audio" in form)  # exactly one of the two
+    if "ref_audio" in form:
+        assert form["ref_audio"].content_type == "audio/wav" and 0 < form["ref_audio"].size <= 15 * 48_000 + 200
+    else:
+        assert form["voice_id"] == "svc-1234"
+    if state.fail_clone:
+        return JSONResponse({"error": {"message": "x"}}, state.fail_clone)
     state.clones.append(dict(form))
     raw = base64.b64encode(b"ID3cloned").decode()
     return {"request_id": "r", "audio_b64": raw, "audio": raw}

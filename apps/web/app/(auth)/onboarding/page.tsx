@@ -3,13 +3,14 @@ import type { Family, Gender } from "@elora/shared-types";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LanguageForm } from "@/components/languages";
 import { PhotoPicker } from "@/components/photo-picker";
 import { Button, Field, Input, Select, Skeleton, Textarea } from "@/components/ui";
 import { api, ok, useAct, useMe } from "@/lib/data";
 const GENDERS: [Gender, string][] = [["UNSPECIFIED", "Prefer not to say"], ["FEMALE", "Female"], ["MALE", "Male"], ["OTHER", "Another"]];
 export default function Onboarding() {
   const router = useRouter(), me = useMe(), qc = useQueryClient();
-  const [step, setStep] = useState<"profile" | "family">("profile");
+  const [step, setStep] = useState<"profile" | "languages" | "family">("profile");
   const [gender, setGender] = useState<Gender>("UNSPECIFIED"), [bio, setBio] = useState(""), [photo, setPhoto] = useState<string | null>(null);
   const [family, setFamily] = useState(""), [link, setLink] = useState("");
   const invited = typeof window !== "undefined" && !!sessionStorage.getItem("elora-invite");
@@ -25,7 +26,13 @@ export default function Onboarding() {
       <PhotoPicker me={me.data} onPicked={setPhoto} />
       <Field label="Gender" hint="Used only to name relationships, like aunt or uncle.">{(p) => <Select {...p} value={gender} onChange={(e) => setGender(e.target.value as Gender)}>{GENDERS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</Select>}</Field>
       <Field label="About you">{(p) => <Textarea {...p} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} placeholder="Where you live, what you're up to" />}</Field>
-      <Button busy={save.isPending} onClick={async () => { await save.mutateAsync(invited); if (invited) router.replace("/join"); else setStep("family"); }}>Continue</Button>
+      <Button busy={save.isPending} onClick={async () => { await save.mutateAsync(false); setStep("languages"); }}>Continue</Button>
+    </div>
+  );
+  if (step === "languages") return (
+    <div className="grid gap-5">
+      <h1 className="text-[2.2rem]">Your languages</h1><p className="text-muted">Everyone in a family can use a different one.</p>
+      <LanguageForm action="Continue" onSaved={async () => { if (invited) { await save.mutateAsync(true); router.replace("/join"); } else setStep("family"); }} />
     </div>
   );
   return (

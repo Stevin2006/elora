@@ -11,7 +11,7 @@ let errors: string[] = [];
 beforeAll(async () => {
   await signIn("login", { identifier: "ananya@example.com", password: accounts.password });
   const [chats, families, feed, stories, calls, tree] = await Promise.all([ok(api.GET("/api/v1/conversations")), ok(api.GET("/api/v1/families")), ok(api.GET("/api/v1/feed")), ok(api.GET("/api/v1/stories")), ok(api.GET("/api/v1/calls")), ok(api.GET("/api/v1/relationships/tree"))]);
-  Object.assign(ids, { chat: chats.find((c) => c.type === "FAMILY")!.id, direct: chats.find((c) => c.type === "DIRECT")!.id, family: families[0]!.id, post: feed.items[0]!.id, story: stories[0]!.id, call: calls.items.find((c) => c.has_transcript)!.id, person: tree.nodes.find((n) => n.user_id && n.id !== tree.root_person_id)!.id });
+  Object.assign(ids, { chat: chats.find((c) => c.type === "FAMILY")!.id, direct: chats.find((c) => c.type === "DIRECT")!.id, kamala: chats.find((c) => c.type === "DIRECT" && c.title === "Kamala Raghavan")!.id, family: families[0]!.id, post: feed.items[0]!.id, story: stories[0]!.id, call: calls.items.find((c) => c.has_transcript)!.id, person: tree.nodes.find((n) => n.user_id && n.id !== tree.root_person_id)!.id });
 });
 beforeEach(() => { errors = []; jest.spyOn(console, "error").mockImplementation((...a) => { errors.push(a.map(String).join(" ").slice(0, 400)); }); });
 afterEach(() => { queries.clear(); jest.restoreAllMocks(); });
@@ -50,6 +50,15 @@ test("a message typed in a chat is sent and shown", async () => {
   await act(async () => { fireEvent.press(screen.getByLabelText("Send")); });
   await until(async () => { const page = await ok(api.GET("/api/v1/conversations/{conversation_id}/messages", { params: { path: { conversation_id: ids.direct! }, query: { limit: 5 } } })); expect(page.items.some((m) => m.body === text)).toBe(true); });
   await see(text);
+});
+test("a translated message can be switched back to the original", async () => {
+  await open("/messages/:kamala"); await see("Have you eaten?"); await see(/Translated from தமிழ்/);
+  await act(async () => { fireEvent.press(screen.getAllByText("Show original").at(-1)!); });
+  await see("சாப்பிட்டாயா?");
+});
+test("the profile offers the theme, and settings both languages", async () => {
+  await open("/profile"); await see("Match my phone"); await see("Dark");
+  await open("/settings"); await see("App language"); await see("Language for April and chats");
 });
 test("April answers with sources that can be opened", async () => {
   await open("/april");

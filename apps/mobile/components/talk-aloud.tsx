@@ -15,6 +15,6 @@ export function TalkAloud({ about, onEnd, disabled }: { about: About; onEnd: (se
   useEffect(() => { const a = AppState.addEventListener("change", (s) => { if (s === "background") closeVoice(); }); return () => { a.remove(); closeVoice(); }; }, []);
   useEffect(() => { if (call) closeVoice(); }, [call]);
   if (!ready || !me) return null;
-  if (!on) return <Button tone="soft" icon={AudioLines} title="Speak instead" disabled={disabled || !!call} onPress={() => void openVoice(me.preferred_language, about)} />;
+  if (!on) return <Button tone="soft" icon={AudioLines} title="Speak instead" disabled={disabled || !!call} onPress={() => void openVoice(me.communication_language, about)} />;
   return <Card tone="tint"><Row><View style={{ flex: 1 }}><T weight={600} color="onTint" live>{v.muted ? "Your microphone is off" : WORDS[v.state]}</T></View><IconBtn label={v.muted ? "Turn microphone on" : "Turn microphone off"} icon={v.muted ? MicOff : Mic} onPress={muteVoice} />{v.state === "ASSISTANT_SPEAKING" && <IconBtn label="Stop speaking" icon={Hand} onPress={interruptVoice} />}<Button small tone="danger" title="End" onPress={() => { const { session } = useVoice.getState(); closeVoice(); onEnd(session); }} /></Row></Card>;
 }

@@ -147,7 +147,7 @@ async def apology(body: ApologyIn, me: Me, db: DB):
     p = await db.get(UserProfile, me.id)
     text = await provider.chat([
         {"role": "system", "content": prompts.APOLOGY.format(name=p.display_name, other=person.display_name,
-                                                             language=orchestrator.LANG[p.preferred_language])},
+                                                             language=orchestrator.LANG[p.communication_language])},
         {"role": "user", "content": "\n".join(m.body for m in lines[-8:])}], max_tokens=400, temperature=0.4)
     return Proposal(action="SEND_MESSAGE", title=f"A message you could send to {person.display_name}",
                     person_id=person.id, user_id=person.user_id, text=text.strip().strip('"')[:2000])
@@ -252,7 +252,7 @@ async def state(session_id: uuid.UUID, body: Statement, me: Me, db: DB):
 async def _facilitate(db: DB, me: uuid.UUID, s: MediationSession, extra: str) -> str:
     names = dict((await db.execute(select(UserProfile.user_id, UserProfile.display_name).where(
         UserProfile.user_id.in_([s.initiator_id, s.partner_id])))).all())
-    lang = await db.scalar(select(UserProfile.preferred_language).where(UserProfile.user_id == me))
+    lang = await db.scalar(select(UserProfile.communication_language).where(UserProfile.user_id == me))
     lines = "\n".join(f"{names.get(m.author_id, 'April')}: {m.body}" for m in await db.scalars(
         select(MediationMessage).where(MediationMessage.session_id == s.id).order_by(MediationMessage.created_at)))
     await provider.spend(me)

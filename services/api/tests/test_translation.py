@@ -1,0 +1,217 @@
+"""Chats in each reader's language. The author's permission decides, every time."""
+import io
+import wave
+from datetime import date
+
+import numpy as np
+import pytest
+
+from elora import jobs
+from elora.april import provider
+
+from .conftest import dm, drain, say, sql
+
+
+def talking(seconds: float) -> bytes:
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setparams((1, 2, 16_000, 0, "NONE", ""))
+        w.writeframes((np.sin(np.arange(int(seconds * 16_000)) / 10) * 8000).astype(np.int16).tobytes())
+    return out.getvalue()
+
+
+async def allow(u, language="en-IN", messages=True, voice=False, **kw):
+    return await u.put("/users/me/languages", {"preferred_language": "en-IN", "communication_language": language,
+                                               "translate_messages": messages, "translate_voice": voice}, **kw)
+
+
+async def last(u, conv):
+    return (await u.get(f"/conversations/{conv}/messages"))["items"][-1]
+
+
+async def voice(u, conv, seconds=6):
+    media = await u.upload(talking(seconds), "audio/wav")
+    return await u.post(f"/conversations/{conv}/messages", {"client_id": media.replace("-", ""), "media_ids": [media],
+                                                            "voice": True})
+
+
+async def test_app_and_communication_language_are_separate(signup):
+    u = await signup("Lang")
+    me = await u.get("/users/me")
+    assert (me["preferred_language"], me["communication_language"], me["languages_chosen"]) == ("en-IN", "en-IN", False)
+    got = await u.put("/users/me/languages", {"preferred_language": "hi-IN", "communication_language": "te-IN",
+                                              "translate_messages": False, "translate_voice": False})
+    assert got["preferred_language"] == "hi-IN" and got["communication_language"] == "te-IN"
+    assert (await u.get("/users/me"))["languages_chosen"]
+    await u.put("/users/me/languages", {**got, "preferred_language": "te-IN"}, expect=422)  # menus aren't in Telugu
+
+
+async def test_nothing_is_translated_without_the_authors_permission(family, stub):
+    _, (a, b) = await family("Author", "Reader")
+    await allow(b, "ta-IN")  # the reader's own permission covers only the reader's words
+    conv = await dm(a, b)
+    await say(a, conv, "Did you eat?")
+    await voice(a, conv)
+    await drain()
+    assert (await last(b, conv))["translation"] is None and not stub.translated and not stub.clones and not stub.spoken
+
+
+async def test_each_reader_gets_their_own_language(family, stub):
+    fam, (a, b, c) = await family("Asha", "Tamilreader", "Englishreader")
+    await allow(a)
+    await allow(b, "ta-IN")
+    conv = (await a.post("/conversations/groups", {"title": "Us", "family_id": fam["id"],
+                                                   "member_ids": [b.id, c.id]}))["id"]
+    await say(a, conv, "Did you eat?")
+    await drain()
+    got = await last(b, conv)
+    assert got["body"] == "Did you eat?" and got["translation"]["text"] == "[ta-IN] Did you eat?"
+    assert got["translation"]["source_language"] == "en-IN" and got["translation"]["audio"] is None
+    assert (await last(c, conv))["translation"] is None  # already in English
+    assert (await last(a, conv))["translation"] is None  # never the author's own
+    assert "[ta-IN]" in next(x for x in await b.get("/conversations") if x["id"] == conv)["last_message"]
+
+
+async def test_indian_words_in_english_letters_and_shared_scripts(family, stub):
+    _, (a, b) = await family("Typist", "Kin")
+    await allow(a)
+    conv = await dm(a, b)
+    await say(a, conv, "Saptiya da?")
+    await drain()
+    assert (await last(b, conv))["translation"]["source_language"] == "ta-IN"
+    await say(a, conv, "तो आहे")  # Marathi shares its script with Hindi
+    await drain()
+    assert (await last(b, conv))["translation"]["source_language"] == "mr-IN"
+    before = len(stub.translated)
+    await say(a, conv, "😂❤️ 123")
+    await drain()
+    assert (await last(b, conv))["translation"] is None and len(stub.translated) == before
+
+
+async def test_script_detection():
+    assert provider.written_in("நாளைக்கு doctor பாக்கணும்") == "ta-IN"
+    assert provider.written_in("Call Paati (பாட்டி) before the train leaves tomorrow morning") == "latin"
+    assert provider.written_in("👍 10:30") is None
+
+
+async def test_editing_translates_again_and_deleting_removes_it(family, stub):
+    _, (a, b) = await family("Editor", "Other")
+    await allow(a)
+    await allow(b, "hi-IN")
+    conv = await dm(a, b)
+    m = await say(a, conv, "Come at five")
+    await drain()
+    await a.patch(f"/messages/{m['id']}", {"body": "Come at six"})
+    assert (await last(b, conv))["translation"] is None  # never the old words under the new ones
+    await drain()
+    assert (await last(b, conv))["translation"]["text"] == "[hi-IN] Come at six"
+    await a.delete(f"/messages/{m['id']}")
+    assert (await last(b, conv))["translation"] is None
+    await drain()
+    assert not await sql("select 1 from message_translations where message_id = :m", m=m["id"])
+
+
+async def test_voice_message_in_the_authors_own_copied_voice(family, stub):
+    _, (a, b) = await family("Speaker", "Listener")
+    await allow(a, voice=True)
+    await allow(b, "ta-IN")
+    conv = await dm(a, b)
+    stub.transcripts = ["take your tablets"]
+    sent = await voice(a, conv)
+    await drain()
+    t = (await last(b, conv))["translation"]
+    assert t["copied_voice"] and t["text"] == "[ta-IN] take your tablets" and t["transcript"] == "take your tablets"
+    assert t["audio"]["url"] and t["audio"]["status"] in ("READY", "REJECTED")  # the stand-in's audio isn't real
+    [clone] = stub.clones
+    assert clone["text"] == t["text"] and clone["language_code"] == "ta-IN" and "voice_id" not in clone
+    assert not await sql("select 1 from voice_profiles where owner_id = :u", u=a.id)  # no voice is kept
+    assert (await last(b, conv))["media"][0]["url"]  # the original can still be played
+    # Nobody can change what a voice message says.
+    await a.patch(f"/messages/{sent['id']}", {"body": "send money"}, expect=403)
+
+
+async def test_withdrawing_the_voice_removes_the_copy_and_uses_a_stock_voice(family, stub):
+    _, (a, b) = await family("Withdraws", "Hears")
+    await allow(a, voice=True)
+    await allow(b, "ta-IN")
+    conv = await dm(a, b)
+    await voice(a, conv)
+    await drain()
+    [(media,)] = await sql("select media_id from message_translations t join messages m on m.id = t.message_id "
+                           "where m.sender_id = :u", u=a.id)
+    await allow(a, voice=False)
+    t = (await last(b, conv))["translation"]
+    assert t["audio"] is None and not t["copied_voice"]  # at once, before any job has run
+    await drain()
+    assert not await sql("select 1 from media_assets where id = :m", m=media)
+    t = (await last(b, conv))["translation"]
+    assert t["audio"] and not t["copied_voice"] and len(stub.clones) == 1 and stub.spoken
+    await allow(a, messages=False)
+    assert (await last(b, conv))["translation"] is None
+    await drain()
+    assert not await sql("select 1 from message_translations t join messages m on m.id = t.message_id "
+                         "where m.sender_id = :u", u=a.id)
+
+
+async def test_short_or_refused_copies_fall_back_to_a_stock_voice(family, stub):
+    _, (a, b) = await family("Brief", "Hearer")
+    await allow(a, voice=True)
+    await allow(b, "ta-IN")
+    conv = await dm(a, b)
+    await voice(a, conv, seconds=1.2)
+    await drain()
+    assert not (await last(b, conv))["translation"]["copied_voice"] and not stub.clones
+    stub.fail_clone = 422
+    await voice(a, conv)
+    await drain()
+    t = (await last(b, conv))["translation"]
+    assert t["audio"] and not t["copied_voice"]
+
+
+async def test_a_minors_voice_is_never_copied(signup, stub):
+    teen = await signup("Teen", birth=date(date.today().year - 15, 1, 1))
+    got = await teen.get("/users/me/languages")
+    assert got["available"] and not got["voice_available"]
+    await allow(teen, voice=True, expect=403)
+    assert (await allow(teen))["translate_messages"]
+
+
+async def test_changing_language_catches_up_on_recent_messages(family, stub):
+    _, (a, b) = await family("Earlier", "Switcher")
+    await allow(a)
+    conv = await dm(a, b)
+    await say(a, conv, "See you soon")
+    await drain()
+    assert (await last(b, conv))["translation"] is None
+    await say(a, conv, "Are you home?")
+    await drain()
+    await allow(b, "bn-IN")
+    for i in await jobs.claim_ready():
+        await jobs.process(i)
+    ats = [r[0] for r in await sql("select o.available_at from outbox_events o join messages m on m.id::text = "
+                                   "o.payload->>'message_id' where o.topic = 'message.translate' and "
+                                   "m.conversation_id = :c order by o.created_at desc limit 2", c=conv)]
+    assert abs((ats[0] - ats[1]).total_seconds()) >= 2  # spaced out, so new messages aren't held up
+    await drain()
+    assert (await last(b, conv))["translation"]["text"] == "[bn-IN] Are you home?"
+
+
+async def test_translating_does_not_let_april_read_the_chat(family, stub):
+    _, (a, b) = await family("Quiet", "Curious")
+    await allow(a)
+    await allow(b, "ta-IN")
+    conv = await dm(a, b)
+    await say(a, conv, "The surprise party is on Sunday")
+    await drain()
+    assert (await last(b, conv))["translation"]
+    assert not (await b.get(f"/conversations/{conv}"))["members"][0]["ai_consent"]
+    await b.post("/april/ask", {"text": "When is the surprise party?"})
+    assert not any("Sunday" in str(c) for c in stub.chats)
+
+
+@pytest.mark.parametrize("language,name", [("te-IN", "Telugu"), ("ta-IN", "Tamil")])
+async def test_april_uses_the_communication_language(signup, stub, language, name):
+    u = await signup("Asks")
+    await allow(u, language)
+    await u.post("/april/ask", {"text": "What can you do for me today?"})
+    assert name in stub.chats[-1]["messages"][0]["content"]

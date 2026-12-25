@@ -7,7 +7,16 @@ from pydantic import Field, model_validator
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from ..authz import is_blocked, member_ids, message_visible, require_family, require_member, shares_family
+from .. import translation
+from ..authz import (
+    is_blocked,
+    member_ids,
+    message_visible,
+    require_family,
+    require_member,
+    shares_family,
+    translation_allowed,
+)
 from ..deps import DB, Me
 from ..errors import forbidden, invalid, not_found
 from ..infra import audit, enqueue, publish, redis_client
@@ -19,8 +28,10 @@ from ..models import (
     MediaAsset,
     Message,
     MessageAttachment,
+    MessageTranslation,
     PollVote,
     PrivacySettings,
+    UserProfile,
 )
 from ..security import now
 from ..views import MediaView, Model, Ok, UserCard, kin_lookup, media_view, user_cards
@@ -95,6 +106,15 @@ class PollView(Model):
     my_vote: int | None
 
 
+class TranslationView(Model):
+    language: str
+    source_language: str
+    text: str
+    transcript: str = Field(description="What was said, for a voice message")
+    audio: MediaView | None
+    copied_voice: bool = Field(description="The audio is an AI copy of the sender's voice, not a stock one")
+
+
 class MessageView(Model):
     id: uuid.UUID
     conversation_id: uuid.UUID
@@ -106,6 +126,7 @@ class MessageView(Model):
     body: str
     data: dict
     media: list[MediaView]
+    translation: TranslationView | None = Field(description="In the reader's language, if it was in another")
     reply_to: ReplyPreview | None
     poll: PollView | None
     reactions: list[ReactionCount]
@@ -162,6 +183,7 @@ async def present_conversations(db: DB, me: uuid.UUID, convs: list[Conversation]
     last = {m.conversation_id: m for m in await db.scalars(select(Message).join(
         Conversation, (Conversation.id == Message.conversation_id) & (Conversation.last_seq == Message.seq)).where(
         Conversation.id.in_(ids), message_visible(me)))}
+    said = await translations(db, me, [m.id for m in last.values()])
     out = []
     for c in convs:
         mine = next(m for m in members[c.id] if m.user_id == me)
@@ -175,21 +197,36 @@ async def present_conversations(db: DB, me: uuid.UUID, convs: list[Conversation]
         out.append(ConversationView(
             id=c.id, type=c.type, title=title, family_id=c.family_network_id, my_role=mine.role,
             my_ai_consent=mine.ai_consent, muted=mine.muted, april_enabled=c.april_enabled, unread=unread,
-            last_message=_preview(lm, cards, me) if lm else None, last_message_at=c.last_message_at, last_seq=c.last_seq,
+            last_message=_preview(lm, cards, me, said.get(lm.id)) if lm else None, last_message_at=c.last_message_at, last_seq=c.last_seq,
             members=[MemberView(user=cards[m.user_id], role=m.role, online=m.user_id in on, ai_consent=m.ai_consent)
                      for m in active]))
     return out
 
 
-def _preview(m: Message, cards, me) -> str:
+def _preview(m: Message, cards, me, said: TranslationView | None = None) -> str:
     if m.deleted_at:
         text = "Message deleted"
     else:
-        text = {"MEDIA": m.body or "Photo or file", "VOICE": "Voice message", "POLL": "Poll: " + m.body,
-                "CALL": m.body}.get(m.kind, m.body)
+        body = said.text if said else m.body
+        text = {"MEDIA": body or "Photo or file", "VOICE": "Voice message", "POLL": "Poll: " + m.body,
+                "CALL": m.body}.get(m.kind, body)
     who = "You" if m.sender_id == me else "April" if m.kind == "APRIL" else \
         cards[m.sender_id].name.split()[0] if m.sender_id in cards else None
     return (f"{who}: {text}" if who and m.kind not in ("SYSTEM", "CALL") else text)[:140]
+
+
+async def translations(db: DB, me: uuid.UUID, ids) -> dict[uuid.UUID, TranslationView]:
+    """What others wrote, in this reader's language, as long as each author still allows it."""
+    rows = await db.execute(select(MessageTranslation, MediaAsset).join(
+        Message, Message.id == MessageTranslation.message_id).join(
+        UserProfile, (UserProfile.user_id == me) & (UserProfile.communication_language == MessageTranslation.language))
+        .outerjoin(MediaAsset, (MediaAsset.id == MessageTranslation.media_id) & (
+            (MessageTranslation.voice == "STOCK") | translation_allowed(voice=True)))
+        .where(MessageTranslation.message_id.in_(ids), MessageTranslation.text != "", Message.sender_id != me,
+               Message.deleted_at.is_(None), message_visible(me), translation_allowed()))
+    return {t.message_id: TranslationView(
+        language=t.language, source_language=t.source_language, text=t.text, transcript=t.transcript,
+        audio=media_view(a) if a else None, copied_voice=bool(a) and t.voice == "CLONED") for t, a in rows}
 
 
 async def present_messages(db: DB, me: uuid.UUID, conv: Conversation, rows: list[Message]) -> list[MessageView]:
@@ -206,6 +243,7 @@ async def present_messages(db: DB, me: uuid.UUID, conv: Conversation, rows: list
     cards = await user_cards(db, {m.sender_id for m in rows} | {m.sender_id for m in replies.values()},
                              await kin_lookup(db, me))
     counts, mine = await reactions_for(db, me, "MESSAGE", ids)
+    said = await translations(db, me, ids)
     votes: dict[uuid.UUID, list[PollVote]] = {}
     for v in await db.scalars(select(PollVote).where(PollVote.message_id.in_(ids))):
         votes.setdefault(v.message_id, []).append(v)
@@ -234,6 +272,7 @@ async def present_messages(db: DB, me: uuid.UUID, conv: Conversation, rows: list
             id=m.id, conversation_id=m.conversation_id, seq=m.seq, client_id=m.client_id if m.sender_id == me else None,
             kind=m.kind, sender=cards.get(m.sender_id), mine=m.sender_id == me, body="" if gone else m.body,
             data={} if gone else m.data, media=[] if gone else media.get(m.id, []),
+            translation=said.get(m.id),
             reply_to=ReplyPreview(id=r.id, sender_name=name(r.sender_id),
                                   body="Message deleted" if r.deleted_at else r.body[:120]) if r else None,
             poll=poll, reactions=counts.get(m.id, []), my_reaction=mine.get(m.id),
@@ -456,6 +495,8 @@ async def edit(message_id: uuid.UUID, body: EditIn, me: Me, db: DB):
         raise forbidden("You can only edit your own messages")
     m.body, m.edited_at = body.body.strip(), now()
     await enqueue(db, "index", {"type": "MESSAGE", "id": m.id})
+    await translation.drop(db, MessageTranslation.message_id == m.id)  # only voice messages have audio, and they can't be edited
+    await translation.queue(db, m)
     await _changed(db, m)
     return (await present_messages(db, me.id, conv, [m]))[0]
 

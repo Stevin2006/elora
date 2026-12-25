@@ -46,6 +46,8 @@ export type Consent = S["ConsentView"];
 export type VoiceProfile = S["VoiceProfileView"];
 export type Tokens = S["Tokens"];
 export type Language = Me["preferred_language"];
+export type SpokenLanguage = Me["communication_language"];
+export type Languages = S["LanguagesView"];
 export type Gender = NonNullable<S["NewPerson"]["gender"]>;
 export type Emoji = NonNullable<S["ReactionIn"]["emoji"]>;
 

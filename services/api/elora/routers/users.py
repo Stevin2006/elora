@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal
 from zoneinfo import available_timezones
 
@@ -7,10 +7,11 @@ from fastapi import APIRouter
 from pydantic import Field, field_validator
 from sqlalchemy import delete, inspect, select, update
 
-from ..april import briefing
+from ..april import briefing, provider
 from ..authz import is_blocked, shares_family
+from ..consent import active, revoke
 from ..deps import DB, Me
-from ..errors import ApiError, invalid, not_found
+from ..errors import ApiError, forbidden, invalid, not_found
 from ..infra import audit, enqueue, publish
 from ..models import (
     AprilMessage,
@@ -25,6 +26,7 @@ from ..models import (
     MediaAsset,
     Memory,
     Message,
+    MessageTranslation,
     Person,
     Post,
     PrivacySettings,
@@ -36,9 +38,9 @@ from ..models import (
     UserDevice,
     UserProfile,
 )
-from ..security import now, verify_password
+from ..security import is_minor, now, verify_password
 from ..storage import presign_get
-from ..views import Model, Ok, UserCard, kin_lookup, user_cards
+from ..views import Model, Ok, SpokenLanguage, UserCard, kin_lookup, user_cards
 
 router = APIRouter(tags=["users"])
 Language = Literal["en-IN", "ta-IN", "ml-IN", "hi-IN"]
@@ -54,7 +56,9 @@ class MeView(Model):
     gender: str
     birth_date: date | None
     avatar_url: str | None
-    preferred_language: Language
+    preferred_language: Language = Field(description="Menus and buttons")
+    communication_language: SpokenLanguage = Field(description="April, and what chats are translated into")
+    languages_chosen: bool
     time_zone: str
     onboarded: bool
     is_minor: bool
@@ -66,6 +70,7 @@ class ProfilePatch(Model):
     gender: Literal["MALE", "FEMALE", "OTHER", "UNSPECIFIED"] | None = None
     avatar_media_id: uuid.UUID | None = None
     preferred_language: Language | None = None
+    communication_language: SpokenLanguage | None = None
     time_zone: str | None = None
     onboarded: bool | None = None
 
@@ -75,6 +80,18 @@ class ProfilePatch(Model):
         if v is not None and v not in available_timezones():
             raise ValueError("Unknown time zone")
         return v
+
+
+class LanguagesIn(Model):
+    preferred_language: Language
+    communication_language: SpokenLanguage
+    translate_messages: bool = Field(description="My messages may be translated for relatives who use another language")
+    translate_voice: bool = Field(description="Translated voice messages may use an AI copy of my voice")
+
+
+class LanguagesView(LanguagesIn):
+    available: bool = Field(description="This server can translate")
+    voice_available: bool = Field(description="This person may switch on translate_voice")
 
 
 class PrivacyView(Model):
@@ -105,14 +122,6 @@ class DeleteAccount(Model):
     password: str = Field(max_length=128)
 
 
-def is_minor(birth: date | None) -> bool:
-    """Unknown age is treated as a minor for voice cloning and behavioural simulation."""
-    if birth is None:
-        return True
-    t = date.today()
-    return t.year - birth.year - ((t.month, t.day) < (birth.month, birth.day)) < 18
-
-
 async def me_view(db: DB, user_id: uuid.UUID) -> MeView:
     u, p, person, media = (await db.execute(
         select(User, UserProfile, Person, MediaAsset).join(UserProfile, UserProfile.user_id == User.id)
@@ -121,7 +130,8 @@ async def me_view(db: DB, user_id: uuid.UUID) -> MeView:
     return MeView(id=u.id, person_id=person.id if person else None, email=u.email, phone=u.phone,
                   display_name=p.display_name, bio=p.bio, gender=person.gender if person else "UNSPECIFIED",
                   birth_date=u.birth_date, avatar_url=presign_get(media.thumb_key or media.object_key) if media else None,
-                  preferred_language=p.preferred_language, time_zone=p.time_zone, onboarded=p.onboarded,
+                  preferred_language=p.preferred_language, communication_language=p.communication_language,
+                  languages_chosen=p.languages_chosen, time_zone=p.time_zone, onboarded=p.onboarded,
                   is_minor=is_minor(u.birth_date))
 
 
@@ -145,10 +155,54 @@ async def patch_me(body: ProfilePatch, me: Me, db: DB):
         person.display_name = data["display_name"]
     if data:
         await db.execute(update(UserProfile).where(UserProfile.user_id == me.id).values(**data))
+    if "communication_language" in data:
+        await enqueue(db, "messages.translate_recent", {"user_id": me.id})
     await db.commit()
-    if "preferred_language" in data:
+    if "preferred_language" in data or "communication_language" in data:
         await briefing.touch(me.id)
     return await me_view(db, me.id)
+
+
+async def _languages(db: DB, me: uuid.UUID) -> LanguagesView:
+    p, user = await db.get(UserProfile, me), await db.get(User, me)
+    return LanguagesView(
+        preferred_language=p.preferred_language, communication_language=p.communication_language,
+        translate_messages=await active(db, me, "CHAT_TRANSLATION") is not None,
+        translate_voice=await active(db, me, "VOICE_TRANSLATION") is not None,
+        available=provider.enabled(), voice_available=provider.cloner() is not None and not is_minor(user.birth_date))
+
+
+@router.get("/users/me/languages", response_model=LanguagesView)
+async def get_languages(me: Me, db: DB):
+    return await _languages(db, me.id)
+
+
+@router.put("/users/me/languages", response_model=LanguagesView)
+async def put_languages(body: LanguagesIn, me: Me, db: DB):
+    """Languages, and what may be done with this person's own messages so that relatives can follow them."""
+    now_ = await _languages(db, me.id)
+    if body.translate_voice and not now_.translate_voice and not now_.voice_available:
+        raise forbidden("Your voice can't be used for this. It needs a voice service on this server, and an adult")
+    wanted = {"CHAT_TRANSLATION": body.translate_messages,
+              "VOICE_TRANSLATION": body.translate_messages and body.translate_voice}
+    changed = body.communication_language != now_.communication_language
+    for scope, on in wanted.items():
+        have = await active(db, me.id, scope)
+        if on and not have:
+            db.add(ConsentRecord(subject_id=me.id, scope=scope, purposes=[scope], status="ACTIVE",
+                                 expires_at=now() + timedelta(days=365) if scope == "VOICE_TRANSLATION" else None))
+            audit(db, me.id, "consent.grant", "consent", scope=scope)
+            changed = True
+        elif have and not on:
+            await revoke(db, have, me.id)
+    await db.execute(update(UserProfile).where(UserProfile.user_id == me.id).values(
+        preferred_language=body.preferred_language, communication_language=body.communication_language,
+        languages_chosen=True))
+    if changed:
+        await enqueue(db, "messages.translate_recent", {"user_id": me.id})
+    await db.commit()
+    await briefing.touch(me.id)
+    return await _languages(db, me.id)
 
 
 @router.get("/users/{user_id}", response_model=UserCard)
@@ -233,6 +287,8 @@ async def export_data(me: Me, db: DB) -> dict:
         "posts": await rows(Post, Post.author_id == me.id),
         "comments": await rows(Comment, Comment.author_id == me.id),
         "messages": await rows(Message, Message.sender_id == me.id),
+        "translations": [_row(t) for t in await db.scalars(select(MessageTranslation).join(
+            Message, Message.id == MessageTranslation.message_id).where(Message.sender_id == me.id))],
         "calls": await rows(CallParticipant, CallParticipant.user_id == me.id),
         "stories": await rows(Story, Story.created_by == me.id),
         "memories": await rows(Memory, Memory.owner_user_id == me.id),

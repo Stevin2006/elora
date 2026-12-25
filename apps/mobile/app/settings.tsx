@@ -1,5 +1,5 @@
-import { ago, LANGUAGES } from "@elora/core";
-import type { Gender, Language, Me, Privacy } from "@elora/shared-types";
+import { ago } from "@elora/core";
+import type { Gender, Me, Privacy } from "@elora/shared-types";
 import { useQuery } from "@tanstack/react-query";
 import { Directory } from "expo-file-system";
 import { useRouter } from "expo-router";
@@ -7,6 +7,7 @@ import { Download, LogOut, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { GENDERS } from "@/app/onboarding";
+import { LanguageForm } from "@/components/languages";
 import { PhotoPick } from "@/components/photo";
 import { Avatar, Button, Card, Chips, Field, H, IconBtn, Input, Loaded, Pick, Row, Screen, setTheme, Sheet, T, Toggle, useThemeChoice } from "@/components/ui";
 import { api, failed, ok, toast, useAct, useMe, useT } from "@/lib/data";
@@ -24,7 +25,8 @@ export default function Settings() {
     try { folder.createFile("elora-my-data.json", "application/json").write(JSON.stringify(await ok(api.GET("/api/v1/privacy/export")), null, 2)); toast("Saved to the folder you chose"); } catch (e) { failed(e); } finally { setSaving(false); }
   };
   return <Screen back title={t("Settings")}><Loaded query={q}>{(me) => <Profile key={me.id} me={me} />}</Loaded>
-    <H>Appearance</H><Chips label="Theme" value={theme} onChange={setTheme} options={[["system", "Match my phone"], ["light", "Light"], ["dark", "Dark"]]} />
+    <H>{t("Theme")}</H><Chips label="Theme" value={theme} onChange={setTheme} options={[["system", "Match my phone"], ["light", "Light"], ["dark", "Dark"]]} />
+    <H>{t("Your languages")}</H><LanguageForm />
     <Loaded query={privacy}>{(p) => { const on = (k: keyof Privacy) => ({ value: !!p[k], disabled: set.isPending, onChange: (v: boolean) => set.mutate({ ...p, [k]: v }) }); return <>
       <H>Privacy</H><Card style={{ gap: 0 }}><Toggle label="Relatives outside my families can find me" hint="Only people with a confirmed path to you in the tree. They see your name and how you're related, nothing else." {...on("discoverable")} /><Toggle label="Show when I'm online" {...on("show_presence")} /><Toggle label="Tell people when I've read their messages" {...on("read_receipts")} /></Card>
       <H>April</H><T color="muted">April only ever sees what you can already see. These settings decide what others' April may use from you, and how she helps you.</T><Card style={{ gap: 0 }}><Toggle label="April may use my posts" hint="Relatives who can see a post can ask April about it. Messages are separate: you choose in each chat." {...on("ai_use_posts")} /><Toggle label="Remind me to stay in touch" hint="Birthdays, promises and long gaps." {...on("reminders_enabled")} /><Toggle label="Adapt her tone to how I sound" hint="When you talk with April, she may slow down or soften. Nothing about your mood is saved." {...on("emotion_adaptation")} /><Toggle label="Check in after tense chats" hint="Once a one-to-one chat goes quiet, April looks at messages whose authors let her read them, and tells only you. It's always a guess." {...on("conflict_checkins")} /></Card>
@@ -36,8 +38,8 @@ export default function Settings() {
     <H>Your data</H><Button tone="soft" icon={Download} title="Save my data to this phone" busy={saving} onPress={download} /><Button tone="danger" icon={Trash2} title="Delete my account" onPress={() => setClosing(true)} />{closing && <Close onClose={() => setClosing(false)} />}</Screen>;
 }
 function Profile({ me }: { me: Me }) {
-  const t = useT(), [f, setF] = useState({ display_name: me.display_name, bio: me.bio, gender: me.gender as Gender, preferred_language: me.preferred_language as Language }), save = useAct((body: Partial<typeof f> & { avatar_media_id?: string }) => ok(api.PATCH("/api/v1/users/me", { body })), { refresh: [["me"], ["tree"], ["feed"]], done: "Saved" });
-  return <><PhotoPick me={me} onPicked={(avatar_media_id) => save.mutate({ avatar_media_id })} /><Field label="Name"><Input value={f.display_name} maxLength={80} onChangeText={(display_name) => setF({ ...f, display_name })} /></Field><Field label="Language"><Pick label="Language" value={f.preferred_language} onChange={(preferred_language) => setF({ ...f, preferred_language })} options={LANGUAGES} /></Field><Field label="About you"><Input multiline value={f.bio} maxLength={300} onChangeText={(bio) => setF({ ...f, bio })} /></Field><Field label="Gender" hint="Used only to name relationships."><Pick label="Gender" value={f.gender} onChange={(gender) => setF({ ...f, gender })} options={GENDERS} /></Field><Button title={t("Save")} busy={save.isPending} disabled={!f.display_name.trim()} onPress={() => save.mutate(f)} /></>;
+  const t = useT(), [f, setF] = useState({ display_name: me.display_name, bio: me.bio, gender: me.gender as Gender}), save = useAct((body: Partial<typeof f> & { avatar_media_id?: string }) => ok(api.PATCH("/api/v1/users/me", { body })), { refresh: [["me"], ["tree"], ["feed"]], done: "Saved" });
+  return <><PhotoPick me={me} onPicked={(avatar_media_id) => save.mutate({ avatar_media_id })} /><Field label="Name"><Input value={f.display_name} maxLength={80} onChangeText={(display_name) => setF({ ...f, display_name })} /></Field><Field label="About you"><Input multiline value={f.bio} maxLength={300} onChangeText={(bio) => setF({ ...f, bio })} /></Field><Field label="Gender" hint="Used only to name relationships."><Pick label="Gender" value={f.gender} onChange={(gender) => setF({ ...f, gender })} options={GENDERS} /></Field><Button title={t("Save")} busy={save.isPending} disabled={!f.display_name.trim()} onPress={() => save.mutate(f)} /></>;
 }
 function Password({ onDone }: { onDone: () => void }) {
   const [now, setNow] = useState(""), [next, setNext] = useState(""), go = useAct(() => ok(api.POST("/api/v1/auth/password", { body: { current_password: now, new_password: next } })), { done: "Password changed", onDone: () => { setNow(""); setNext(""); onDone(); } });

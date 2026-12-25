@@ -10,7 +10,7 @@
   --color-tint: var(--tint); --color-on-tint: var(--on-tint); --color-success: var(--success); --color-error: var(--error);
   --color-turmeric: var(--turmeric); --color-deep: var(--deep); --color-night: var(--night);
   /* Anek, drawn for Latin, Tamil, Malayalam and Devanagari together. Titles are the same family, narrower and heavier. */
-  --font-sans: var(--font-latin), var(--font-tamil), var(--font-malayalam), var(--font-devanagari), sans-serif;
+  --font-sans: var(--font-latin), var(--font-tamil), var(--font-malayalam), var(--font-devanagari), var(--font-telugu), var(--font-kannada), var(--font-gujarati), var(--font-bangla), var(--font-gurmukhi), var(--font-odia), sans-serif;
   --radius-card: 20px; --radius-control: 12px;
   --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px -12px rgb(0 0 0 / 0.25);
   --shadow-dock: 0 12px 36px -10px rgb(37 17 27 / 0.3);

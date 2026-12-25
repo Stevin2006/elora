@@ -49,6 +49,9 @@ class PersonCard(Model):
     relationship: Kin | None = None
 
 
+SpokenLanguage = Literal["en-IN", "hi-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN", "mr-IN", "gu-IN", "bn-IN", "pa-IN", "od-IN"]
+
+
 class MediaView(Model):
     id: uuid.UUID
     kind: Literal["IMAGE", "VIDEO", "AUDIO", "DOCUMENT"]

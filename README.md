@@ -76,6 +76,7 @@ Record a grandparent or write it down. Stories are transcribed, translated and k
 | Direct, family and group chats, live | Exact kinship in four languages | Things to ask before a call | Transcripts and translations |
 | Voice and video calls | Find how any two people are related | Voice conversation you can interrupt | Family timeline |
 | Events, birthdays, reminders | Relatives in other families, if they allow it | Notes from calls, by consent | Voice archive |
+| Messages and voice notes in each reader's language | Eleven languages for April and chats | An AI copy of the sender's own voice, if they allow it | Original always kept |
 | Search and alerts | Invitations into an exact place in the tree | Rehearsals, check-ins and shared talks | Saved stories |
 
 [docs/WORKFLOW_TEST_REPORT.md](docs/WORKFLOW_TEST_REPORT.md) says how each was tested and what isn't finished.
@@ -152,7 +153,9 @@ The installable file appears in `apps/mobile/apk`. The phone must be on the same
 | Speech to text | `saaras:v4` | April Voice, call transcripts, recorded stories |
 | Text to speech | `bulbul:v3` | April's voice, and a different stock voice for the rehearsal partner |
 | Embeddings | `embeddinggemma-2` | Search by meaning across four languages |
-| Translation | `sarvam-translate:v1` | Stories in the reader's language |
+| Translation | `sarvam-translate:v1` | Stories and chats in the reader's language |
+| Translation of Indian words typed in English letters | `mayura:v1` | Chats in the reader's language |
+| Voice cloning | `/voices/clone` with a sample | Translated voice messages in the sender's own voice, if they allow it. No voice is saved |
 
 All of it goes through one file, [`provider.py`](services/api/elora/april/provider.py).
 
@@ -221,10 +224,10 @@ flowchart LR
 
 | Check, 25 December 2026 | Result |
 |---|---|
-| Backend | 130 passed |
+| Backend | 144 passed |
 | Security boundaries on the running stack | 28 passed |
-| Browser, with up to three people at once | 27 passed |
-| Android screens against the live API | 32 passed |
+| Browser, with up to three people at once | 31 passed |
+| Android screens against the live API | 34 passed |
 | Shared packages | 28 passed |
 
 Automatic tests use a stand-in for Sarvam. Questions, notes, rehearsal and April Voice were also tried against the real service. [The workflow report](docs/WORKFLOW_TEST_REPORT.md) lists every workflow, what was only partly tested, and the faults found.

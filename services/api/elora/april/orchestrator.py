@@ -16,7 +16,7 @@ from . import prompts, provider, tools
 from .memory import spoken_date
 from .retrieval import Evidence, Scope, route, time_window
 
-LANG = {"en-IN": "English", "ta-IN": "Tamil", "ml-IN": "Malayalam", "hi-IN": "Hindi"}
+LANG = provider.SPOKEN
 
 
 @dataclass
@@ -34,7 +34,7 @@ async def prepare(db: AsyncSession, user_id: uuid.UUID, question: str, *, conver
                   ) -> Turn:
     profile = await db.get(UserProfile, user_id)
     ctx = tools.Ctx(db, user_id, Scope(user_id, conversation_id))
-    turn = Turn(question, route(question), language=profile.preferred_language, name=profile.display_name,
+    turn = Turn(question, route(question), language=profile.communication_language, name=profile.display_name,
                 tz=profile.time_zone)
     since, until = time_window(question, turn.tz)
     kin = await ctx.kin()

@@ -111,8 +111,6 @@ async def events(ws: WebSocket):
 
 
 
-LANGUAGES = {"en-IN", "ta-IN", "ml-IN", "hi-IN"}
-
 
 async def _talk(me: uuid.UUID, first: dict) -> AprilTalk:
     """April by default; a private talk about a disagreement, or a rehearsal, when the client asks for one."""
@@ -144,7 +142,7 @@ async def april_voice(ws: WebSocket):
                             "message": "April's voice needs a Sarvam AI key on this server."})
         await ws.close(4503)
         return
-    language = first.get("language") if first.get("language") in LANGUAGES else "en-IN"
+    language = first.get("language") if first.get("language") in provider.SPOKEN else "en-IN"
     lock = asyncio.Lock()
 
     async def send_json(data: dict) -> None:

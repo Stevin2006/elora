@@ -2,6 +2,8 @@
 
 A synthetic voice exists only if its owner, live and by name, has allowed one person to use it for one purpose until one date.
 
+This page is about a *saved* voice for rehearsal and stories. Translated voice messages work differently: see [Translated voice messages](#translated-voice-messages).
+
 **Current state: enrolment is off.** The protocol needs a way to check that the speaker is the account owner. No such service is included: none was found in the Sarvam documentation read on 24 December 2026. With `SPEAKER_VERIFICATION_PROVIDER=disabled` the app explains this instead of offering enrolment. `dev_mock` accepts any speaker, is recorded as `MOCK_PASSED`, and the server refuses to start with it in production.
 
 ```mermaid
@@ -32,6 +34,15 @@ sequenceDiagram
 ## Withdrawing
 
 Use stops at once. A job then deletes the provider's copy and the encrypted consent recording, and retries if the provider can't be reached.
+
+## Translated voice messages
+
+- The owner, 18 or over, switches this on in Settings. It lasts 365 days and also needs permission to translate their messages.
+- The copy is made from up to 15 seconds of the voice message being translated. Elora stores no voice, and asks Sarvam for none to be saved.
+- It can only say the translation of that message. No request can supply other text, and a voice message can't be edited.
+- It is labelled as an AI copy, the original can always be played, and each use is audited without the words.
+- Switching it off hides the audio at once and a job deletes it. What Sarvam keeps is decided by its own terms.
+- Limit: Elora can't tell who is speaking. Someone who records another person inside their own voice message would get a copy of that voice for that message.
 
 ## Before turning this on
 

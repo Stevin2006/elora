@@ -1,4 +1,4 @@
-"""Sarvam AI adapter. Endpoints and fields follow docs.sarvam.ai as read on 2026-12-24 (docs/APRIL_ARCHITECTURE.md)."""
+"""Sarvam AI adapter. Endpoints and fields follow docs.sarvam.ai as read on 2026-12-25 (docs/APRIL_ARCHITECTURE.md)."""
 import base64
 import json
 import logging
@@ -29,16 +29,17 @@ def enabled() -> bool:
     return get_settings().ai_enabled
 
 
-async def spend(user_id: uuid.UUID | None) -> None:
-    """Per-user daily request budget."""
+async def spend(user_id: uuid.UUID | None, what: str = "ai") -> None:
+    """Per-user daily request budget. Chat translation has its own, so a busy chat can't use up April."""
     if user_id is None:
         return
-    key = f"ai:{user_id}:{date.today()}"
+    key = f"{what}:{user_id}:{date.today()}"
     r = redis_client()
     n = await r.incr(key)
     if n == 1:
         await r.expire(key, 90_000)
-    if n > get_settings().ai_daily_request_limit:
+    st = get_settings()
+    if n > (st.ai_daily_request_limit if what == "ai" else st.translation_daily_limit):
         raise ApiError(429, "ai_budget_reached", "April has reached today's limit for your account. Try again tomorrow.")
 
 
@@ -207,6 +208,63 @@ async def translate(text: str, source: str, target: str) -> str:
     return "\n".join(out)
 
 
+# The languages Sarvam can hear, translate, speak and speak in a copied voice.
+SPOKEN = {"en-IN": "English", "hi-IN": "Hindi", "ta-IN": "Tamil", "te-IN": "Telugu", "kn-IN": "Kannada",
+          "ml-IN": "Malayalam", "mr-IN": "Marathi", "gu-IN": "Gujarati", "bn-IN": "Bengali", "pa-IN": "Punjabi",
+          "od-IN": "Odia"}
+_SCRIPTS = ((0x0900, "hi-IN"), (0x0980, "bn-IN"), (0x0A00, "pa-IN"), (0x0A80, "gu-IN"), (0x0B00, "od-IN"),
+            (0x0B80, "ta-IN"), (0x0C00, "te-IN"), (0x0C80, "kn-IN"), (0x0D00, "ml-IN"))
+
+
+def written_in(text: str) -> str | None:
+    """The language an Indian script points to, "latin" for English letters, or None without any letters."""
+    seen: dict[str, int] = {}
+    for ch in text:
+        lang = next((code for start, code in _SCRIPTS if start <= ord(ch) < start + 0x80), None) \
+            or ("latin" if ch.isascii() and ch.isalpha() else None)
+        if lang:
+            seen[lang] = seen.get(lang, 0) + 1
+    indian = {k: n for k, n in seen.items() if k != "latin"}
+    if indian and sum(indian.values()) * 3 >= seen.get("latin", 0):  # "doctor" inside a Tamil line is still Tamil
+        return max(indian, key=indian.get)
+    return "latin" if seen else None
+
+
+async def detect(text: str) -> str | None:
+    async with _client() as c:
+        return (await _send("detect", c, "POST", "/text-lid", json={"input": text[:1000]})).json().get("language_code")
+
+
+async def translate_chat(text: str, target: str, source: str | None = None) -> tuple[str, str] | None:
+    """(translation, language it was in), or None when it needs none. People often type Indian languages in English
+    letters. Mayura recognises that; Sarvam Translate is more exact for text in its own script."""
+    script = written_in(text)
+    if script is None:
+        return None
+    if script != "latin":
+        if script in ("hi-IN", "bn-IN") and not source:  # shared with Marathi and Assamese
+            source = await detect(text) or script
+        source = source or script
+        if source == target:
+            return None
+        out = await translate(text, source, target)
+    else:
+        if source == target:
+            return None
+        parts, source = [], None
+        async with _client() as c:
+            for part in split_text(text, 950):
+                data = (await _send("translate", c, "POST", "/translate", json={
+                    "input": part, "source_language_code": "auto", "target_language_code": target, "model": "mayura:v1",
+                    "mode": "modern-colloquial"})).json()
+                parts.append(data["translated_text"])
+                source = source or data["source_language_code"]
+        out = "\n".join(parts)
+        if source == target:
+            return None
+    return None if out.strip().casefold() == text.strip().casefold() else (out.strip(), source)
+
+
 def split_text(text: str, limit: int) -> list[str]:
     parts, cur = [], ""
     for para in text.splitlines():
@@ -231,6 +289,7 @@ class VoiceCloner:
 
     async def create(self, audio: bytes, content_type: str, language: str) -> str: ...
     async def speak(self, voice_id: str, text: str, language: str) -> bytes: ...
+    async def speak_like(self, sample: bytes, text: str, language: str) -> bytes: ...  # saves no voice
     async def delete(self, voice_id: str) -> None: ...
 
 
@@ -250,6 +309,13 @@ class SarvamCloner(VoiceCloner):
             r = await _send("clone_speak", c, "POST", "/voices/clone", files={
                 "voice_id": (None, voice_id), "text": (None, text[:1000]), "language_code": (None, language),
                 "output_audio_codec": (None, "mp3")})
+        return base64.b64decode(r.json()["audio_b64"])
+
+    async def speak_like(self, sample, text, language):
+        async with self._c() as c:
+            r = await _send("clone_once", c, "POST", "/voices/clone", files={
+                "ref_audio": ("sample.wav", sample, "audio/wav"), "text": (None, text[:1000]),
+                "language_code": (None, language), "output_audio_codec": (None, "mp3")})
         return base64.b64decode(r.json()["audio_b64"])
 
     async def delete(self, voice_id):

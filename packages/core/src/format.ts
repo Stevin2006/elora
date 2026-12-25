@@ -52,3 +52,7 @@ export const initials = (name: string) => {
 };
 export const sentence = (code: string) => { const s = code.replaceAll("_", " ").toLowerCase(); return s[0]!.toUpperCase() + s.slice(1); };
 export const LANGUAGES = [["en-IN", "English"], ["ta-IN", "தமிழ்"], ["ml-IN", "മലയാളം"], ["hi-IN", "हिन्दी"]] as const;
+/** What April can speak and chats can be translated into. Menus exist only in the four above. */
+export const SPOKEN_LANGUAGES = [["en-IN", "English"], ["hi-IN", "हिन्दी"], ["ta-IN", "தமிழ்"], ["te-IN", "తెలుగు"], ["kn-IN", "ಕನ್ನಡ"], ["ml-IN", "മലയാളം"], ["mr-IN", "मराठी"], ["gu-IN", "ગુજરાતી"], ["bn-IN", "বাংলা"], ["pa-IN", "ਪੰਜਾਬੀ"], ["od-IN", "ଓଡ଼ିଆ"]] as const;
+/** A language's own name. Someone may also write in one nobody can choose here, such as Urdu. */
+export const languageName = (code: string) => SPOKEN_LANGUAGES.find(([c]) => c === code)?.[1] ?? new Intl.DisplayNames(["en"], { type: "language" }).of(code.split("-")[0]!) ?? code;

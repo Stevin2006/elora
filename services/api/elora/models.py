@@ -84,7 +84,9 @@ class UserProfile(Base):
     display_name: Mapped[str] = s(80)
     bio: Mapped[str] = mapped_column(String(300), default="", server_default="")
     avatar_media_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("media_assets.id", ondelete="SET NULL"))
-    preferred_language: Mapped[str] = s(10, "en-IN")
+    preferred_language: Mapped[str] = s(10, "en-IN")  # menus and buttons
+    communication_language: Mapped[str] = s(10, "en-IN")  # April, and what chats are translated into
+    languages_chosen: Mapped[bool] = flag()
     time_zone: Mapped[str] = s(60, "Asia/Kolkata")
     onboarded: Mapped[bool] = flag()
 
@@ -427,6 +429,22 @@ class MessageAttachment(Base):
         ForeignKey("media_assets.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     position: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class MessageTranslation(Base):
+    """One message in one reader's language. Empty text means it was already in that language."""
+
+    __tablename__ = "message_translations"
+    id: Mapped[uuid.UUID] = pk()
+    message_id: Mapped[uuid.UUID] = fk("messages.id", index=False)
+    language: Mapped[str] = mapped_column(String(10))
+    source_language: Mapped[str] = mapped_column(String(10))
+    transcript: Mapped[str] = mapped_column(Text, default="", server_default="")  # what was said, for voice messages
+    text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    media_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("media_assets.id", ondelete="SET NULL"))
+    voice: Mapped[str | None] = mapped_column(String(8))  # CLONED | STOCK
+    created_at: Mapped[datetime] = now_col()
+    __table_args__ = (UniqueConstraint("message_id", "language"),)
 
 
 class PollVote(Base):

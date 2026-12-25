@@ -108,7 +108,7 @@ class VoicesOut(BaseModel):
 async def _profile(c: Ctx, a: PersonArg) -> ProfileOut:
     p = await require_person(c.db, c.user_id, a.person_id)
     kin = (await c.kin()).person(p.id)
-    lang = await c.db.scalar(select(UserProfile.preferred_language).where(UserProfile.user_id == p.user_id)) \
+    lang = await c.db.scalar(select(UserProfile.communication_language).where(UserProfile.user_id == p.user_id)) \
         if p.user_id else None
     return ProfileOut(name=p.display_name, relationship=kin.label if kin else None, language=lang,
                       birth_date=p.birth_date.isoformat() if p.birth_date else None)

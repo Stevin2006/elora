@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import secrets
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import jwt
 from argon2 import PasswordHasher
@@ -76,3 +76,11 @@ def decrypt(data: bytes) -> bytes:
         return _fernet().decrypt(data)
     except InvalidToken as exc:
         raise ApiError(500, "decryption_failed", "Protected data could not be read") from exc
+
+
+def is_minor(birth: date | None) -> bool:
+    """Unknown age is treated as a minor for voice cloning and behavioural simulation."""
+    if birth is None:
+        return True
+    t = date.today()
+    return t.year - birth.year - ((t.month, t.day) < (birth.month, birth.day)) < 18

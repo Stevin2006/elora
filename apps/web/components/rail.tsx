@@ -7,6 +7,7 @@ import { useConversations, useNotifications } from "@/lib/data";
 import { useT } from "@/lib/i18n";
 import { placeOf, PLACES } from "@/lib/nav";
 import { Heart, Marigold, Sparkle } from "./marks";
+import { ThemeButton } from "./theme-button";
 import { Avatar } from "./ui";
 
 type Me = { id: string; display_name: string; avatar_url: string | null };
@@ -29,6 +30,7 @@ export function Rail({ path, me }: { path: string; me: Me }) {
       <Link href="/" aria-label="Elora home" className="grid h-20 shrink-0 place-items-center"><Heart size={36} /></Link>
       <nav aria-label="Main" className="grid w-full gap-1.5 short:gap-0">{PLACES.map((p) => { const on = here === p.href, n = p.href === "/messages" ? unread : 0; return item(p.href, t(p.label), on, p.icon ? plain(p.icon, on, n) : <Mark on={on} />, n ? `${t(p.label)}, ${n} unread` : undefined); })}</nav>
       <div className="mt-auto grid w-full gap-0.5 pb-3">
+        <ThemeButton label size="size-6.5" className="grid w-full justify-items-center gap-1.5 py-2 text-center text-[0.86rem] font-semibold leading-tight text-muted transition-colors hover:text-text" />
         {item("/search", t("Search"), path === "/search", plain(Search, path === "/search"))}
         {item("/notifications", t("Alerts"), path === "/notifications", plain(Bell, path === "/notifications", news), news ? `${t("Alerts")}, ${news} unread` : undefined)}
         {item("/profile", t("You"), path === "/profile" || here === "/settings", <Avatar id={me.id} name={me.display_name} url={me.avatar_url} size={34} />)}

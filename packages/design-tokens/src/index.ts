@@ -1,6 +1,6 @@
 /** Brand tokens. `tokens.css` holds the same values for the web, and a test keeps the two in step. */
-/** Rani pink, marigold and plum ink: the colours of a garland over a family's door. `deep` and `night` stay the same in both themes. */
-export const brand = { rani: "#C2185B", turmeric: "#F2A516", deep: "#5A0F31", night: "#150C11", hangUp: "#D92D20", answer: "#1E7B4A" };
+/** Rani pink, marigold and plum ink: the colours of a garland over a family's door. Dark mode is plain black. `deep` and `night` stay the same in both themes. */
+export const brand = { rani: "#C2185B", turmeric: "#F2A516", deep: "#5A0F31", night: "#000000", hangUp: "#D92D20", answer: "#1E7B4A" };
 
 /** `primary` colours text and lines; `fill` goes behind white text on buttons. */
 export const light = {
@@ -8,7 +8,7 @@ export const light = {
 };
 export type Palette = typeof light;
 export const dark: Palette = {
-  bg: "#150C11", surface: "#1E1419", sunken: "#2A1D24", line: "#3C2B34", text: "#FCF5F8", muted: "#BBA8B2", primary: "#FF8DB3", fill: "#C2185B", onPrimary: "#FFFFFF", tint: "#47172D", onTint: "#FFD5E2", success: "#8EBDF0", error: "#FF9E8C",
+  bg: "#000000", surface: "#121213", sunken: "#1C1C1E", line: "#303033", text: "#F5F5F6", muted: "#A9A9AF", primary: "#FF8DB3", fill: "#C2185B", onPrimary: "#FFFFFF", tint: "#2A2A2D", onTint: "#FFC4D7", success: "#8EBDF0", error: "#FF9E8C",
 };
 export const radius = { control: 12, card: 20, bubble: 20 };
 
