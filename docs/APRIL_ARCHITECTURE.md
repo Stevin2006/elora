@@ -54,3 +54,5 @@ If you opt in, April Voice guesses at mood from your words, with sound only stre
 ## Limits
 
 300 AI requests per person per day (`AI_DAILY_REQUEST_LIMIT`), 30 questions a minute.
+
+`SERVER_DAILY_AI_LIMIT` caps requests to Sarvam for everyone together, by the Indian day. `provider.reserve()` counts each one just before it's sent: answers, embeddings, speech both ways, translation, copied voices, and every minute of an open voice line. One question usually takes several. Past the limit, April and translation say they're back tomorrow, background jobs wait until then, and chats and calls go on. Deleting a copied voice is never blocked. It counts requests, not rupees.

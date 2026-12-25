@@ -28,6 +28,7 @@ from . import emotion, orchestrator, prompts, provider, reconnect
 
 log = logging.getLogger("elora.voice")
 OUT_RATE = 24000
+LISTENED_MINUTE = 16_000 * 2 * 60  # bytes of 16-bit sound
 TRANSITIONS: dict[str, set[str]] = {
     "IDLE": {"LISTENING", "RECONNECTING", "ENDED"},
     "LISTENING": {"USER_SPEAKING", "THINKING", "RECONNECTING", "ENDED"},
@@ -184,6 +185,9 @@ class VoiceSession:
             try:
                 await self._recognise()
                 return
+            except ApiError as exc:
+                await self._stop(exc)
+                return
             except (OSError, websockets.WebSocketException, TimeoutError) as exc:
                 failures += 1
                 log.warning("stt dropped", extra={"fields": {"error": type(exc).__name__, "attempt": failures}})
@@ -195,8 +199,13 @@ class VoiceSession:
                 await self.to("RECONNECTING")
                 await asyncio.sleep(min(0.5 * 2**failures, 5))
 
+    async def _stop(self, exc: ApiError) -> None:
+        await self.send_json({"type": "error", "code": exc.code, "message": exc.message})
+        await self.to("ENDED")
+
     async def _recognise(self) -> None:
         st = get_settings()
+        await provider.reserve("stt_live")
         url = st.sarvam_base_url.replace("http", "ws", 1) + (
             f"/speech-to-text-realtime/ws?language_code={self.language}&model={st.sarvam_stt_model}"
             "&stream_type=balanced&endpointing=vad&encoding=linear16&sample_rate=16000&silence_duration_ms=500")
@@ -204,7 +213,17 @@ class VoiceSession:
             await self.to("LISTENING")
 
             async def pump() -> None:
+                sent = 0
                 while (frame := await self.audio.get()) is not None:
+                    sent += len(frame)
+                    if sent >= LISTENED_MINUTE:  # an open line costs money too, so every minute counts as a request
+                        sent = 0
+                        try:
+                            await provider.reserve("stt_live")
+                        except ApiError as exc:
+                            await self._stop(exc)
+                            await ws.close()
+                            return
                     await ws.send(json.dumps({"event": "audio_input", "audio": base64.b64encode(frame).decode()}))
                 await ws.send(json.dumps({"event": "end"}))
 

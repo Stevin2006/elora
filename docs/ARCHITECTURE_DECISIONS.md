@@ -28,6 +28,7 @@
 | Direct chats and calls check for a shared family or a friendship each time | Before, two people who had once chatted could go on after one left the family | Unfriending or leaving closes the private chat for new messages; old ones stay readable |
 | People who aren't relatives are found only by the whole username. First usernames end in random digits | A search by name would let anyone browse strangers, and a bare first name could be guessed | You have to be told someone's username |
 | A declined request is kept for 30 days, and the sender isn't told | Asking again and again is a way to pester | The sender sees that they can't ask yet, if they try |
+| The server's daily AI limit is counted where requests leave for Sarvam, not where people ask | Background work such as embeddings and transcripts costs money too, and a per-person limit doesn't stop many sign-ups | One busy person can use up a small server's day for everyone |
 | Only friends in common are shown, never a full list | A list of someone's friends says a lot about them | None |
 
 ## Changing the design safely

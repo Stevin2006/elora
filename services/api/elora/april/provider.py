@@ -5,7 +5,9 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
-from datetime import date
+from datetime import date, datetime, timedelta
+from datetime import time as clock
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -43,6 +45,33 @@ async def spend(user_id: uuid.UUID | None, what: str = "ai") -> None:
         raise ApiError(429, "ai_budget_reached", "April has reached today's limit for your account. Try again tomorrow.")
 
 
+INDIA = ZoneInfo("Asia/Kolkata")
+SERVER_LIMIT = "server_ai_limit"
+
+
+def next_day() -> datetime:
+    """When today's limit for the whole server ends."""
+    return datetime.combine(datetime.now(INDIA).date() + timedelta(days=1), clock(), INDIA)
+
+
+async def reserve(op: str) -> None:
+    """Counts one request to Sarvam before it is sent, for everyone together. This is what keeps a public link from
+    running up a bill, so every paid request must come through here, background jobs included."""
+    limit = get_settings().server_daily_ai_limit
+    if not limit:
+        return
+    key, r = f"ai-server:{datetime.now(INDIA).date()}", redis_client()
+    n = await r.incr(key)
+    if n == 1:
+        await r.expire(key, 100_000)
+    if n > limit:
+        if n == limit + 1:
+            log.warning("server's daily AI limit reached", extra={"fields": {"limit": limit}})
+        AI_CALLS.labels(op, "server_limit").inc()
+        raise ApiError(429, SERVER_LIMIT, "April and translations have reached today's limit for everyone on Elora. "
+                                          "They're back tomorrow. Chats and calls still work.")
+
+
 def _headers(key: str | None = None) -> dict:
     k = key or get_settings().sarvam_api_key
     if not k:
@@ -75,6 +104,8 @@ def _no_answer(op: str) -> ApiError:
 
 
 async def _send(op: str, client: httpx.AsyncClient, method: str, url: str, **kw) -> httpx.Response:
+    if op != "clone_delete":  # taking back a voice must always work
+        await reserve(op)
     start = time.perf_counter()
     try:
         r = await client.request(method, url, **kw)
@@ -127,6 +158,7 @@ async def chat_stream(messages: list[dict], *, model: str | None = None, max_tok
                   "stream": True, "stream_options": {"include_usage": True}}
     if model == "sarvam-105b":
         body.update(reasoning_effort="low", max_tokens=max_tokens + THINKING_ROOM)
+    await reserve("chat_stream")
     start, first = time.perf_counter(), True
     try:
         async with _client() as c, c.stream("POST", "/v2/chat/completions", json=body) as r:
@@ -182,6 +214,7 @@ async def speak_stream(text: str, language: str, *, pace: float = 1.0, codec: st
     st = get_settings()
     body = {"text": text[:3500], "language_code": language, "model": st.sarvam_tts_model,
             "speaker": speaker or st.sarvam_tts_speaker, "pace": pace, "output_audio_codec": codec, "speech_sample_rate": rate}
+    await reserve("tts")
     start, first = time.perf_counter(), True
     try:
         async with _client() as c, c.stream("POST", "/text-to-speech/stream", json=body) as r:

@@ -18,4 +18,4 @@ For a small family test at `elora.jerrycomputers.com`, beside two existing apps 
 
 To update the server, repeat step 3. To remove it, run `docker compose down` in `/opt/elora` and take Elora's part out of Caddy; data stays until its volumes are deleted.
 
-Differences from the full setup: no Neo4j, memory limits, 60 April requests per person per day, one UDP port for calls. Demo accounts aren't added, because their password is public. Phone-number sign-up doesn't work, because no text sender is set up.
+Differences from the full setup: no Neo4j, memory limits, 60 April requests per person per day, 1,500 requests to Sarvam a day for everyone together (`SERVER_DAILY_AI_LIMIT` in `/opt/elora/.env`; run `docker compose up -d` there after changing it), one UDP port for calls. Demo accounts aren't added, because their password is public. Phone-number sign-up doesn't work, because no text sender is set up.

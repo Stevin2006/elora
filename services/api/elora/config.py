@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     embedding_dimension: int = 768
     ai_daily_request_limit: int = 300
     translation_daily_limit: int = 500  # messages per author, counted apart from April
+    server_daily_ai_limit: int = 0  # requests to Sarvam a day for everyone together, by the Indian day; 0 means no limit
 
     voice_cloning_provider: str = "disabled"
     voice_cloning_api_key: str = ""

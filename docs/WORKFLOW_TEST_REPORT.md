@@ -6,7 +6,7 @@
 
 | Check | Result |
 |---|---|
-| Backend | 159 passed |
+| Backend | 165 passed |
 | Security boundaries on the running stack | 28 passed |
 | Browser | 37 passed |
 | Android screens against the live API | 38 passed |

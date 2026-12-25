@@ -35,6 +35,8 @@ SMTP_PORT=587
 V
   echo "Made new secrets in .env. Keep a private copy: without DATA_ENCRYPTION_SECRET some data can't be read."
 fi
+# Requests to Sarvam a day for everyone together. Added here too, for servers set up before it existed.
+grep -q "^SERVER_DAILY_AI_LIMIT=" .env || echo "SERVER_DAILY_AI_LIMIT=1500" >> .env
 [ "${1:-}" = keys ] || exit 0
 echo "Press Enter to keep what is already saved."
 read -rp "Gmail address that sends sign-up codes: " mail

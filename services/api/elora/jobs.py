@@ -555,6 +555,12 @@ async def process(event_id: uuid.UUID) -> str:
             outcome = "DONE"
         except Exception as exc:
             await db.rollback()
+            if getattr(exc, "code", "") == provider.SERVER_LIMIT:  # not a failure: it waits for tomorrow, spread over an hour
+                await db.execute(update(OutboxEvent).where(OutboxEvent.id == event_id).values(
+                    status="PENDING", attempts=attempts - 1, last_error=provider.SERVER_LIMIT,
+                    available_at=provider.next_day() + timedelta(seconds=event_id.int % 3600)))
+                await db.commit()
+                return "PENDING"
             outcome = "FAILED" if attempts >= MAX_ATTEMPTS else "PENDING"
             await db.execute(update(OutboxEvent).where(OutboxEvent.id == event_id).values(
                 status=outcome, last_error=f"{type(exc).__name__}: {getattr(exc, 'code', '')}"[:300],

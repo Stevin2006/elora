@@ -27,6 +27,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Don't log message text, transcripts, audio or tokens.
 - Without a key or provider, say the feature is unavailable. Don't fake it.
 - No endpoint may speak arbitrary text in a cloned voice.
+- Every request to Sarvam goes through `provider.reserve()`, which holds the server's daily limit. A new call that skips `_send` must call it itself.
 - Take Sarvam model names and parameters from its documentation, not memory.
 - Test data must be invented. Never commit `.env`.
 
