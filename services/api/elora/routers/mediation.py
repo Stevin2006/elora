@@ -1,30 +1,25 @@
 """April Reconnect: private check-ins and, only when both people ask for it, a shared session."""
-import re
 import uuid
 from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import Field
-from sqlalchemy import or_, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import or_, select, update
 
-from ..april import orchestrator, prompts, provider
-from ..april.retrieval import _author_consents
-from ..authz import is_blocked, message_visible, shares_family
+from ..april import orchestrator, prompts, provider, reconnect
+from ..april.tools import Proposal
+from ..authz import is_blocked, require_person, shares_family
 from ..deps import DB, Me
-from ..errors import conflict, forbidden, not_found
+from ..errors import conflict, forbidden, invalid, not_found
 from ..infra import audit, publish
 from ..models import (
     AprilMessage,
     AprilSession,
     ConflictSignal,
-    Conversation,
     MediationMessage,
     MediationSession,
-    Message,
     Person,
-    PrivacySettings,
     UserProfile,
 )
 from ..notify import notify
@@ -32,17 +27,6 @@ from ..security import now
 from ..views import Model, Ok, UserCard, user_cards
 
 router = APIRouter(prefix="/mediation", tags=["reconnect"])
-CUES = [("HURTFUL_WORDS", 0.5, r"\b(shut up|hate you|stupid|useless|selfish|you never|you always)\b"),
-        ("FRUSTRATION", 0.45, r"\b(fed up|sick of|leave me alone|whatever|forget it|not talking)\b"),
-        ("MISUNDERSTANDING", 0.4, r"\b(that'?s not what i (said|meant)|you don'?t understand|misunderst\w+)\b")]
-# Any of these stops reconciliation suggestions entirely.
-UNSAFE = re.compile(r"\b(hit(s|ting)? me|beat(s|ing)? me|hurts? me|threaten\w*|abus\w+|violen\w+|afraid of (him|her|them)|"
-                    r"scared of (him|her|them)|stalk\w*|kill|no contact|restraining|forced me|molest\w*|suicid\w*|"
-                    r"end my life|harm myself)\b", re.I)
-SAFE_REPLY = ("Thank you for telling me. Your safety matters more than keeping any relationship, and you don't owe anyone "
-              "contact. I won't suggest reconnecting. If you're in danger now, call 112. In India you can also reach the "
-              "women's helpline on 181, Childline on 1098, or Tele-MANAS on 14416 for emotional support at any hour. "
-              "Is there someone you trust who could be with you?")
 
 
 class SignalView(Model):
@@ -58,6 +42,11 @@ class CheckIn(Model):
     text: str = Field(min_length=1, max_length=3000)
     session_id: uuid.UUID | None = None
     person_id: uuid.UUID | None = None
+
+
+class ApologyIn(Model):
+    session_id: uuid.UUID
+    person_id: uuid.UUID
 
 
 class CheckInReply(Model):
@@ -95,31 +84,6 @@ class MediationView(Model):
     created_at: datetime
 
 
-@router.post("/signals/scan", response_model=list[SignalView])
-async def scan(me: Me, db: DB):
-    """Runs only when the user opted in, and only over direct chats April may read. Silence is never a signal."""
-    if not (await db.get(PrivacySettings, me.id)).conflict_checkins:
-        raise forbidden("Turn on check-ins in privacy settings first")
-    rows = (await db.execute(select(Message, Conversation.direct_key).join(
-        Conversation, Conversation.id == Message.conversation_id).where(
-        Conversation.type == "DIRECT", message_visible(me.id), _author_consents(), Message.deleted_at.is_(None),
-        Message.kind == "TEXT", Message.created_at > now() - timedelta(days=14)).order_by(Message.created_at.desc())
-        .limit(400))).all()
-    for m, key in rows:
-        other = next(uuid.UUID(u) for u in key.split(":") if u != str(me.id))
-        if await is_blocked(db, me.id, other):
-            continue
-        for kind, conf, pat in CUES:
-            if re.search(pat, m.body, re.I):
-                person = await db.scalar(select(Person.id).where(Person.user_id == other))
-                await db.execute(insert(ConflictSignal).values(
-                    id=uuid.uuid4(), user_id=me.id, person_id=person, kind=kind, confidence=conf,
-                    source_message_id=m.id).on_conflict_do_nothing())
-                break
-    await db.commit()
-    return await signals(me, db)
-
-
 @router.get("/signals", response_model=list[SignalView])
 async def signals(me: Me, db: DB):
     rows = await db.execute(select(ConflictSignal, Person).join(Person, Person.id == ConflictSignal.person_id).where(
@@ -149,29 +113,44 @@ async def check_in(body: CheckIn, me: Me, db: DB):
         s = AprilSession(id=uuid.uuid4(), user_id=me.id, title="Talking it through", mode="RECONNECT")
         db.add(s)
         await db.flush()
-    past = list(await db.scalars(select(AprilMessage).where(AprilMessage.session_id == s.id)
-                                 .order_by(AprilMessage.created_at)))
-    unsafe = bool(UNSAFE.search(body.text)) or any(m.meta.get("safety") for m in past)
-    blocked = False
     if body.person_id:
-        other = await db.scalar(select(Person.user_id).where(Person.id == body.person_id))
-        blocked = bool(other and await is_blocked(db, me.id, other))
-    if unsafe:
-        reply = SAFE_REPLY
+        await db.execute(update(ConflictSignal).where(
+            ConflictSignal.user_id == me.id, ConflictSignal.person_id == body.person_id,
+            ConflictSignal.status == "OPEN").values(status="DISCUSSED"))
+    t = await reconnect.prepare(db, me.id, s.id, body.text, body.person_id)
+    if t.unsafe:
+        reply = reconnect.SAFE_REPLY
     else:
         await provider.spend(me.id)
-        p = await db.get(UserProfile, me.id)
-        system = prompts.RECONNECT.format(name=p.display_name, language=orchestrator.LANG[p.preferred_language])
-        if blocked:
-            system += "\nThe user has blocked this person. Respect that: do not suggest contact, a call or a message."
-        reply = (await provider.chat([{"role": "system", "content": system}, *[
-            {"role": "user" if m.role == "USER" else "assistant", "content": m.body} for m in past[-12:]],
-            {"role": "user", "content": body.text}], max_tokens=600, temperature=0.5)).strip()
-    db.add(AprilMessage(session_id=s.id, role="USER", body=body.text, created_at=now(), meta={"safety": unsafe}))
+        reply = (await provider.chat(t.messages, max_tokens=600, temperature=0.5)).strip()
+    db.add(AprilMessage(session_id=s.id, role="USER", body=body.text, created_at=now(), meta={"safety": t.unsafe}))
     await db.flush()
-    db.add(AprilMessage(session_id=s.id, role="ASSISTANT", body=reply, created_at=now(), meta={"safety": unsafe}))
+    db.add(AprilMessage(session_id=s.id, role="ASSISTANT", body=reply, created_at=now(), meta={"safety": t.unsafe}))
     await db.commit()
-    return CheckInReply(session_id=s.id, text=reply, safety=unsafe, can_rehearse=not unsafe and not blocked)
+    return CheckInReply(session_id=s.id, text=reply, safety=t.unsafe, can_rehearse=not t.unsafe and not t.blocked)
+
+
+@router.post("/apology", response_model=Proposal)
+async def apology(body: ApologyIn, me: Me, db: DB):
+    """A draft in the user's own name, from their own words. It is only sent if they send it."""
+    lines = await reconnect.said(db, me.id, body.session_id)
+    if lines is None:
+        raise not_found("Conversation")
+    if not lines:
+        raise invalid("Tell April what happened first")
+    if any(m.meta.get("safety") for m in lines):
+        raise forbidden("April won't draft a message here. Your safety comes first.")
+    person = await require_person(db, me.id, body.person_id)
+    if not person.user_id or await is_blocked(db, me.id, person.user_id):
+        raise forbidden("You can't message this person on Elora")
+    await provider.spend(me.id)
+    p = await db.get(UserProfile, me.id)
+    text = await provider.chat([
+        {"role": "system", "content": prompts.APOLOGY.format(name=p.display_name, other=person.display_name,
+                                                             language=orchestrator.LANG[p.preferred_language])},
+        {"role": "user", "content": "\n".join(m.body for m in lines[-8:])}], max_tokens=400, temperature=0.4)
+    return Proposal(action="SEND_MESSAGE", title=f"A message you could send to {person.display_name}",
+                    person_id=person.id, user_id=person.user_id, text=text.strip().strip('"')[:2000])
 
 
 # ---------------------------------------------------------------- shared sessions
@@ -256,7 +235,7 @@ async def state(session_id: uuid.UUID, body: Statement, me: Me, db: DB):
         raise conflict("It's the other person's turn", "not_your_turn")
     db.add(MediationMessage(session_id=s.id, author_id=me.id, body=body.text, created_at=now()))
     s.turn_user_id = s.partner_id if me.id == s.initiator_id else s.initiator_id
-    if UNSAFE.search(body.text):
+    if reconnect.UNSAFE.search(body.text):
         s.status, s.ended_at = "ENDED", now()
         db.add(MediationMessage(session_id=s.id, author_id=None, created_at=now() + timedelta(milliseconds=1), body=(
             "I'm going to stop this session here. A shared conversation isn't the right place for this. "

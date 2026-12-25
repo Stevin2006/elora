@@ -3,8 +3,8 @@ import { create } from "zustand";
 import { accessToken, API_URL } from "./session";
 export type VoiceState = "OFF" | "IDLE" | "LISTENING" | "USER_SPEAKING" | "THINKING" | "ASSISTANT_SPEAKING" | "INTERRUPTED" | "RECONNECTING" | "ENDED";
 export interface Turn { id: number; me: string; april: string; sources: Source[] }
-interface S { state: VoiceState; partial: string; turns: Turn[]; proposal: Proposal | null; error: string | null; muted: boolean; level: number }
-const start: S = { state: "OFF", partial: "", turns: [], proposal: null, error: null, muted: false, level: 0 };
+interface S { state: VoiceState; partial: string; turns: Turn[]; proposal: Proposal | null; error: string | null; muted: boolean; level: number; session: string | null }
+const start: S = { state: "OFF", partial: "", turns: [], proposal: null, error: null, muted: false, level: 0, session: null };
 export const useVoice = create<S>(() => start);
 const set = useVoice.setState, get = useVoice.getState;
 
@@ -24,7 +24,9 @@ function enqueue(gen: number, pcm: Int16Array) {
   node.start(at); play.next = at + buf.duration; play.nodes.add(node); node.onended = () => play.nodes.delete(node);
 }
 const send = (m: unknown) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
-export async function openVoice(language: string) {
+/** What the talk is about: April by default, a disagreement, or a rehearsal with a simulated partner. */
+export type About = { topic?: "RECONNECT" | "REHEARSAL"; person_id?: string | null; session_id?: string };
+export async function openVoice(language: string, about: About = {}) {
   closeVoice(); set({ ...start, state: "IDLE" });
   try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
   catch { return set({ state: "OFF", error: "April can't hear you without your microphone. Allow it in your browser's site settings and try again." }); }
@@ -33,12 +35,13 @@ export async function openVoice(language: string) {
   src.connect(node); src.connect(meter);
   const token = await accessToken(), sock = (ws = new WebSocket(API_URL.replace(/^http/, "ws") + "/ws/april-voice"));
   sock.binaryType = "arraybuffer";
-  sock.onopen = () => sock.send(JSON.stringify({ token, language }));
+  sock.onopen = () => sock.send(JSON.stringify({ token, language, ...about }));
   node.port.onmessage = (e: MessageEvent<ArrayBuffer>) => { if (sock.readyState === WebSocket.OPEN && !get().muted && !["IDLE", "ENDED"].includes(get().state)) sock.send(e.data); };
   sock.onmessage = (e) => {
     if (typeof e.data !== "string") return enqueue(new DataView(e.data).getUint32(0, true), new Int16Array(e.data, 4));
     const m = JSON.parse(e.data), last = () => get().turns.at(-1);
     if (m.type === "state") set({ state: m.state });
+    else if (m.type === "ready") set({ session: m.session_id });
     else if (m.type === "partial") set({ partial: m.text });
     else if (m.type === "final") set((s) => ({ partial: "", proposal: null, error: null, turns: [...s.turns, { id: s.turns.length + 1, me: m.text, april: "", sources: [] }] }));
     else if (m.type === "reply") set((s) => ({ turns: s.turns.map((t) => (t === last() ? { ...t, april: t.april + m.delta } : t)) }));

@@ -10,11 +10,11 @@ from fastapi.responses import StreamingResponse
 from pydantic import Field
 from sqlalchemy import select
 
-from ..april import briefing, orchestrator, provider, tools
-from ..authz import require_person
+from ..april import briefing, orchestrator, prompts, provider, reconnect, tools
+from ..authz import require_member, require_person
 from ..db import session
 from ..deps import DB, Me
-from ..errors import ApiError, not_found
+from ..errors import ApiError, invalid, not_found
 from ..infra import rate_limit
 from ..models import AprilMessage, AprilSession, UserProfile
 from ..security import now
@@ -204,6 +204,30 @@ async def suggestion(me: Me, db: DB):
 @router.get("/briefing/{person_id}", response_model=briefing.Briefing)
 async def get_briefing(person_id: uuid.UUID, me: Me, db: DB):
     return await briefing.build(db, me.id, person_id)
+
+
+class CatchUp(Model):
+    text: str
+    messages: int
+
+
+@router.post("/catch-up/{conversation_id}", response_model=CatchUp)
+async def catch_up(conversation_id: uuid.UUID, me: Me, db: DB):
+    """A private summary for one member, from the last two weeks of messages whose authors let April read them."""
+    provider.require()
+    await require_member(db, me.id, conversation_id)
+    lines = await reconnect.readable(db, me.id, conversation_id, 14, 100)
+    if len(lines) < 3:
+        raise invalid("There's too little here that April may read. Each person decides about their own messages in the "
+                      "chat's details.")
+    await provider.spend(me.id)
+    names = await reconnect.names(db, {m.sender_id for m in lines} | {me.id})
+    lang = await db.scalar(select(UserProfile.preferred_language).where(UserProfile.user_id == me.id))
+    text = await provider.chat([
+        {"role": "system", "content": prompts.CATCH_UP.format(name=names[me.id], language=orchestrator.LANG[lang])},
+        {"role": "user", "content": "\n".join(f"[{m.created_at:%d %b}] {names.get(m.sender_id, 'Someone')}: {m.body[:400]}"
+                                              for m in lines)}], max_tokens=600)
+    return CatchUp(text=text.strip(), messages=len(lines))
 
 
 @router.post("/briefing/{person_id}/speak", response_class=Response)

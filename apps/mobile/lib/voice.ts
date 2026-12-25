@@ -5,8 +5,8 @@ import { create } from "zustand";
 import { accessToken, API_URL } from "./session";
 export type VoiceState = "OFF" | "IDLE" | "LISTENING" | "USER_SPEAKING" | "THINKING" | "ASSISTANT_SPEAKING" | "INTERRUPTED" | "RECONNECTING" | "ENDED";
 export interface Turn { id: number; me: string; april: string; sources: Source[] }
-interface S { state: VoiceState; partial: string; turns: Turn[]; proposal: Proposal | null; error: string | null; muted: boolean; level: number }
-const start: S = { state: "OFF", partial: "", turns: [], proposal: null, error: null, muted: false, level: 0 };
+interface S { state: VoiceState; partial: string; turns: Turn[]; proposal: Proposal | null; error: string | null; muted: boolean; level: number; session: string | null }
+const start: S = { state: "OFF", partial: "", turns: [], proposal: null, error: null, muted: false, level: 0, session: null };
 export const useVoice = create<S>(() => start);
 const set = useVoice.setState, get = useVoice.getState, RATE = 16_000;
 
@@ -32,7 +32,9 @@ function at16k(data: ArrayBuffer, rate: number) {
   return to;
 }
 const send = (m: unknown) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
-export async function openVoice(language: string) {
+/** What the talk is about: April by default, a disagreement, or a rehearsal with a simulated partner. */
+export type About = { topic?: "RECONNECT" | "REHEARSAL"; person_id?: string | null; session_id?: string };
+export async function openVoice(language: string, about: About = {}) {
   closeVoice(); set({ ...start, state: "IDLE" });
   const allowed = await requestRecordingPermissionsAsync();
   if (!allowed.granted) return set({ state: "OFF", error: "April can't hear you without your microphone. Allow it in your phone's settings and try again." });
@@ -42,7 +44,7 @@ export async function openVoice(language: string) {
   ctx = new AudioContext();
   const sock = (ws = new WebSocket(API_URL.replace(/^http/, "ws") + "/ws/april-voice")), stream = (mic = new AudioModule.AudioStream({ sampleRate: RATE, channels: 1, encoding: "int16" }));
   sock.binaryType = "arraybuffer";
-  sock.onopen = () => { sock.send(JSON.stringify({ token, language })); stream.start().catch(() => { set({ error: "The microphone couldn't start. Close any app that is using it and try again." }); sock.close(); }); };
+  sock.onopen = () => { sock.send(JSON.stringify({ token, language, ...about })); stream.start().catch(() => { set({ error: "The microphone couldn't start. Close any app that is using it and try again." }); sock.close(); }); };
   // Speakers feed back into the microphone on many phones, so April isn't listened to while she speaks. Silence keeps the stream's timing.
   stream.addListener("audioStreamBuffer", (b) => {
     const pcm = at16k(b.data, b.sampleRate), quiet = get().muted || speaking();
@@ -53,6 +55,7 @@ export async function openVoice(language: string) {
     if (typeof e.data !== "string") return enqueue(new DataView(e.data).getUint32(0, true), new Int16Array(e.data.slice(4)));
     const m = JSON.parse(e.data), last = () => get().turns.at(-1);
     if (m.type === "state") set({ state: m.state });
+    else if (m.type === "ready") set({ session: m.session_id });
     else if (m.type === "partial") set({ partial: m.text });
     else if (m.type === "final") set((s) => ({ partial: "", proposal: null, error: null, turns: [...s.turns, { id: s.turns.length + 1, me: m.text, april: "", sources: [] }] }));
     else if (m.type === "reply") set((s) => ({ turns: s.turns.map((t) => (t === last() ? { ...t, april: t.april + m.delta } : t)) }));

@@ -87,10 +87,13 @@ async def _send(op: str, client: httpx.AsyncClient, method: str, url: str, **kw)
 
 # ---------------------------------------------------------------- language model
 async def chat(messages: list[dict], *, schema: dict | None = None, max_tokens: int = 1200,
-               temperature: float = 0.3) -> str:
+               temperature: float = 0.3, direct: bool = False) -> str:
+    """`direct` answers without thinking first: quicker, and it can't use up its room before saying anything."""
     st = get_settings()
-    body: dict = {"model": st.sarvam_llm_model, "messages": messages, "max_tokens": max_tokens + THINKING_ROOM,
-                  "temperature": temperature, "reasoning_effort": "low"}
+    body: dict = {"model": st.sarvam_voice_llm_model, "messages": messages, "max_tokens": max_tokens,
+                  "temperature": temperature}
+    if not direct:
+        body.update(model=st.sarvam_llm_model, max_tokens=max_tokens + THINKING_ROOM, reasoning_effort="low")
     if schema:
         body["response_format"] = {"type": "json_schema", "json_schema": {"name": "result", "schema": schema,
                                                                           "strict": True}}
@@ -101,6 +104,8 @@ async def chat(messages: list[dict], *, schema: dict | None = None, max_tokens: 
         AI_TOKENS.labels(kind).inc(usage.get(kind) or 0)
     text = data["choices"][0]["message"].get("content") or ""
     if not text.strip():
+        if not direct:  # it thought until the room ran out
+            return await chat(messages, schema=schema, max_tokens=max_tokens, temperature=temperature, direct=True)
         raise _no_answer("chat")
     return text
 
@@ -172,10 +177,10 @@ async def transcribe(audio: bytes, content_type: str, language: str = "unknown")
 
 
 async def speak_stream(text: str, language: str, *, pace: float = 1.0, codec: str = "linear16",
-                       rate: int = 24000) -> AsyncIterator[bytes]:
+                       rate: int = 24000, speaker: str | None = None) -> AsyncIterator[bytes]:
     st = get_settings()
     body = {"text": text[:3500], "language_code": language, "model": st.sarvam_tts_model,
-            "speaker": st.sarvam_tts_speaker, "pace": pace, "output_audio_codec": codec, "speech_sample_rate": rate}
+            "speaker": speaker or st.sarvam_tts_speaker, "pace": pace, "output_audio_codec": codec, "speech_sample_rate": rate}
     start, first = time.perf_counter(), True
     try:
         async with _client() as c, c.stream("POST", "/text-to-speech/stream", json=body) as r:

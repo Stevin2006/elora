@@ -2,14 +2,14 @@ import AxeBuilder from "@axe-core/playwright";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { API, expect, problems, settle, signedIn, test } from "../fixtures";
 const SHOTS = process.env.E2E_SHOTS;
-const FIXED = ["/", "/tree", "/families", "/search", "/messages", "/calls", "/april", "/april/voice", "/memories", "/heritage", "/heritage/new", "/echo", "/echo/practice", "/reconnect", "/events", "/notifications", "/profile", "/settings", "/saved", "/tree/discover", "/april/reminders", ...["families?view=invitations", "tree?view=members", "echo/practice?view=text", "echo/practice?view=voice", "echo/practice?view=history", "reconnect?view=rehearsal", "reconnect?view=mediation", "heritage?view=timeline", "echo?view=profiles", "echo?view=consent", "events?view=calendar", "settings?view=privacy", "settings?view=security", "settings?view=consent", "settings?view=language", "settings?view=notifications"].map((p) => `/${p}`)];
+const FIXED = ["/", "/tree", "/families", "/search", "/messages", "/calls", "/april", "/april/voice", "/memories", "/heritage", "/heritage/new", "/echo", "/rehearse", "/reconnect", "/events", "/notifications", "/profile", "/settings", "/saved", "/tree/discover", "/april/reminders", ...["families?view=invitations", "tree?view=members", "heritage?view=timeline", "echo?view=profiles", "echo?view=consent", "events?view=calendar", "settings?view=privacy", "settings?view=security", "settings?view=consent", "settings?view=language", "settings?view=notifications"].map((p) => `/${p}`)];
 async function details(page: Page): Promise<string[]> {
   const res = page.waitForResponse((r) => r.url().includes("/session/refresh") && r.ok());
   await page.goto("/"); const { access_token } = await (await res).json();
   const get = async (r: APIRequestContext, p: string) => (await r.get(`${API}/api/v1${p}`, { headers: { authorization: `Bearer ${access_token}` } })).json();
   const [fam, chats, stories, calls, feed, tree] = await Promise.all(["/families", "/conversations", "/stories", "/calls", "/feed", "/relationships/tree"].map((p) => get(page.request, p)));
   const other = tree.nodes.find((n: { user_id: string; id: string }) => n.user_id && n.id !== tree.root_person_id);
-  return [`/families/${fam[0].id}`, `/messages/${chats[0].id}`, `/heritage/${stories[0].id}`, `/posts/${feed.items[0].id}`, `/people/${other.id}`, `/tree?person=${other.id}`, ...calls.items.filter((c: { has_transcript: boolean }) => c.has_transcript).slice(0, 1).map((c: { id: string }) => `/calls/${c.id}`)];
+  return [`/families/${fam[0].id}`, `/messages/${chats[0].id}`, ...chats.filter((c: { type: string }) => c.type === "DIRECT").slice(0, 1).map((c: { id: string }) => `/messages/${c.id}/rehearse`), `/heritage/${stories[0].id}`, `/posts/${feed.items[0].id}`, `/people/${other.id}`, `/tree?person=${other.id}`, ...calls.items.filter((c: { has_transcript: boolean }) => c.has_transcript).slice(0, 1).map((c: { id: string }) => `/calls/${c.id}`)];
 }
 const views = { desktop: { viewport: { width: 1366, height: 860 }, colorScheme: "light" }, phone: { viewport: { width: 390, height: 844 }, colorScheme: "dark", hasTouch: true, isMobile: true } } as const;
 // Each part signs in as someone else, so the parts can run side by side and more kinds of family data get rendered.

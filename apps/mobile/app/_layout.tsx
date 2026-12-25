@@ -40,7 +40,7 @@ function Shell() {
     <View style={{ flex: 1 }} importantForAccessibility={covered ? "no-hide-descendants" : "auto"}><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: "slide_from_right" }}>
       <Stack.Protected guard={!signedIn}><Stack.Screen name="(auth)" /></Stack.Protected>
       <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="(tabs)" />{["onboarding", "join", "messages/[id]", "posts/[id]", "people/[id]", "call/[id]", "calls/index", "calls/[id]", "heritage/index", "heritage/new", "heritage/[id]", "families/index", "families/[id]", "reconnect/index", "reconnect/[id]", "echo/index", "echo/practice/index", "echo/practice/[id]", "events", "memories", "notifications", "search", "settings", "april/voice"].map((n) => <Stack.Screen key={n} name={n} options={n === "april/voice" ? { animation: "fade_from_bottom" } : undefined} />)}
+        <Stack.Screen name="(tabs)" />{["onboarding", "join", "messages/[id]", "posts/[id]", "people/[id]", "call/[id]", "calls/index", "calls/[id]", "heritage/index", "heritage/new", "heritage/[id]", "families/index", "families/[id]", "reconnect/index", "reconnect/[id]", "echo/index", "rehearse/index", "rehearse/[id]", "events", "memories", "notifications", "search", "settings", "april/voice"].map((n) => <Stack.Screen key={n} name={n} options={n === "april/voice" ? { animation: "fade_from_bottom" } : undefined} />)}
       </Stack.Protected></Stack></View>
     {signedIn && <Signed />}<Toaster /></>;
 }

@@ -54,7 +54,7 @@ export function startLive(qc: QueryClient, me: string, navigate: (to: string) =>
         case "story.ready": refresh(["stories"], ["story", e.data.story_id]); break;
         case "mediation.changed": refresh(["mediation"]); break;
         case "notification.new":
-          refresh(["notifications"]);
+          refresh(["notifications"]); refresh(["mediation", "signals"]);
           toast(e.data.title, { description: e.data.body || undefined, action: e.data.link ? { label: "Open", onClick: () => navigate(e.data.link) } : undefined });
           break;
       }

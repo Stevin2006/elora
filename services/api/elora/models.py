@@ -552,6 +552,10 @@ class VoiceAuthorization(Base):
 
 
 # ---------------------------------------------------------------- memory, events, reminders
+# A date on any of these is a plan worth offering for the calendar.
+DATED = ("EVENT", "LIFE_UPDATE", "COMMITMENT", "HEALTH_UPDATE", "PERSONAL_MILESTONE")
+
+
 class Memory(Base):
     __tablename__ = "memories"
     id: Mapped[uuid.UUID] = pk()
@@ -568,6 +572,7 @@ class Memory(Base):
     status: Mapped[str] = s(12, "ACTIVE")  # ACTIVE|RESOLVED|OUTDATED|DISPUTED|EXPIRED|DELETED
     visibility_scope: Mapped[str] = s(12, "OWNER")
     consent_id: Mapped[uuid.UUID | None] = fk("consent_records.id", null=True, on="SET NULL")
+    calendar_answered: Mapped[bool] = flag()  # its owner already said yes or no to adding it to the calendar
     created_at: Mapped[datetime] = now_col()
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
     expires_at: Mapped[datetime | None]

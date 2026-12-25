@@ -22,9 +22,9 @@ from websockets.asyncio.client import connect
 from ..config import get_settings
 from ..db import session
 from ..errors import ApiError
-from ..models import AprilMessage, AprilSession, PrivacySettings
+from ..models import AprilMessage, AprilSession, PrivacySettings, SimulationMessage
 from ..observability import VOICE_STAGE
-from . import emotion, orchestrator, prompts, provider
+from . import emotion, orchestrator, prompts, provider, reconnect
 
 log = logging.getLogger("elora.voice")
 OUT_RATE = 24000
@@ -85,11 +85,69 @@ class Generation:
         return " ".join(out)
 
 
+class AprilTalk:
+    """Who is speaking and what they may use. The base is April herself, answering about the family."""
+
+    speaker: str | None = None
+    mode, title = "VOICE", "Voice conversation"
+    meta: dict = {}
+    record: uuid.UUID
+
+    async def open(self, db, me: uuid.UUID) -> uuid.UUID:
+        rec = AprilSession(id=uuid.uuid4(), user_id=me, title=self.title, mode=self.mode)
+        db.add(rec)
+        await db.commit()
+        self.record = rec.id
+        return rec.id
+
+    async def reply(self, db, me: uuid.UUID, text: str, history: list[dict], extra: str):
+        turn = await orchestrator.prepare(db, me, text)
+        return turn, orchestrator.answer(turn, history, extra=extra, model=get_settings().sarvam_voice_llm_model)
+
+    async def save(self, db, role: str, body: str, meta: dict) -> None:
+        db.add(AprilMessage(session_id=self.record, role=role, body=body, meta={**meta, **self.meta}))
+
+
+class ReconnectTalk(AprilTalk):
+    mode, title = "RECONNECT", "Talking it through"
+
+    def __init__(self, person_id: uuid.UUID | None):
+        self.person_id = person_id
+
+    async def reply(self, db, me, text, history, extra):
+        t = await reconnect.prepare(db, me, self.record, text, self.person_id, extra)
+        self.meta = {"safety": t.unsafe}
+        return None, reconnect.stream(t, get_settings().sarvam_voice_llm_model)
+
+
+class RehearsalTalk(AprilTalk):
+    """The practice partner, in a stock voice. Consent for a relative's style is re-checked on every line."""
+
+    def __init__(self, session_id: uuid.UUID):
+        self.record, self.speaker = session_id, get_settings().sarvam_partner_speaker
+
+    async def open(self, db, me):
+        from ..routers.simulations import _session
+        await _session(db, me, self.record, open_only=True)
+        return self.record
+
+    async def reply(self, db, me, text, history, extra):
+        from ..routers.simulations import _history, _session, _system
+        s = await _session(db, me, self.record, open_only=True)
+        messages = [{"role": "system", "content": await _system(db, me, s, s.reaction_style) + extra},
+                    *(await _history(db, s.id))[-16:], {"role": "user", "content": text}]
+        return None, provider.chat_stream(messages, model=get_settings().sarvam_voice_llm_model, temperature=0.7)
+
+    async def save(self, db, role, body, meta):
+        db.add(SimulationMessage(session_id=self.record, role="USER" if role == "USER" else "SIMULATED", body=body))
+
+
 class VoiceSession:
     def __init__(self, user_id: uuid.UUID, language: str, send_json: Callable[[dict], Awaitable[None]],
-                 send_bytes: Callable[[bytes], Awaitable[None]]):
+                 send_bytes: Callable[[bytes], Awaitable[None]], talk: AprilTalk | None = None):
         self.user_id, self.language = user_id, language
         self.send_json, self.send_bytes = send_json, send_bytes
+        self.talk = talk or AprilTalk()
         self.state = "IDLE"
         self.generation = Generation(0)
         self.history: list[dict] = []
@@ -114,10 +172,7 @@ class VoiceSession:
         async with session() as db:
             p = await db.get(PrivacySettings, self.user_id)
             self.adapt = p.emotion_adaptation
-            rec = AprilSession(id=uuid.uuid4(), user_id=self.user_id, title="Voice conversation", mode="VOICE")
-            db.add(rec)
-            await db.commit()
-            self.record = rec.id
+            self.record = await self.talk.open(db, self.user_id)
         await self.send_json({"type": "ready", "session_id": str(self.record), "sample_rate": OUT_RATE})
 
     # ------------------------------------------------------------ recognition
@@ -225,20 +280,18 @@ class VoiceSession:
             extra, pace = emotion.style(emotion.read(audio, text)) if self.adapt else ("", 1.0)
             r0 = time.perf_counter()
             async with session() as db:
-                turn = await orchestrator.prepare(db, self.user_id, text)
+                turn, stream = await self.talk.reply(db, self.user_id, text, list(self.history), prompts.VOICE + extra)
                 await db.commit()
             VOICE_STAGE.labels("retrieval").observe(time.perf_counter() - r0)
             self.history.append({"role": "user", "content": text})
             await self._save("USER", text)
-            if turn.proposal:
+            if turn and turn.proposal:
                 await self.send_json({"type": "proposal", "proposal": turn.proposal.model_dump(mode="json")})
             segments: asyncio.Queue[str | None] = asyncio.Queue()
             speaking = asyncio.create_task(self._speak(gen, segments, pace, t0))
             try:
                 buffer, full, first = "", "", True
                 l0 = time.perf_counter()
-                stream = orchestrator.answer(turn, self.history[:-1], extra=prompts.VOICE + extra,
-                                             model=get_settings().sarvam_voice_llm_model)
                 async for delta in stream:
                     if first:
                         VOICE_STAGE.labels("llm_first_token").observe(time.perf_counter() - l0)
@@ -255,7 +308,7 @@ class VoiceSession:
             finally:
                 speaking.cancel()
                 await asyncio.gather(speaking, return_exceptions=True)
-            _, sources = orchestrator.cite(turn, full)
+            sources = orchestrator.cite(turn, full)[1] if turn else []
             await self.send_json({"type": "reply_done", "generation": gen.id, "sources": sources})
             gen.done = True
             await self._remember(gen, interrupted=False)
@@ -274,7 +327,8 @@ class VoiceSession:
             size = 0
             gen.spoken.append((clean, 0))
             tail = b""
-            async for chunk in provider.speak_stream(clean, self.language, pace=pace, rate=OUT_RATE):
+            async for chunk in provider.speak_stream(clean, self.language, pace=pace, rate=OUT_RATE,
+                                                       speaker=self.talk.speaker):
                 if gen is not self.generation:
                     return
                 if first:
@@ -298,7 +352,7 @@ class VoiceSession:
 
     async def _save(self, role: str, body: str, meta: dict | None = None) -> None:
         async with session() as db:
-            db.add(AprilMessage(session_id=self.record, role=role, body=body, meta=meta or {}))
+            await self.talk.save(db, role, body, meta or {})
             await db.commit()
 
     # ------------------------------------------------------------ client input

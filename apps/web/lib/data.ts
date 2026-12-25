@@ -38,3 +38,8 @@ export function useAct<V, R>(fn: (v: V) => Promise<R>, o: { refresh?: QueryKey[]
   });
 }
 export const openDirect = (user_id: string): Promise<Conversation> => ok(api.POST("/api/v1/conversations/direct", { body: { user_id } }));
+/** Where to rehearse with someone: inside the chat with them, or on its own page if they aren't on Elora. */
+export async function rehearsePath(person: { id?: string | null; user_id?: string | null } | undefined, scenario: string): Promise<string> {
+  sessionStorage.setItem("elora-practice", JSON.stringify({ scenario, person_id: person?.id ?? "" }));
+  return person?.user_id ? `/messages/${(await openDirect(person.user_id)).id}/rehearse` : "/rehearse";
+}

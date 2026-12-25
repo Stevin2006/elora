@@ -1,8 +1,9 @@
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from pydantic import AwareDatetime, Field
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -11,7 +12,7 @@ from ..authz import event_visible, require_family
 from ..deps import DB, Me
 from ..errors import not_found
 from ..infra import enqueue
-from ..models import EventRsvp, FamilyEvent, FamilyMembership, FamilyNetwork, Person
+from ..models import DATED, EventRsvp, FamilyEvent, FamilyMembership, FamilyNetwork, Memory, Person, UserProfile
 from ..notify import notify
 from ..security import now
 from ..views import Model, Ok, PersonCard, UserCard, kin_lookup, person_cards, user_cards
@@ -118,6 +119,73 @@ def next_occurrence(birth, today):
         if d >= today:
             return d
     raise AssertionError("unreachable")
+
+
+class EventIdea(Model):
+    memory_id: uuid.UUID
+    text: str
+    date: date
+
+
+@router.get("/suggestions", response_model=list[EventIdea])
+async def suggestions(me: Me, db: DB):
+    """Plans April noted for this person, offered for the calendar. Nothing is added until they add it."""
+    rows = await db.scalars(select(Memory).where(
+        Memory.owner_user_id == me.id, Memory.status == "ACTIVE", Memory.memory_type.in_(DATED),
+        Memory.event_date >= now().date(), Memory.calendar_answered.is_(False)).order_by(Memory.event_date).limit(5))
+    return [EventIdea(memory_id=m.id, text=m.content, date=m.event_date) for m in rows]
+
+
+@router.post("/suggestions/{memory_id}/answered", response_model=Ok)
+async def answered(memory_id: uuid.UUID, me: Me, db: DB):
+    m = await db.get(Memory, memory_id)
+    if not m or m.owner_user_id != me.id:
+        raise not_found("Suggestion")
+    m.calendar_answered = True
+    await db.commit()
+    return Ok()
+
+
+def _ics(name: str, value: str, *, raw: bool = False) -> str:
+    """One calendar line, escaped and folded at 75 bytes as RFC 5545 asks."""
+    if not raw:
+        value = value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\r", "").replace("\n", "\\n")
+    out, line = [], ""
+    for ch in f"{name}:{value}":
+        if len((line + ch).encode()) > 74:
+            out.append(line)
+            line = " "
+        line += ch
+    return "\r\n".join([*out, line])
+
+
+@router.get("/calendar.ics", response_class=Response, responses={200: {"content": {"text/calendar": {}}}})
+async def calendar(me: Me, db: DB, event_id: uuid.UUID | None = None):
+    """A file for any calendar app: one event, or everything coming up with birthdays."""
+    zone = ZoneInfo(await db.scalar(select(UserProfile.time_zone).where(UserProfile.user_id == me.id)))
+    q = select(FamilyEvent).where(event_visible(me.id))
+    q = q.where(FamilyEvent.id == event_id) if event_id else \
+        q.where(FamilyEvent.starts_at >= now() - timedelta(hours=12)).order_by(FamilyEvent.starts_at).limit(200)
+    rows = list(await db.scalars(q))
+    if event_id and not rows:
+        raise not_found("Event")
+    out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Elora//Family calendar//EN"]
+
+    def add(uid: str, title: str, start: datetime | date, *more: str) -> None:
+        out.extend(["BEGIN:VEVENT", f"UID:{uid}@elora", f"DTSTAMP:{now():%Y%m%dT%H%M%SZ}",
+                    f"DTSTART:{start:%Y%m%dT%H%M%SZ}" if isinstance(start, datetime) else
+                    f"DTSTART;VALUE=DATE:{start:%Y%m%d}", _ics("SUMMARY", title), *more, "END:VEVENT"])
+
+    for e in rows:
+        at = e.starts_at.astimezone(zone).date() if e.all_day else e.starts_at.astimezone(ZoneInfo("UTC"))
+        add(str(e.id), e.title, at, *([_ics("LOCATION", e.location)] if e.location else []),
+            *([_ics("DESCRIPTION", e.description)] if e.description else []),
+            *(["RRULE:FREQ=YEARLY"] if e.kind == "ANNIVERSARY" else []))
+    if not event_id:
+        for b in await birthdays(me, db, 366):
+            add(f"birthday-{b.person.id}", f"{b.person.name}'s birthday", date.fromisoformat(b.date), "RRULE:FREQ=YEARLY")
+    return Response("\r\n".join([*out, "END:VCALENDAR", ""]), media_type="text/calendar",
+                    headers={"content-disposition": 'attachment; filename="elora.ics"'})
 
 
 async def _event(db: DB, me: uuid.UUID, event_id: uuid.UUID) -> FamilyEvent:

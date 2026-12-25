@@ -24,6 +24,7 @@ async def find_by_client_id(db: AsyncSession, sender: uuid.UUID, client_id: str)
 async def post_message(db: AsyncSession, conv: Conversation, sender: uuid.UUID | None, body: str, *,
                        kind: str = "TEXT", data: dict | None = None, media_ids: list[uuid.UUID] | None = None,
                        reply_to: uuid.UUID | None = None, client_id: str | None = None) -> Message:
+    from .april import reconnect
     started = time.perf_counter()
     if sender and conv.type == "DIRECT":
         for other in await member_ids(db, conv.id):
@@ -70,6 +71,8 @@ async def post_message(db: AsyncSession, conv: Conversation, sender: uuid.UUID |
             "title": name if conv.type == "DIRECT" else f"{name} · {conv.title}", "conversation_id": conv.id})
         if conv.type != "DIRECT" and conv.april_enabled and sender and APRIL_MENTION.search(body):
             await enqueue(db, "april.group", {"message_id": msg.id})
+        if conv.type == "DIRECT" and kind == "TEXT" and await reconnect.wants_look(db, conv.id):
+            await enqueue(db, "chat.settled", {"conversation_id": conv.id}, at=now() + reconnect.QUIET)
     await db.commit()
     await publish([m.user_id for m in members], "message.new", {"conversation_id": conv.id, "message_id": msg.id,
                                                                "seq": seq, "sender_id": sender, "client_id": client_id})

@@ -275,21 +275,6 @@ async def test_joint_mediation_is_voluntary_and_isolated(family, stub):
     await b.get(f"/mediation/sessions/{m['id']}", expect=404)
 
 
-async def test_conflict_scan_is_opt_in_and_private(family):
-    _, (a, b) = await family("Asha", "Bala")
-    conv = await dm(a, b)
-    for u in (a, b):
-        await u.patch(f"/conversations/{conv}/settings", {"ai_consent": True})
-    await say(b, conv, "You never listen, forget it")
-    await a.post("/mediation/signals/scan", expect=403)
-    await a.put("/privacy", {**await a.get("/privacy"), "conflict_checkins": True})
-    found = await a.post("/mediation/signals/scan")
-    assert len(found) == 1 and "guess" in found[0]["note"]
-    assert await b.get("/mediation/signals") == []
-    await a.post(f"/mediation/signals/{found[0]['id']}/dismiss")
-    assert await a.post("/mediation/signals/scan") == []
-
-
 async def test_saved_stories_are_private_to_each_person(family, signup):
     fam, (a, b) = await family("Asha", "Bala")
     outsider = await signup("Chitra")

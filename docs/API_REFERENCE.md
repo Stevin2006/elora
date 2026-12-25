@@ -19,6 +19,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `POST` | `/api/v1/april/speak` | April's own synthetic voice, reading one of her replies back. | `SpeakIn` |  |
 | `GET` | `/api/v1/april/suggestion` | Who to call next, and one thing to ask about. Only ever shown to the caller. |  |  |
 | `GET` | `/api/v1/april/briefing/{person_id}` | Get Briefing |  | `Briefing` |
+| `POST` | `/api/v1/april/catch-up/{conversation_id}` | A private summary for one member, from the last two weeks of messages whose authors let April read them. |  | `CatchUp` |
 | `POST` | `/api/v1/april/briefing/{person_id}/speak` | Speak Briefing |  |  |
 | `GET` | `/api/v1/april/commitments` | Commitments |  | list of `Source` |
 
@@ -33,6 +34,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `POST` | `/api/v1/auth/login` | Login | `Login` | `Tokens` |
 | `POST` | `/api/v1/auth/recover` | Recover | `Recover` | `Tokens` |
 | `POST` | `/api/v1/auth/refresh` | Rotates on every use. Replaying a rotated token ends the session, since it may have been stolen. | `RefreshIn` | `Tokens` |
+| `POST` | `/api/v1/auth/password` | Signs out every other device, in case the old password was known to someone. | `PasswordChange` | `Ok` |
 | `POST` | `/api/v1/auth/logout` | Logout |  | `Ok` |
 | `GET` | `/api/v1/auth/sessions` | Sessions |  | list of `elora__routers__auth__SessionView` |
 | `DELETE` | `/api/v1/auth/sessions/{session_id}` | End Session |  | `Ok` |
@@ -68,6 +70,9 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `GET` | `/api/v1/events` | List Events |  | list of `EventView` |
 | `POST` | `/api/v1/events` | Create Event | `EventIn` | `EventView` |
 | `GET` | `/api/v1/events/birthdays` | Birthdays |  | list of `Birthday` |
+| `GET` | `/api/v1/events/suggestions` | Plans April noted for this person, offered for the calendar. Nothing is added until they add it. |  | list of `EventIdea` |
+| `POST` | `/api/v1/events/suggestions/{memory_id}/answered` | Answered |  | `Ok` |
+| `GET` | `/api/v1/events/calendar.ics` | A file for any calendar app: one event, or everything coming up with birthdays. |  |  |
 | `PUT` | `/api/v1/events/{event_id}/rsvp` | Rsvp | `Rsvp` | `Ok` |
 | `DELETE` | `/api/v1/events/{event_id}` | Delete Event |  | `Ok` |
 
@@ -163,10 +168,10 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 
 | Method | Path | What it does | Body | Returns |
 |---|---|---|---|---|
-| `POST` | `/api/v1/mediation/signals/scan` | Runs only when the user opted in, and only over direct chats April may read. Silence is never a signal. |  | list of `SignalView` |
 | `GET` | `/api/v1/mediation/signals` | Signals |  | list of `SignalView` |
 | `POST` | `/api/v1/mediation/signals/{signal_id}/dismiss` | Dismiss |  | `Ok` |
 | `POST` | `/api/v1/mediation/check-in` | A private conversation about a disagreement. Never shared with the other person. | `CheckIn` | `CheckInReply` |
+| `POST` | `/api/v1/mediation/apology` | A draft in the user's own name, from their own words. It is only sent if they send it. | `ApologyIn` | `Proposal` |
 | `GET` | `/api/v1/mediation/sessions` | List Sessions |  | list of `MediationView` |
 | `POST` | `/api/v1/mediation/sessions` | Invite | `elora__routers__mediation__SessionIn` | `MediationView` |
 | `GET` | `/api/v1/mediation/sessions/{session_id}` | Get Session |  | `MediationView` |

@@ -17,12 +17,13 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import graph, storage
-from .april import briefing, index, memory, orchestrator, prompts, provider
+from .april import briefing, index, memory, orchestrator, prompts, provider, reconnect
 from .config import get_settings
 from .consent import active, revoke
 from .errors import ApiError
 from .infra import enqueue, publish
 from .models import (
+    DATED,
     Call,
     CallParticipant,
     CallRecording,
@@ -275,6 +276,10 @@ async def memory_conversation(db: AsyncSession, p: dict) -> None:
         await briefing.touch(owner)
 
 
+async def chat_settled(db: AsyncSession, p: dict) -> None:
+    await reconnect.settled(db, uuid.UUID(p["conversation_id"]))
+
+
 # ---------------------------------------------------------------- retrieval index and deletion
 async def index_source(db: AsyncSession, p: dict) -> None:
     kind, sid = p["type"], uuid.UUID(p["id"])
@@ -506,7 +511,7 @@ HANDLERS = {
     "livekit.close": livekit_close, "call.transcribe": call_transcribe, "memory.call": memory_call,
     "memory.conversation": memory_conversation, "index": index_source, "purge": purge,
     "conversation.reindex": conversation_reindex, "consent.revoked": consent_revoked, "account.delete": account_delete,
-    "story.process": story_process, "april.group": april_group, "notify.deliver": notify_deliver,
+    "story.process": story_process, "april.group": april_group, "chat.settled": chat_settled, "notify.deliver": notify_deliver,
     "push.message": push_message, "push.call": push_call, "graph.sync": graph_sync,
 }
 
@@ -600,6 +605,19 @@ async def hourly(db: AsyncSession) -> None:
         for e in await db.scalars(select(FamilyEvent).where(FamilyEvent.family_network_id.in_(fams),
                                                             FamilyEvent.starts_at.between(now(), now() + timedelta(days=1)))):
             await nudge(db, uid, None, "EVENT", f"{e.title} is coming up", e.location, "/events", f"event:{e.id}")
+        for e in await db.scalars(select(FamilyEvent).where(
+                FamilyEvent.family_network_id.in_(fams), FamilyEvent.kind.in_(["ANNIVERSARY", "WEDDING"]),
+                FamilyEvent.starts_at < now() - timedelta(days=300))):
+            day = next_occurrence(e.starts_at.astimezone(ZoneInfo(tz)).date(), today)
+            if (n := (day - today).days) <= 2:
+                await nudge(db, uid, None, "ANNIVERSARY", f"Anniversary {('today', 'tomorrow', 'in two days')[n]}: {e.title}",
+                            "", "/events", f"anniv:{e.id}:{day.year}")
+        await reconnect.tell_waiting(db, uid)
+        for m in await db.scalars(select(Memory).where(
+                Memory.owner_user_id == uid, Memory.status == "ACTIVE", Memory.memory_type.in_(DATED),
+                Memory.event_date > today, Memory.calendar_answered.is_(False),
+                Memory.created_at > now() - timedelta(days=7))):
+            await nudge(db, uid, None, "CALENDAR", "Add this to the family calendar?", m.content, "/events", f"cal:{m.id}")
         for m in await db.scalars(select(Memory).where(Memory.owner_user_id == uid, Memory.status == "ACTIVE",
                                                        Memory.follow_up_date <= today)):
             await nudge(db, uid, next(iter(m.related_person_ids), None), "FOLLOW_UP", "Something you may want to ask about",

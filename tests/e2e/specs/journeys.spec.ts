@@ -27,7 +27,7 @@ test("demo: tree, cousin in another family, April with sources, story", async ({
 
   await page.goto("/heritage"); await page.getByRole("link", { name: /Why we light one extra lamp/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: /extra lamp/ })).toBeVisible();
-  await page.goto("/echo/practice"); await settle(page);
+  await page.goto("/rehearse"); await settle(page);
   await page.goto("/reconnect"); await expect(page.getByText(/won't take sides/)).toBeVisible();
   expect(errors).toEqual([]); await ctx.close();
 });

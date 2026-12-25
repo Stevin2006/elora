@@ -8,12 +8,12 @@ import uuid
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from ..april import provider
-from ..april.voice import VoiceSession
-from ..authz import member_ids, require_member
+from ..april.voice import AprilTalk, ReconnectTalk, RehearsalTalk, VoiceSession
+from ..authz import member_ids, require_member, require_person
 from ..config import get_settings
 from ..db import session
 from ..deps import authenticate
-from ..errors import ApiError
+from ..errors import ApiError, not_found
 from ..infra import publish, redis_client
 from ..observability import WS_CONNECTIONS
 from .conversations import advance
@@ -114,6 +114,25 @@ async def events(ws: WebSocket):
 LANGUAGES = {"en-IN", "ta-IN", "ml-IN", "hi-IN"}
 
 
+async def _talk(me: uuid.UUID, first: dict) -> AprilTalk:
+    """April by default; a private talk about a disagreement, or a rehearsal, when the client asks for one."""
+    def ident(key: str) -> uuid.UUID | None:
+        try:
+            return uuid.UUID(str(first[key])) if first.get(key) else None
+        except ValueError:
+            raise not_found("Conversation") from None
+    if first.get("topic") == "RECONNECT":
+        if person := ident("person_id"):
+            async with session() as db:
+                await require_person(db, me, person)
+        return ReconnectTalk(person)
+    if first.get("topic") == "REHEARSAL":
+        if not (sid := ident("session_id")):
+            raise not_found("Practice session")
+        return RehearsalTalk(sid)
+    return AprilTalk()
+
+
 @router.websocket("/ws/april-voice")
 async def april_voice(ws: WebSocket):
     auth = await ws_authenticate(ws)
@@ -136,8 +155,13 @@ async def april_voice(ws: WebSocket):
         async with lock:
             await ws.send_bytes(data)
 
-    voice = VoiceSession(viewer.id, language, send_json, send_bytes)
-    await voice.open()
+    try:
+        voice = VoiceSession(viewer.id, language, send_json, send_bytes, await _talk(viewer.id, first))
+        await voice.open()
+    except ApiError as exc:
+        await send_json({"type": "error", "code": exc.code, "message": exc.message})
+        await ws.close(4404)
+        return
     listening = asyncio.create_task(voice.listen())
     try:
         while True:

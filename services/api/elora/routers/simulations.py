@@ -47,6 +47,7 @@ class LineView(Model):
 
 class SessionView(Model):
     id: uuid.UUID
+    person_id: uuid.UUID | None
     person_name: str | None
     mode: str
     scenario: str
@@ -89,7 +90,7 @@ async def present(db: DB, me: uuid.UUID, s: SimulationSession) -> SessionView:
     person = await db.get(Person, s.person_id) if s.person_id else None
     rows = list(await db.scalars(select(SimulationMessage).where(SimulationMessage.session_id == s.id)
                                  .order_by(SimulationMessage.created_at)))
-    return SessionView(id=s.id, person_name=person.display_name if person else None, mode=s.mode, scenario=s.scenario,
+    return SessionView(id=s.id, person_id=s.person_id, person_name=person.display_name if person else None, mode=s.mode, scenario=s.scenario,
                        reaction_style=s.reaction_style, personalized=s.personalized,
                        voice_available=s.mode == "VOICE_SIMULATION" and await _voice_ok(db, me, person),
                        messages=rows, guidance=s.guidance, ended_at=s.ended_at, created_at=s.created_at)

@@ -99,7 +99,7 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **mediation_sessions**: `id` (key), `initiator_id` → users, `partner_id` → users, `topic`, `status`, `turn_user_id` → users, `summary`, `created_at`, `ended_at`
 
-**memories**: `id` (key), `owner_user_id` → users, `related_person_ids`, `family_network_id` → family_networks, `memory_type`, `content`, `structured_metadata`, `importance_score`, `extraction_confidence`, `event_date`, `follow_up_date`, `status`, `visibility_scope`, `consent_id` → consent_records, `created_at`, `updated_at`, `expires_at`
+**memories**: `id` (key), `owner_user_id` → users, `related_person_ids`, `family_network_id` → family_networks, `memory_type`, `content`, `structured_metadata`, `importance_score`, `extraction_confidence`, `event_date`, `follow_up_date`, `status`, `visibility_scope`, `consent_id` → consent_records, `calendar_answered`, `created_at`, `updated_at`, `expires_at`
 
 **memory_sources**: `id` (key), `memory_id` → memories, `source_type`, `source_id`, `source_timestamp`, `excerpt`
 

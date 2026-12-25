@@ -1,9 +1,9 @@
-import { Bookmark, BookOpen, CalendarDays, Compass, Drama, HeartHandshake, Home, MessageCircle, Mic, Network, Phone, Settings, UsersRound, type LucideIcon } from "lucide-react";
+import { Bookmark, BookOpen, CalendarDays, Compass, Home, MessageCircle, Mic, Network, Phone, Settings, UsersRound, type LucideIcon } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 export type Sub = readonly [label: string, href: string];
 /** April has no icon here because she has her own mark. */
-export type Place = { href: string; label: string; hint: string; icon?: LucideIcon; subs?: readonly Sub[]; under?: "april" };
+export type Place = { href: string; label: string; hint: string; icon?: LucideIcon; subs?: readonly Sub[] };
 /** Every place in Elora, in one list, so the sidebar and the row of sub-sections on each page can't disagree. */
 export const SECTIONS: { title: string; places: Place[] }[] = [
   { title: "Discover", places: [
@@ -18,8 +18,6 @@ export const SECTIONS: { title: string; places: Place[] }[] = [
   ] },
   { title: "April intelligence", places: [
     { href: "/april", label: "April", hint: "Ask by text or voice", subs: [["Text chat", "/april"], ["Voice chat", "/april/voice"], ["Memories", "/memories"], ["Reminders", "/april/reminders"]] },
-    { href: "/echo/practice", label: "Simulations", hint: "Rehearse a conversation first", icon: Drama, under: "april", subs: [["New simulation", "/echo/practice"], ["Text", "/echo/practice?view=text"], ["Voice", "/echo/practice?view=voice"], ["History", "/echo/practice?view=history"]] },
-    { href: "/reconnect", label: "Reconnect", hint: "Work through a misunderstanding", icon: HeartHandshake, under: "april", subs: [["Guidance", "/reconnect"], ["Rehearsal", "/reconnect?view=rehearsal"], ["Mediation", "/reconnect?view=mediation"]] },
   ] },
   { title: "Family memories", places: [
     { href: "/heritage", label: "Heritage", hint: "Stories and family knowledge", icon: BookOpen, subs: [["Stories", "/heritage"], ["Record a story", "/heritage/new"], ["Timeline", "/heritage?view=timeline"]] },
@@ -32,7 +30,7 @@ export const SETTINGS: Place = { href: "/settings", label: "Settings", hint: "Ac
 export const PLACES = [...SECTIONS.flatMap((s) => s.places), SETTINGS];
 
 const within = (path: string, base: string) => path === base || (base !== "/" && path.startsWith(base + "/"));
-/** The place a page belongs to: the longest match wins, so a simulation isn't filed under Echo. */
+/** The place a page belongs to: the longest match wins, so /heritage/new isn't filed elsewhere. */
 export function placeOf(path: string): Place | undefined {
   let best: Place | undefined, size = -1;
   for (const p of PLACES) for (const base of [p.href, ...(p.subs ?? []).map((s) => s[1].split("?")[0]!)]) if (within(path, base) && base.length > size) { best = p; size = base.length; }

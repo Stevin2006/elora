@@ -6,10 +6,10 @@ import { sentence } from "@/lib/format";
 import { Button, Dialog, Field, Input, Select, Textarea, Toggle } from "./ui";
 
 const KINDS: EventKind[] = ["GATHERING", "WEDDING", "FESTIVAL", "BIRTHDAY", "ANNIVERSARY", "TRIP", "OTHER"];
-export function AddEvent({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const families = useFamilies().data ?? [], [f, setF] = useState({ title: "", family_id: "", date: "", time: "", location: "", description: "", kind: "GATHERING" as EventKind }), [all_day, setAll] = useState(false);
+export function AddEvent({ open, onClose, plan, onAdded }: { open: boolean; onClose: () => void; plan?: { title: string; date: string }; onAdded?: () => void }) {
+  const families = useFamilies().data ?? [], [f, setF] = useState({ title: plan?.title ?? "", family_id: "", date: plan?.date ?? "", time: "", location: "", description: "", kind: "GATHERING" as EventKind }), [all_day, setAll] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-  const add = useAct(() => ok(api.POST("/api/v1/events", { body: { title: f.title.trim(), family_id: f.family_id || families[0]!.id, kind: f.kind, location: f.location, description: f.description, all_day, starts_at: new Date(`${f.date}T${all_day ? "09:00" : f.time}`).toISOString() } })), { refresh: [["events"]], done: "Event added", onDone: () => { setF({ ...f, title: "", description: "" }); onClose(); } });
+  const add = useAct(() => ok(api.POST("/api/v1/events", { body: { title: f.title.trim(), family_id: f.family_id || families[0]!.id, kind: f.kind, location: f.location, description: f.description, all_day, starts_at: new Date(`${f.date}T${all_day ? "09:00" : f.time}`).toISOString() } })), { refresh: [["events"]], done: "Event added", onDone: () => { setF({ ...f, title: "", description: "" }); onAdded?.(); onClose(); } });
   return (
     <Dialog open={open} onClose={onClose} title="Add an event">
       {families.length === 0 ? <p>Create or join a family first, then plan something together.</p> : <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>

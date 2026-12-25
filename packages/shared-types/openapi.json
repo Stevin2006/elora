@@ -89,6 +89,26 @@
     "title": "AddRelative",
     "type": "object"
    },
+   "ApologyIn": {
+    "properties": {
+     "person_id": {
+      "format": "uuid",
+      "title": "Person Id",
+      "type": "string"
+     },
+     "session_id": {
+      "format": "uuid",
+      "title": "Session Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "session_id",
+     "person_id"
+    ],
+    "title": "ApologyIn",
+    "type": "object"
+   },
    "AprilLine": {
     "properties": {
      "body": {
@@ -536,6 +556,24 @@
      "duration_seconds"
     ],
     "title": "CallView",
+    "type": "object"
+   },
+   "CatchUp": {
+    "properties": {
+     "messages": {
+      "title": "Messages",
+      "type": "integer"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "messages"
+    ],
+    "title": "CatchUp",
     "type": "object"
    },
    "ChallengeIn": {
@@ -1177,6 +1215,31 @@
      "body"
     ],
     "title": "EditIn",
+    "type": "object"
+   },
+   "EventIdea": {
+    "properties": {
+     "date": {
+      "format": "date",
+      "title": "Date",
+      "type": "string"
+     },
+     "memory_id": {
+      "format": "uuid",
+      "title": "Memory Id",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "memory_id",
+     "text",
+     "date"
+    ],
+    "title": "EventIdea",
     "type": "object"
    },
    "EventIn": {
@@ -2835,6 +2898,27 @@
      "scopes"
     ],
     "title": "ParticipantView",
+    "type": "object"
+   },
+   "PasswordChange": {
+    "properties": {
+     "current_password": {
+      "maxLength": 128,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "new_password": {
+      "maxLength": 128,
+      "minLength": 10,
+      "title": "New Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "current_password",
+     "new_password"
+    ],
+    "title": "PasswordChange",
     "type": "object"
    },
    "PathStep": {
@@ -5517,6 +5601,18 @@
       "title": "Mode",
       "type": "string"
      },
+     "person_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Person Id"
+     },
      "person_name": {
       "anyOf": [
        {
@@ -5547,6 +5643,7 @@
     },
     "required": [
      "id",
+     "person_id",
      "person_name",
      "mode",
      "scenario",
@@ -5749,6 +5846,55 @@
      }
     ],
     "summary": "Speak Briefing",
+    "tags": [
+     "april"
+    ]
+   }
+  },
+  "/api/v1/april/catch-up/{conversation_id}": {
+   "post": {
+    "description": "A private summary for one member, from the last two weeks of messages whose authors let April read them.",
+    "operationId": "catch_up_api_v1_april_catch_up__conversation_id__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CatchUp"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Catch Up",
     "tags": [
      "april"
     ]
@@ -6158,6 +6304,53 @@
      }
     ],
     "summary": "Logout",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/password": {
+   "post": {
+    "description": "Signs out every other device, in case the old password was known to someone.",
+    "operationId": "change_password_api_v1_auth_password_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PasswordChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Change Password",
     "tags": [
      "auth"
     ]
@@ -8061,6 +8254,137 @@
     ]
    }
   },
+  "/api/v1/events/calendar.ics": {
+   "get": {
+    "description": "A file for any calendar app: one event, or everything coming up with birthdays.",
+    "operationId": "calendar_api_v1_events_calendar_ics_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "event_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Event Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "text/calendar": {}
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Calendar",
+    "tags": [
+     "events"
+    ]
+   }
+  },
+  "/api/v1/events/suggestions": {
+   "get": {
+    "description": "Plans April noted for this person, offered for the calendar. Nothing is added until they add it.",
+    "operationId": "suggestions_api_v1_events_suggestions_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EventIdea"
+         },
+         "title": "Response Suggestions Api V1 Events Suggestions Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Suggestions",
+    "tags": [
+     "events"
+    ]
+   }
+  },
+  "/api/v1/events/suggestions/{memory_id}/answered": {
+   "post": {
+    "operationId": "answered_api_v1_events_suggestions__memory_id__answered_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "memory_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Memory Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Answered",
+    "tags": [
+     "events"
+    ]
+   }
+  },
   "/api/v1/events/{event_id}": {
    "delete": {
     "operationId": "delete_event_api_v1_events__event_id__delete",
@@ -9139,6 +9463,53 @@
     ]
    }
   },
+  "/api/v1/mediation/apology": {
+   "post": {
+    "description": "A draft in the user's own name, from their own words. It is only sent if they send it.",
+    "operationId": "apology_api_v1_mediation_apology_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ApologyIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Proposal"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Apology",
+    "tags": [
+     "reconnect"
+    ]
+   }
+  },
   "/api/v1/mediation/check-in": {
    "post": {
     "description": "A private conversation about a disagreement. Never shared with the other person.",
@@ -9502,37 +9873,6 @@
      }
     ],
     "summary": "Signals",
-    "tags": [
-     "reconnect"
-    ]
-   }
-  },
-  "/api/v1/mediation/signals/scan": {
-   "post": {
-    "description": "Runs only when the user opted in, and only over direct chats April may read. Silence is never a signal.",
-    "operationId": "scan_api_v1_mediation_signals_scan_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "items": {
-          "$ref": "#/components/schemas/SignalView"
-         },
-         "title": "Response Scan Api V1 Mediation Signals Scan Post",
-         "type": "array"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Scan",
     "tags": [
      "reconnect"
     ]

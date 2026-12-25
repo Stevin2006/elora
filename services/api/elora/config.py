@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     sarvam_stt_model: str = "saaras:v4"
     sarvam_tts_model: str = "bulbul:v3"
     sarvam_tts_speaker: str = "priya"
+    sarvam_partner_speaker: str = "anand"  # rehearsal partner: a stock voice that is never April's or a relative's
     sarvam_embedding_model: str = "embeddinggemma-2"
     embedding_dimension: int = 768
     ai_daily_request_limit: int = 300

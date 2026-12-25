@@ -1,7 +1,6 @@
 "use client";
-import { ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { useConversations } from "@/lib/data";
 import { useT } from "@/lib/i18n";
@@ -14,7 +13,7 @@ const ROW = "grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 ro
 type Me = { id: string; display_name: string; avatar_url: string | null };
 /** The whole of Elora down the left side of a computer screen. Phones have the dock instead. */
 export function Sidebar({ path, me }: { path: string; me: Me }) {
-  const t = useT(), here = placeOf(path)?.href, list = useRef<HTMLElement>(null), [shut, setShut] = useState(false);
+  const t = useT(), here = placeOf(path)?.href, list = useRef<HTMLElement>(null);
   const unread = useConversations().data?.reduce((n, c) => n + (c.muted ? 0 : c.unread), 0) ?? 0;
   useEffect(() => { list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" }); }, [here]);
   const face = (on: boolean) => (on ? "bg-tint font-semibold text-on-tint" : "text-muted hover:bg-sunken hover:text-text");
@@ -27,19 +26,12 @@ export function Sidebar({ path, me }: { path: string; me: Me }) {
       </Link>
     );
   };
-  const april = (all: Place[]) => {
-    const p = all.find((x) => !x.under)!, inside = all.filter((x) => x.under), on = here === p.href, open = !shut || inside.some((x) => x.href === here);
-    return <>
-      <div className="relative">
-        <Link href={p.href} title={p.hint} aria-current={on ? "page" : undefined} className={cn(ROW, "min-h-11 pr-10 text-[1.1rem] font-bold", on ? "bg-fill text-on-primary" : "bg-sunken text-text hover:bg-tint hover:text-on-tint")}>
-          <span className={cn(SLOT, "h-7 rounded-full", on ? "bg-white/20" : "bg-fill")}><Sparkle size={18} className="text-on-primary" /></span><span className="truncate">{t(p.label)}</span></Link>
-        <button type="button" aria-expanded={open} aria-controls="nav-april-more" aria-label={open ? "Hide Simulations and Reconnect" : "Show Simulations and Reconnect"} onClick={() => setShut(!shut)} className={cn("absolute inset-y-0 right-0 grid w-10 place-items-center rounded-control", on ? "text-on-primary hover:bg-white/15" : "text-muted hover:text-text")}><ChevronDown className={cn("size-5 transition-transform", open && "rotate-180")} aria-hidden /></button>
-      </div>
-      {/* The line hangs from the middle of April's mark; the names stay on the same line as every other name. */}
-      <div id="nav-april-more" hidden={!open} className="ml-[1.3125rem] mt-1 border-l-2 border-line pl-[0.8125rem]">
-        {inside.map((x) => <Link key={x.href} href={x.href} title={x.hint} aria-current={here === x.href ? "page" : undefined} className={cn("flex min-h-9 items-center rounded-control px-3 font-medium transition-colors short:min-h-8", face(here === x.href))}><span className="truncate">{t(x.label)}</span></Link>)}
-      </div>
-    </>;
+  const april = (p: Place) => {
+    const on = here === p.href;
+    return (
+      <Link key={p.href} href={p.href} title={p.hint} aria-current={on ? "page" : undefined} className={cn(ROW, "min-h-11 text-[1.1rem] font-bold", on ? "bg-fill text-on-primary" : "bg-sunken text-text hover:bg-tint hover:text-on-tint")}>
+        <span className={cn(SLOT, "h-7 rounded-full", on ? "bg-white/20" : "bg-fill")}><Sparkle size={18} className="text-on-primary" /></span><span className="truncate">{t(p.label)}</span></Link>
+    );
   };
   return (
     <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-surface lg:flex">
@@ -50,7 +42,7 @@ export function Sidebar({ path, me }: { path: string; me: Me }) {
           return (
             <section key={s.title} aria-labelledby={id} className="pt-4 first:pt-1 short:pt-1.5">
               <h2 id={id} className="px-3 pb-1 text-[0.85rem] font-semibold text-muted">{s.title}</h2>
-              {s.places.some((p) => p.under) ? april(s.places) : <div className="grid gap-0.5 short:gap-0">{s.places.map((p) => row(p))}</div>}
+              <div className="grid gap-0.5 short:gap-0">{s.places.map((p) => (p.icon ? row(p) : april(p)))}</div>
             </section>
           );
         })}

@@ -55,7 +55,7 @@ export function startLive(me: string) {
         case "media.ready": refresh(["feed"], ["messages"], ["stories"], ["story"]); break;
         case "story.ready": refresh(["stories"], ["story", e.data.story_id]); break;
         case "mediation.changed": refresh(["mediation"]); break;
-        case "notification.new": refresh(["notifications"]); toast(e.data.title); break;
+        case "notification.new": refresh(["notifications"]); refresh(["mediation", "signals"]); toast(e.data.title); break;
       }
     },
   }); };

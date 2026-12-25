@@ -3,7 +3,7 @@ import type { Proposal } from "@elora/shared-types";
 import { AlarmClock, Check, Drama, Phone, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, ok, openDirect, useAct, useTree } from "@/lib/data";
+import { api, failed, ok, openDirect, rehearsePath, useAct, useTree } from "@/lib/data";
 import { CallSheet } from "./call";
 import { Button, Input, Textarea } from "./ui";
 const local = (iso?: string | null) => { const d = iso ? new Date(iso) : new Date(Date.now() + 86_400_000); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
@@ -24,7 +24,7 @@ export function ProposalCard({ p }: { p: Proposal }) {
       {p.action === "CREATE_REMINDER" && <><Input aria-label="Reminder" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} /><Input aria-label="When" type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} /><Button icon={AlarmClock} busy={go.isPending} disabled={!text.trim() || !due} onClick={() => go.mutate()}>Set reminder</Button></>}
       {p.action === "SEND_MESSAGE" && (p.user_id ? <><Textarea aria-label="Message" value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} /><Button icon={Send} busy={go.isPending} disabled={!text.trim()} onClick={() => go.mutate()}>Send{who && ` to ${who}`}</Button></> : <p className="text-muted">They aren't on Elora yet, so there's no one to send this to.</p>)}
       {p.action === "START_CALL" && (p.user_id ? <><Button icon={Phone} onClick={() => setCalling(true)}>Call {who}</Button><CallSheet open={calling} onClose={() => setCalling(false)} user={{ id: p.user_id, name: person?.name ?? "them", person_id: p.person_id }} /></> : <p className="text-muted">They aren't on Elora yet, so you can't call them here.</p>)}
-      {p.action === "START_REHEARSAL" && <Button icon={Drama} onClick={() => { sessionStorage.setItem("elora-practice", JSON.stringify({ scenario: text, person_id: p.person_id })); router.push("/echo/practice"); }}>Set up practice</Button>}
+      {p.action === "START_REHEARSAL" && <Button icon={Drama} onClick={() => void rehearsePath(person ?? { id: p.person_id }, text).then((to) => router.push(to)).catch(failed)}>Rehearse</Button>}
     </section>
   );
 }

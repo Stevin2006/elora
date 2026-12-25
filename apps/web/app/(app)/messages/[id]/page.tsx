@@ -3,11 +3,12 @@ import type { Message, components } from "@elora/shared-types";
 import { problem } from "@/lib/problem";
 import { fileProblem } from "@elora/validation";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, ChevronDown, ChevronLeft, Info, Mic, Paperclip, Phone, Send, Square, Trash2, X } from "lucide-react";
+import { Drama, BarChart3, ChevronDown, ChevronLeft, Info, Mic, Paperclip, Phone, Send, Square, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CallSheet } from "@/components/call";
+import { CheckIns } from "@/components/check-ins";
 import { ChatDetails } from "@/components/chat-details";
 import { Sparkle } from "@/components/marks";
 import { Bubble } from "@/components/message";
@@ -66,8 +67,10 @@ function Chat({ id, focus }: { id: string; focus: number | null }) {
       <header className="flex items-center gap-2 border-b border-line px-3 py-2 sm:px-5">
         <Link href="/messages" aria-label="Back to messages" className="-ml-1 grid size-11 place-items-center rounded-full text-muted hover:bg-sunken lg:hidden"><ChevronLeft aria-hidden /></Link>
         <button type="button" onClick={() => setDetails(true)} className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1 text-left">{other && <Avatar id={other.user.id} name={other.user.name} url={other.user.avatar_url} online={other.online} size={42} />}<span className="min-w-0"><span className="block truncate text-[1.12rem] font-semibold leading-tight">{c?.title}</span><span aria-live="polite" className="block truncate text-[0.93rem] leading-tight text-muted">{typers.length ? `${typers.join(", ")} ${typers.length > 1 ? "are" : "is"} typing` : other ? (other.online ? "Online" : other.user.relationship?.label ?? "") : c ? `${c.members.length} people` : ""}</span></span></button>
+        {other && <Link href={`/messages/${id}/rehearse`} aria-label="Rehearse" title={`Rehearse a conversation with ${other.user.name.split(" ")[0]}`} className="flex h-11 shrink-0 items-center gap-2 rounded-control px-3 font-semibold text-primary hover:bg-tint"><Drama className="size-5" aria-hidden /><span className="max-sm:hidden">Rehearse</span></Link>}
         <IconButton label="Call" icon={Phone} onClick={() => setCalling(true)} disabled={!c} /><IconButton label="Chat details" icon={Info} onClick={() => setDetails(true)} disabled={!c} />
       </header>
+      {other?.user.person_id && <CheckIns person={other.user.person_id} />}
       <div ref={box} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6" role="log" aria-label="Messages">
         <Loaded query={{ ...q, data: q.data }} loading={<SkeletonList n={6} />}>{() => <>
           {q.isFetchingNextPage && <p role="status" className="text-center text-muted">Loading earlier messages…</p>}

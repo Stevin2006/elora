@@ -69,6 +69,11 @@ class Recover(CodeCheck):
     new_password: Password
 
 
+class PasswordChange(Model):
+    current_password: str = Field(max_length=128)
+    new_password: Password
+
+
 class Tokens(Model):
     access_token: str
     refresh_token: str
@@ -222,6 +227,21 @@ async def refresh(body: RefreshIn, db: DB):
     await db.commit()
     return Tokens(access_token=access_token(sess.user_id, sess.id), refresh_token=token,
                   expires_in=get_settings().access_token_minutes * 60, user_id=sess.user_id)
+
+
+@router.post("/password", response_model=Ok)
+async def change_password(body: PasswordChange, request: Request, me: Me, db: DB):
+    """Signs out every other device, in case the old password was known to someone."""
+    await _guard(request, str(me.id), "password")
+    user = await db.get(User, me.id)
+    if not verify_password(body.current_password, user.password_hash):
+        raise ApiError(403, "wrong_password", "That isn't your current password")
+    user.password_hash = hash_password(body.new_password)
+    await db.execute(update(AuthSession).where(AuthSession.user_id == me.id, AuthSession.id != me.session_id,
+                                               AuthSession.revoked_at.is_(None)).values(revoked_at=now()))
+    audit(db, me.id, "auth.password_changed")
+    await db.commit()
+    return Ok()
 
 
 @router.post("/logout", response_model=Ok)

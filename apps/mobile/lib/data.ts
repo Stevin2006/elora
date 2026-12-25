@@ -43,6 +43,13 @@ export async function pickMedia(video = true, limit = 10): Promise<Picked[]> {
   const all = r.assets.map((a) => ({ uri: a.uri, type: a.mimeType ?? (a.type === "video" ? "video/mp4" : "image/jpeg"), name: a.fileName ?? "photo" }));
   return all.filter((a) => { const p = fileProblem(a.type, new File(a.uri).size ?? 0); if (p) problem(p); return !p; });
 }
+export async function pickDocument(): Promise<Picked[]> {
+  const r = await File.pickFileAsync({ mimeTypes: ["application/pdf"] });
+  if (r.canceled) return [];
+  const p = fileProblem("application/pdf", r.result.size ?? 0);
+  if (p) { problem(p); return []; }
+  return [{ uri: r.result.uri, type: "application/pdf", name: r.result.name }];
+}
 export const upload = (p: Picked): Promise<Media> => api.upload({ data: new File(p.uri), type: p.type, name: p.name });
 
 /** Speech from the server is written to the cache first, because the player needs a file, and removed afterwards. */

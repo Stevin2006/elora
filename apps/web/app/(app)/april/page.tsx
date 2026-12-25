@@ -2,11 +2,12 @@
 import { SubNav } from "@/components/sub-nav";
 import type { AprilLine, Proposal } from "@elora/shared-types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AudioLines, Drama, HeartHandshake, History, Plus, Send, Square, Trash2, Volume2 } from "lucide-react";
+import { AudioLines, History, Plus, Send, Square, Trash2, Volume2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AprilText } from "@/components/april-text";
 import { April, Sparkle } from "@/components/marks";
+import { CheckIns } from "@/components/check-ins";
 import { ProposalCard } from "@/components/proposal";
 import { SourceList } from "@/components/sources";
 import { Button, buttonClass, Dialog, IconButton, Loaded, Notice, SkeletonList, Textarea } from "@/components/ui";
@@ -54,12 +55,13 @@ export default function AprilPage() {
         {lines.length > 0 && <IconButton label="New conversation" icon={Plus} onClick={fresh} />}<IconButton label="Earlier conversations" icon={History} onClick={() => setHistory(true)} />
         <Link href="/april/voice" className={buttonClass("soft")}><AudioLines className="size-5" aria-hidden /><span className="max-sm:sr-only">Talk</span></Link></header>
       <SubNav className="shrink-0" />
+      {!lines.length && <div className="shrink-0 empty:hidden [&>ul]:mt-3"><CheckIns /></div>}
       <div className="min-h-0 flex-1 overflow-y-auto pb-4" role="log" aria-label="Conversation with April" aria-busy={busy}>
         {opening ? <SkeletonList n={3} /> : !lines.length ? (
           <div className="grid min-h-full content-center gap-7 py-6"><div className="grid gap-3"><p className="display text-[1.9rem] sm:text-[2.3rem]">What would you like to remember?</p><p className="max-w-[52ch] text-[1.08rem] text-muted">I look through what your family has shared with you, and show where each answer comes from. I can't see private chats unless the people in them allow it.</p></div>
             {extractive && <Notice title="April is running without a language model">This server has no Sarvam key, so she finds and lists the right moments but doesn't write or speak yet.</Notice>}
             <ul className="grid gap-2 sm:grid-cols-2">{STARTERS.map((s, i) => <li key={s} className="rise" style={{ "--i": i } as React.CSSProperties}><button type="button" onClick={() => ask(s)} className="card h-full w-full px-5 py-4 text-left font-medium transition-colors hover:bg-tint">{s}</button></li>)}</ul>
-</div>
+            <p className="text-muted">Something on your mind about someone? <Link href="/reconnect" className="font-semibold text-primary">Talk it through privately</Link></p></div>
         ) : <div className="grid gap-5 py-3">{lines.map((l) => l.role === "USER" ? <p key={l.id} className="ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-fill px-4.5 py-2.5 text-on-primary">{l.body}</p>
             : <article key={l.id} aria-label="April's reply" className="flex gap-3"><April size={30} className="mt-0.5 max-sm:hidden" /><div className="min-w-0 flex-1 text-[1.08rem]"><AprilText text={l.body} sources={l.sources} /><SourceList sources={l.sources} />{l.proposal && <ProposalCard p={l.proposal} />}{status?.voice && <Listen id={l.id} />}</div></article>)}
           {busy && <div className="flex gap-3" aria-live="off"><April size={30} state="thinking" /><div className="min-w-0 flex-1 text-[1.08rem]">{draft ? <AprilText text={draft.replace(/\s*\[S?\d*,?\s*S?\d*\]?$/, "")} /> : <p className="text-muted">Looking through what's been shared with you</p>}</div></div>}

@@ -113,7 +113,7 @@ export function ProposalCard({ p }: { p: Proposal }) {
     {p.action === "CREATE_REMINDER" && <><Input accessibilityLabel="Reminder" value={text} onChangeText={setText} maxLength={300} /><DateField label="When" value={due} onChange={setDue} time /><Button icon={AlarmClock} title="Set reminder" busy={act.isPending} disabled={!text.trim()} onPress={() => act.mutate(undefined)} /></>}
     {p.action === "SEND_MESSAGE" && (p.user_id ? <><Input accessibilityLabel="Message" multiline value={text} onChangeText={setText} maxLength={2000} /><Button icon={Send} title={who ? `Send to ${who}` : "Send"} busy={act.isPending} disabled={!text.trim()} onPress={() => act.mutate(undefined)} /></> : <T>They aren't on Elora yet, so there's no one to send this to.</T>)}
     {p.action === "START_CALL" && (p.user_id ? <><Button icon={Phone} title={`Call ${who ?? ""}`} onPress={() => setCalling(true)} /><CallSheet open={calling} onClose={() => setCalling(false)} user={{ id: p.user_id, name: person?.name ?? "them", person_id: p.person_id }} /></> : <T>They aren't on Elora yet, so you can't call them here.</T>)}
-    {p.action === "START_REHEARSAL" && <Button icon={Drama} title="Set up practice" onPress={() => router.push({ pathname: "/echo/practice", params: { scenario: text, person: p.person_id ?? "" } } as Href)} />}</Card>;
+    {p.action === "START_REHEARSAL" && <Button icon={Drama} title="Rehearse" onPress={() => router.push({ pathname: "/rehearse", params: { scenario: text, person: p.person_id ?? "" } } as Href)} />}</Card>;
 }
 export interface Target { target_type: "USER" | "POST" | "COMMENT" | "MESSAGE" | "STORY"; target_id: string }
 export function ReportSheet({ target, onClose }: { target: Target | null; onClose: () => void }) {
