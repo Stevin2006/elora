@@ -22,8 +22,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with: { python-version: "3.12" }
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - name: Object storage
-        run: cp .env.example .env && docker compose up -d minio
+      - name: Object storage and call server
+        run: cp .env.example .env && docker compose up -d --no-deps minio livekit
       - run: uv sync --frozen
         working-directory: services/api
       - name: Lint
@@ -59,7 +59,8 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - uses: astral-sh/setup-uv@v5
         with: { python-version: "3.12" }
-      - run: cp .env.example .env
+      - name: Settings, with an address browsers can reach for calls
+        run: cp .env.example .env && echo "LIVEKIT_NODE_IP=$(hostname -I | cut -d' ' -f1)" >> .env
       - run: docker compose up -d --build --wait api worker web
       - run: uv sync --frozen
         working-directory: services/api
@@ -76,7 +77,8 @@ jobs:
         run: pnpm --filter @elora/mobile test
         env: { EXPO_PUBLIC_API_URL: "http://localhost:8000" }
       - run: scripts/reset-login-limits.sh
-      - run: pnpm --filter @elora/e2e exec playwright install --with-deps chromium
+      # The runner's own Chrome: calls don't connect in Playwright's cut-down browser there.
       - run: pnpm e2e
+        env: { E2E_CHANNEL: chrome, E2E_WORKERS: "2" }
       - if: failure()
-        run: docker compose logs --tail 200
+        run: docker compose logs --tail 200 api worker web && docker compose logs --tail 200 livekit
