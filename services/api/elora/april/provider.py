@@ -237,7 +237,7 @@ async def detect(text: str) -> str | None:
 
 async def translate_chat(text: str, target: str, source: str | None = None) -> tuple[str, str] | None:
     """(translation, language it was in), or None when it needs none. People often type Indian languages in English
-    letters. Mayura recognises that; Sarvam Translate is more exact for text in its own script."""
+    letters. Mayura recognises that; Sarvam Translate is more exact for everything else, English included."""
     script = written_in(text)
     if script is None:
         return None
@@ -251,6 +251,8 @@ async def translate_chat(text: str, target: str, source: str | None = None) -> t
     else:
         if source == target:
             return None
+        if source == "en-IN":  # speech recognition already told us
+            return (await translate(text, source, target)).strip(), source
         parts, source = [], None
         async with _client() as c:
             for part in split_text(text, 950):
@@ -262,6 +264,8 @@ async def translate_chat(text: str, target: str, source: str | None = None) -> t
         out = "\n".join(parts)
         if source == target:
             return None
+        if source == "en-IN":
+            out = await translate(text, source, target)
     return None if out.strip().casefold() == text.strip().casefold() else (out.strip(), source)
 
 

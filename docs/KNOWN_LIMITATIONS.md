@@ -21,6 +21,7 @@
 
 - Nothing is translated until the author allows it. Older messages catch up only for the last 20 messages in the last 10 chats.
 - Translations contain mistakes, most often in short messages and in Tamil or Hindi typed in English letters. The original is one press away.
+- The translator doesn't know who is older. From English it often picks the informal "you" (நீ), even to a grandparent, and it can mishear names such as Paatti.
 - Voice messages too short to copy, and Urdu or Assamese, don't get the author's voice.
 - Push alerts and search use the original words.
 - Everyone has a daily limit. Past it, messages stay in their own language.

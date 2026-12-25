@@ -23,7 +23,7 @@
 | App language and communication language are separate | Menus exist in four languages, but April speaks eleven, and many people read English menus and talk in another language | One more question at sign-up |
 | The author, not the reader, allows chat translation | Their words go to Sarvam. Off until they say yes, and separate from April reading the chat | A reader waits until the relative switches it on |
 | A translated voice message is spoken from a sample of that same message | No voice is enrolled or stored, and it can only repeat what the author just said, so no speaker check is needed | Each message sends its sample again; clips under a few seconds get a stock voice |
-| Text in Indian scripts goes to `sarvam-translate:v1`, English letters to `mayura:v1` | Sarvam's language detection takes Tamil typed in English letters for English | Two models |
+| `sarvam-translate:v1` translates chats; `mayura:v1` recognises the language of English letters and handles Indian words typed in them | Sarvam's language detection takes Tamil typed in English letters for English. On six English sentences Mayura's casual mode got one wrong, Sarvam Translate none | English text costs two calls |
 
 ## Changing the design safely
 

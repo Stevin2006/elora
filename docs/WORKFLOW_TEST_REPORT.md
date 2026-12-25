@@ -72,8 +72,8 @@ Invented words between two fictional accounts, with a stock voice as the speaker
 
 | Tried | Result |
 |---|---|
-| English text to Tamil | Shown after 2.3 s |
-| Tamil typed in English letters to English | Right, after 2.7 s |
-| A 10-second English voice message to Tamil in a copy of the speaker's voice | After 4.6 s. Transcribed again, the audio said the same words. "Paatti" was heard as "Patty" |
+| English text to Tamil | Shown after 3.6 s |
+| Tamil typed in English letters to English | Right, after 2.3 s |
+| A 10-second English voice message to Tamil in a copy of the speaker's voice | After 4.5 s. Transcribed again, the audio said the same words. "Paatti" was heard as "Puti" |
 
 Not tried: a real person's voice, how alike the copy sounds to a relative, other languages, and the new Android screens on a phone.

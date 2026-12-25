@@ -44,7 +44,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Ask the model for notes as numbered plain lines, not forced JSON: JSON came back empty, wrong or accusing. Quarrels never become notes.
 - Sarvam makes speech faster than it plays. April's voice turn ends when the client reports it played, not when `reply_done` is sent.
 - Refresh tokens rotate, and browsers offer `navigator.locks` only on https and localhost, so tabs retry in `lib/session.ts`. Don't clear the cookie on a 401.
-- Sarvam's language detection calls Tamil in English letters English. `translate_chat` sends Latin text to `mayura:v1` with `auto` instead.
+- Sarvam's language detection calls Tamil in English letters English. `translate_chat` asks `mayura:v1` with `auto` instead, then translates real English with the more exact `sarvam-translate:v1`.
 - `ruff --fix` strips the needed `noqa` in `database/migrations/env.py`; restore it.
 - Don't run the browser and Android tests at the same time: they share the sign-in limit.
 - `sarvam-105b` thinks before answering and that counts towards `max_tokens`; `provider.py` adds `THINKING_ROOM`.

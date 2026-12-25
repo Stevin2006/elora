@@ -66,6 +66,7 @@ async def test_each_reader_gets_their_own_language(family, stub):
     await drain()
     got = await last(b, conv)
     assert got["body"] == "Did you eat?" and got["translation"]["text"] == "[ta-IN] Did you eat?"
+    assert stub.translated[-1]["model"] == "sarvam-translate:v1"  # the exact one, once we know it is English
     assert got["translation"]["source_language"] == "en-IN" and got["translation"]["audio"] is None
     assert (await last(c, conv))["translation"] is None  # already in English
     assert (await last(a, conv))["translation"] is None  # never the author's own
