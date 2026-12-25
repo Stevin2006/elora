@@ -82,6 +82,7 @@ class UserProfile(Base):
     __tablename__ = "user_profiles"
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     display_name: Mapped[str] = s(80)
+    username: Mapped[str] = mapped_column(String(30), unique=True)  # lower case; how strangers find me
     bio: Mapped[str] = mapped_column(String(300), default="", server_default="")
     avatar_media_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("media_assets.id", ondelete="SET NULL"))
     preferred_language: Mapped[str] = s(10, "en-IN")  # menus and buttons
@@ -95,6 +96,7 @@ class PrivacySettings(Base):
     __tablename__ = "privacy_settings"
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     discoverable: Mapped[bool] = flag()  # may appear in relationship paths to people outside my networks
+    findable: Mapped[bool] = flag()  # people who aren't relatives may find me by my exact username
     show_presence: Mapped[bool] = flag(True)
     read_receipts: Mapped[bool] = flag(True)
     ai_use_posts: Mapped[bool] = flag(True)  # April may read my posts when answering people who can see them
@@ -147,6 +149,23 @@ class UserBlock(Base):
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     created_at: Mapped[datetime] = now_col()
+
+
+class Friendship(Base):
+    """One row per pair. DECLINED stays, so a refused request can't be sent again straight away."""
+
+    __tablename__ = "friendships"
+    id: Mapped[uuid.UUID] = pk()
+    requester_id: Mapped[uuid.UUID] = fk("users.id")
+    addressee_id: Mapped[uuid.UUID] = fk("users.id")
+    status: Mapped[str] = s(10, "PENDING")  # PENDING | ACCEPTED | DECLINED
+    created_at: Mapped[datetime] = now_col()
+    responded_at: Mapped[datetime | None]
+    __table_args__ = (
+        Index("uq_friend_pair", func.least(requester_id, addressee_id), func.greatest(requester_id, addressee_id),
+              unique=True),
+        CheckConstraint("requester_id <> addressee_id", name="friend_not_self"),
+    )
 
 
 class Report(Base):

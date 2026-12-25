@@ -34,7 +34,10 @@ async function renew(): Promise<string | null> {
       throw e;
     }
   };
-  return navigator.locks ? navigator.locks.request("elora-refresh", () => run()) : run();
+  // Several requests ask at once when a page opens. Whoever waited uses the token the first one got: refreshing again
+  // for each would leave a refresh under way when the page is left, and the session with it.
+  const had = token, turn = () => (token !== had && current()) || run();
+  return navigator.locks ? navigator.locks.request("elora-refresh", async () => turn()) : turn();
 }
 
 export const signIn = async (action: "login" | "login-code" | "verify" | "recover", body: unknown) => { keep(await session(action, body)); };

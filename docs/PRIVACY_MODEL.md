@@ -7,6 +7,8 @@ This was designed with India's Digital Personal Data Protection Act in mind. It 
 | You decide | Default |
 |---|---|
 | Relatives outside your families can find you | Off |
+| People who aren't relatives can find you, by your exact username | On. Under 18 it's off and can't be switched on |
+| Someone may call or write to you from outside your families | Only after one asks to be friends and the other accepts |
 | April may use your posts | On |
 | April may read your messages in a chat | Off, per chat |
 | Sarvam may translate what you write and say in chats | Off |
@@ -17,6 +19,10 @@ This was designed with India's Digital Personal Data Protection Act in mind. It 
 | Voice archive, voice cloning, practice in your style | Off, per person where someone else benefits |
 
 No permission implies another. Each is read from the database when it's needed, so withdrawing works immediately.
+
+## Friends
+
+A friend can call and write. They don't see your family's posts, tree or birthday, and April prepares nothing about them. Your page shows them your name, photo, what you wrote about yourself and the friends you share. If the tree links you, it also shows how, as long as everyone in between agreed to be found; a friend's own acceptance is enough for themselves. Blocking someone ends the friendship. Usernames can be tried one by one by someone signed in, at most 90 searches a minute, so a person who never wants to be found should switch it off.
 
 ## What withdrawing or deleting removes
 
@@ -47,7 +53,7 @@ Settings has an export of your data and account deletion. April's memories can e
 
 ## Children
 
-An account needs a birth date and a minimum age of 13. The date isn't checked. People under 18 can't enrol a voice or be imitated in practice. Verifiable parental consent, which Indian law expects, is **not implemented** and is needed before children use Elora.
+An account needs a birth date and a minimum age of 13. The date isn't checked. People under 18 can't enrol a voice or be imitated in practice, and can't be found by strangers. They can still send a friend request themselves. Verifiable parental consent, which Indian law expects, is **not implemented** and is needed before children use Elora.
 
 ## Before launch
 

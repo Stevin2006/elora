@@ -13,7 +13,8 @@ from ..deps import DB, Me
 from ..errors import ApiError, conflict, invalid, not_found
 from ..infra import audit, rate_limit
 from ..models import AuthSession, Person, PrivacySettings, User, UserProfile
-from ..security import access_token, digest, hash_password, new_token, now, verify_password
+from ..security import access_token, digest, hash_password, is_minor, new_token, now, verify_password
+from ..usernames import suggest
 from ..views import Model, Ok, SpokenLanguage
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -122,6 +123,13 @@ def _verified(user: User, identifier: str) -> bool:
     return bool(user.email_verified_at if "@" in identifier else user.phone_verified_at)
 
 
+async def _free_username(db: DB, display_name: str) -> str:
+    pick = suggest(display_name)
+    while await db.scalar(select(UserProfile.user_id).where(UserProfile.username == pick)):
+        pick = suggest(display_name)
+    return pick
+
+
 @router.post("/register", response_model=CodeSent, status_code=201)
 async def register(body: Register, request: Request, db: DB):
     await _guard(request, body.identifier, "register")
@@ -143,10 +151,10 @@ async def register(body: Register, request: Request, db: DB):
     db.add(user)
     await db.flush()
     db.add_all([
-        UserProfile(user_id=user.id, display_name=body.display_name.strip(),
+        UserProfile(user_id=user.id, display_name=body.display_name.strip(), username=await _free_username(db, body.display_name),
                     preferred_language=body.preferred_language,
                     communication_language=body.communication_language or body.preferred_language, time_zone=body.time_zone),
-        PrivacySettings(user_id=user.id),
+        PrivacySettings(user_id=user.id, findable=not is_minor(body.birth_date)),
         Person(user_id=user.id, display_name=body.display_name.strip(), birth_date=body.birth_date,
                created_by=user.id),
     ])

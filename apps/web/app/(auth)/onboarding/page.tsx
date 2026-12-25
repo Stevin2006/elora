@@ -1,8 +1,10 @@
 "use client";
 import type { Family, Gender } from "@elora/shared-types";
+import { usernameProblem } from "@elora/validation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { UsernameField } from "@/components/friends";
 import { LanguageForm } from "@/components/languages";
 import { PhotoPicker } from "@/components/photo-picker";
 import { Button, Field, Input, Select, Skeleton, Textarea } from "@/components/ui";
@@ -11,11 +13,11 @@ const GENDERS: [Gender, string][] = [["UNSPECIFIED", "Prefer not to say"], ["FEM
 export default function Onboarding() {
   const router = useRouter(), me = useMe(), qc = useQueryClient();
   const [step, setStep] = useState<"profile" | "languages" | "family">("profile");
-  const [gender, setGender] = useState<Gender>("UNSPECIFIED"), [bio, setBio] = useState(""), [photo, setPhoto] = useState<string | null>(null);
+  const [gender, setGender] = useState<Gender>("UNSPECIFIED"), [bio, setBio] = useState(""), [picked, setPicked] = useState<string | null>(null), [photo, setPhoto] = useState<string | null>(null);
   const [family, setFamily] = useState(""), [link, setLink] = useState("");
   const invited = typeof window !== "undefined" && !!sessionStorage.getItem("elora-invite");
   useEffect(() => { if ((me.error as { status?: number } | null)?.status === 401) router.replace("/welcome"); }, [me.error, router]);
-  const save = useAct((onboarded: boolean) => ok(api.PATCH("/api/v1/users/me", { body: { gender, bio, onboarded, ...(photo ? { avatar_media_id: photo } : {}) } })), // The app sends anyone who hasn't finished here back to this page, so it must see the new profile at once.
+  const save = useAct((onboarded: boolean) => ok(api.PATCH("/api/v1/users/me", { body: { gender, bio, onboarded, ...(picked ? { username: picked } : {}), ...(photo ? { avatar_media_id: photo } : {}) } })), // The app sends anyone who hasn't finished here back to this page, so it must see the new profile at once.
     { onDone: (m) => qc.setQueryData(["me"], m) });
   const create = useAct(async (): Promise<Family> => { const f = await ok(api.POST("/api/v1/families", { body: { name: family.trim(), description: "", chat_history_policy: "FROM_JOIN" } })); await save.mutateAsync(true); return f; },
     { refresh: [["families"], ["tree"]], onDone: (f) => router.replace(`/families/${f.id}`) });
@@ -24,9 +26,10 @@ export default function Onboarding() {
     <div className="grid gap-5">
       <h1 className="text-[2.2rem]">Hello, {me.data.display_name.split(" ")[0]}</h1><p className="text-muted">Help your family recognise you. You can change all of this later.</p>
       <PhotoPicker me={me.data} onPicked={setPhoto} />
+      <UsernameField value={picked ?? me.data.username} onChange={setPicked} />
       <Field label="Gender" hint="Used only to name relationships, like aunt or uncle.">{(p) => <Select {...p} value={gender} onChange={(e) => setGender(e.target.value as Gender)}>{GENDERS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</Select>}</Field>
       <Field label="About you">{(p) => <Textarea {...p} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} placeholder="Where you live, what you're up to" />}</Field>
-      <Button busy={save.isPending} onClick={async () => { await save.mutateAsync(false); setStep("languages"); }}>Continue</Button>
+      <Button busy={save.isPending} disabled={!!usernameProblem(picked ?? me.data.username)} onClick={async () => { await save.mutateAsync(false); setStep("languages"); }}>Continue</Button>
     </div>
   );
   if (step === "languages") return (

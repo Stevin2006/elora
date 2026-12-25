@@ -7,7 +7,7 @@ from livekit import api as lk
 from pydantic import Field
 from sqlalchemy import func, select, tuple_
 
-from ..authz import is_blocked, member_ids, require_member
+from ..authz import can_contact, member_ids, require_member
 from ..config import get_settings
 from ..consent import CALL_SCOPES, active, revoke
 from ..deps import DB, Me
@@ -175,8 +175,8 @@ async def start_call(body: CallIn, me: Me, db: DB):
     await rate_limit(f"call:{me.id}", 20, 600)
     conv, _ = await require_member(db, me.id, body.conversation_id)
     members = await member_ids(db, conv.id)
-    if conv.type == "DIRECT" and any([await is_blocked(db, me.id, u) for u in members if u != me.id]):
-        raise forbidden("You can't call this person")
+    if conv.type == "DIRECT" and not all([await can_contact(db, me.id, u) for u in members if u != me.id]):
+        raise forbidden("You can't call this person. You need to be in a family together, or friends.")
     if len(members) < 2:
         raise invalid("There's nobody else here to call")
     await db.execute(select(func.pg_advisory_xact_lock(conv.id.int & 0x7FFFFFFFFFFFFFFF)))

@@ -9,7 +9,7 @@ export const PLACES: Place[] = [
   { href: "/", label: "Home", icon: House, also: ["/posts"] },
   { href: "/messages", label: "Chats", icon: MessageCircle, subs: [["Chats", "/messages"], ["Calls", "/calls"]], also: ["/rehearse"] },
   { href: "/april", label: "April", subs: [["Ask", "/april"], ["Remembered", "/memories"], ["Reminders", "/april/reminders"]], also: ["/reconnect"] },
-  { href: "/tree", label: "Family", icon: Network, subs: [["Tree", "/tree"], ["People", "/tree?view=members"], ["Calendar", "/events"], ["Families", "/families"], ["Find a relation", "/tree/discover"]], also: ["/people"] },
+  { href: "/tree", label: "Family", icon: Network, subs: [["Tree", "/tree"], ["People", "/tree?view=members"], ["Friends", "/friends"], ["Calendar", "/events"], ["Families", "/families"], ["Find a relation", "/tree/discover"]], also: ["/people"] },
   { href: "/heritage", label: "Memories", icon: BookHeart, subs: [["Stories", "/heritage"], ["Timeline", "/heritage?view=timeline"], ["Echo", "/echo"], ["Saved", "/saved"]] },
 ];
 export const SETTINGS: Place = { href: "/settings", label: "Settings", icon: Settings, subs: [["Account", "/settings"], ["Privacy", "/settings?view=privacy"], ["Security", "/settings?view=security"], ["Consent", "/settings?view=consent"], ["Language", "/settings?view=language"], ["Notifications", "/settings?view=notifications"]] };

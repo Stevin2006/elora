@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { connection, LINK, mutualNames, mutuals, standing } from "./connection";
+const path = (...steps: string[]) => [{ step: null }, ...steps.map((step) => ({ step }))];
+describe("connection", () => {
+  it("puts parents above, children below and siblings and couples level", () => {
+    const { at, width, height } = connection(path("parent", "sibling", "child", "spouse")), y = at.map((p) => p.y);
+    expect(y[1]).toBe(y[0]! - LINK.h); expect(y[2]).toBe(y[1]); expect(y[3]).toBe(y[0]); expect(y[4]).toBe(y[3]);
+    expect([width, height]).toEqual([5 * LINK.w, 2 * LINK.h]);
+  });
+  it("keeps everyone inside and gives each their own column", () => {
+    for (const p of [path(), path("parent", "parent", "parent"), path("child", "child", "parent"), path("parent", "child", "child", "child")]) {
+      const { at, width, height } = connection(p);
+      expect(new Set(at.map((q) => q.x)).size).toBe(p.length);
+      for (const q of at) { expect(q.x).toBeGreaterThan(0); expect(q.x).toBeLessThan(width); expect(q.y).toBeGreaterThan(0); expect(q.y).toBeLessThan(height); }
+    }
+  });
+  it("marks only couples", () => { expect(connection(path("spouse", "parent")).lines.map((l) => !!l.couple)).toEqual([true, false]); });
+});
+it("describes someone in a list", () => {
+  const d = { relationships: [], in_my_networks: false, friendship: "NONE", username: "asha.1" } as const;
+  expect(standing(d as never)).toBe("@asha.1"); expect(standing({ ...d, friendship: "FRIENDS" } as never)).toBe("@asha.1 · Your friend");
+  expect(standing({ ...d, in_my_networks: true } as never)).toBe("In your family"); expect(standing({ ...d, relationships: [{ label: "aunt" }] } as never)).toBe("Your aunt");
+});
+it("counts and names mutual friends", () => {
+  expect([0, 1, 2].map(mutuals)).toEqual(["", "1 mutual friend", "2 mutual friends"]);
+  expect([[], ["Asha Rao"], ["Asha", "Bala"], ["A", "B", "C"], ["A", "B", "C", "D"]].map(mutualNames)).toEqual(["", "Asha", "Asha and Bala", "A, B and C", "A, B and 2 others"]);
+});

@@ -1129,6 +1129,17 @@
    },
    "Discovery": {
     "properties": {
+     "friendship": {
+      "default": "NONE",
+      "enum": [
+       "NONE",
+       "REQUESTED",
+       "INCOMING",
+       "FRIENDS"
+      ],
+      "title": "Friendship",
+      "type": "string"
+     },
      "in_my_networks": {
       "title": "In My Networks",
       "type": "boolean"
@@ -1142,6 +1153,17 @@
       },
       "title": "Relationships",
       "type": "array"
+     },
+     "username": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Username"
      }
     },
     "required": [
@@ -1510,6 +1532,85 @@
      "next_cursor"
     ],
     "title": "FeedPage",
+    "type": "object"
+   },
+   "FriendCard": {
+    "properties": {
+     "mutual_count": {
+      "title": "Mutual Count",
+      "type": "integer"
+     },
+     "since": {
+      "format": "date-time",
+      "title": "Since",
+      "type": "string"
+     },
+     "user": {
+      "$ref": "#/components/schemas/UserCard"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "user",
+     "username",
+     "mutual_count",
+     "since"
+    ],
+    "title": "FriendCard",
+    "type": "object"
+   },
+   "FriendStateView": {
+    "properties": {
+     "state": {
+      "enum": [
+       "NONE",
+       "REQUESTED",
+       "INCOMING",
+       "FRIENDS"
+      ],
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "state"
+    ],
+    "title": "FriendStateView",
+    "type": "object"
+   },
+   "FriendsView": {
+    "properties": {
+     "friends": {
+      "items": {
+       "$ref": "#/components/schemas/FriendCard"
+      },
+      "title": "Friends",
+      "type": "array"
+     },
+     "incoming": {
+      "items": {
+       "$ref": "#/components/schemas/FriendCard"
+      },
+      "title": "Incoming",
+      "type": "array"
+     },
+     "outgoing": {
+      "items": {
+       "$ref": "#/components/schemas/FriendCard"
+      },
+      "title": "Outgoing",
+      "type": "array"
+     }
+    },
+    "required": [
+     "friends",
+     "incoming",
+     "outgoing"
+    ],
+    "title": "FriendsView",
     "type": "object"
    },
    "GrantIn": {
@@ -2175,6 +2276,10 @@
      "time_zone": {
       "title": "Time Zone",
       "type": "string"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
      }
     },
     "required": [
@@ -2183,6 +2288,7 @@
      "email",
      "phone",
      "display_name",
+     "username",
      "bio",
      "gender",
      "birth_date",
@@ -3532,7 +3638,7 @@
     "title": "PreferenceIn",
     "type": "object"
    },
-   "PrivacyView": {
+   "PrivacyIn": {
     "properties": {
      "ai_use_posts": {
       "title": "Ai Use Posts",
@@ -3549,6 +3655,18 @@
      "emotion_adaptation": {
       "title": "Emotion Adaptation",
       "type": "boolean"
+     },
+     "findable": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Left as it is when missing",
+      "title": "Findable"
      },
      "max_nudges_per_day": {
       "maximum": 20.0,
@@ -3593,7 +3711,149 @@
      "quiet_start",
      "quiet_end"
     ],
+    "title": "PrivacyIn",
+    "type": "object"
+   },
+   "PrivacyView": {
+    "properties": {
+     "ai_use_posts": {
+      "title": "Ai Use Posts",
+      "type": "boolean"
+     },
+     "conflict_checkins": {
+      "title": "Conflict Checkins",
+      "type": "boolean"
+     },
+     "discoverable": {
+      "title": "Discoverable",
+      "type": "boolean"
+     },
+     "emotion_adaptation": {
+      "title": "Emotion Adaptation",
+      "type": "boolean"
+     },
+     "findable": {
+      "description": "People who aren't relatives can find me by my username. Always off under 18",
+      "title": "Findable",
+      "type": "boolean"
+     },
+     "max_nudges_per_day": {
+      "maximum": 20.0,
+      "minimum": 0.0,
+      "title": "Max Nudges Per Day",
+      "type": "integer"
+     },
+     "quiet_end": {
+      "maximum": 23.0,
+      "minimum": 0.0,
+      "title": "Quiet End",
+      "type": "integer"
+     },
+     "quiet_start": {
+      "maximum": 23.0,
+      "minimum": 0.0,
+      "title": "Quiet Start",
+      "type": "integer"
+     },
+     "read_receipts": {
+      "title": "Read Receipts",
+      "type": "boolean"
+     },
+     "reminders_enabled": {
+      "title": "Reminders Enabled",
+      "type": "boolean"
+     },
+     "show_presence": {
+      "title": "Show Presence",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "discoverable",
+     "findable",
+     "show_presence",
+     "read_receipts",
+     "ai_use_posts",
+     "emotion_adaptation",
+     "conflict_checkins",
+     "reminders_enabled",
+     "max_nudges_per_day",
+     "quiet_start",
+     "quiet_end"
+    ],
     "title": "PrivacyView",
+    "type": "object"
+   },
+   "Profile": {
+    "properties": {
+     "bio": {
+      "default": "",
+      "title": "Bio",
+      "type": "string"
+     },
+     "can_ask": {
+      "default": false,
+      "description": "I may send a friend request",
+      "title": "Can Ask",
+      "type": "boolean"
+     },
+     "can_contact": {
+      "default": false,
+      "description": "I may call and write: we share a family, or we're friends",
+      "title": "Can Contact",
+      "type": "boolean"
+     },
+     "friendship": {
+      "default": "NONE",
+      "enum": [
+       "NONE",
+       "REQUESTED",
+       "INCOMING",
+       "FRIENDS"
+      ],
+      "title": "Friendship",
+      "type": "string"
+     },
+     "in_my_networks": {
+      "title": "In My Networks",
+      "type": "boolean"
+     },
+     "mutual_friends": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/UserCard"
+      },
+      "title": "Mutual Friends",
+      "type": "array"
+     },
+     "person": {
+      "$ref": "#/components/schemas/PersonCard"
+     },
+     "relationships": {
+      "items": {
+       "$ref": "#/components/schemas/RelationshipView"
+      },
+      "title": "Relationships",
+      "type": "array"
+     },
+     "username": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Username"
+     }
+    },
+    "required": [
+     "person",
+     "in_my_networks",
+     "relationships"
+    ],
+    "title": "Profile",
     "type": "object"
    },
    "ProfilePatch": {
@@ -3714,6 +3974,17 @@
        }
       ],
       "title": "Time Zone"
+     },
+     "username": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Username"
      }
     },
     "title": "ProfilePatch",
@@ -9618,6 +9889,225 @@
     ]
    }
   },
+  "/api/v1/friends": {
+   "get": {
+    "operationId": "list_friends_api_v1_friends_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FriendsView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Friends",
+    "tags": [
+     "friends"
+    ]
+   }
+  },
+  "/api/v1/friends/{user_id}": {
+   "delete": {
+    "description": "Ends a friendship, or takes back a request. A declined request stays on record, so it can't be sent again at once.",
+    "operationId": "remove_api_v1_friends__user_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Remove",
+    "tags": [
+     "friends"
+    ]
+   },
+   "put": {
+    "description": "Sends a request, or accepts the one they already sent.",
+    "operationId": "ask_api_v1_friends__user_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FriendStateView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Ask",
+    "tags": [
+     "friends"
+    ]
+   }
+  },
+  "/api/v1/friends/{user_id}/accept": {
+   "post": {
+    "operationId": "accept_api_v1_friends__user_id__accept_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FriendStateView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Accept",
+    "tags": [
+     "friends"
+    ]
+   }
+  },
+  "/api/v1/friends/{user_id}/decline": {
+   "post": {
+    "description": "They aren't told.",
+    "operationId": "decline_api_v1_friends__user_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FriendStateView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Decline",
+    "tags": [
+     "friends"
+    ]
+   }
+  },
   "/api/v1/media/uploads": {
    "post": {
     "operationId": "start_upload_api_v1_media_uploads_post",
@@ -11497,7 +11987,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/PrivacyView"
+        "$ref": "#/components/schemas/PrivacyIn"
        }
       }
      },
@@ -11742,7 +12232,7 @@
   },
   "/api/v1/relationships/search": {
    "get": {
-    "description": "Relatives by name, including people outside my networks who opted in *and* have an authorised path to me.",
+    "description": "Relatives by name, including people outside my networks who opted in *and* have an authorised path to me.\nFriends by name or username. Anyone else only by their exact username, and only if they allow it.",
     "operationId": "search_api_v1_relationships_search_get",
     "parameters": [
      {
@@ -11852,6 +12342,7 @@
   },
   "/api/v1/relationships/with/{person_id}": {
    "get": {
+    "description": "One person's page: how we're related, whether we're friends, and which friends we share.",
     "operationId": "relationship_with_api_v1_relationships_with__person_id__get",
     "parameters": [
      {
@@ -11870,7 +12361,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Discovery"
+         "$ref": "#/components/schemas/Profile"
         }
        }
       },

@@ -5,7 +5,7 @@ import { Circle, Lightbulb, Mic, MicOff, Minimize2, Phone, PhoneOff, Square, Vid
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { applyCall, declineCall, hangUp, joinCall, startCall, syncCall, toggleCamera, toggleMic, useCall } from "@/lib/call";
-import { api, failed, ok, openDirect } from "@/lib/data";
+import { api, failed, ok, openDirect, useInFamily } from "@/lib/data";
 import { duration } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { BriefingCard, BriefingList, useBriefing } from "./briefing";
@@ -96,7 +96,7 @@ function InCall({ call, me }: { call: Call; me: Me }) {
   const [asking, setAsking] = useState(false), [topics, setTopics] = useState(true);
   const others = call.participants.filter((p) => p.user.id !== me.id && ["JOINED", "RINGING"].includes(p.status));
   const direct = call.participants.length === 2 ? others[0]?.user : undefined;
-  const brief = useBriefing(direct?.person_id);
+  const brief = useBriefing(useInFamily(direct?.person_id) ? direct?.person_id : null);
   const rec = call.recording;
   const needsMe = rec.requested && rec.waiting_for.includes(me.id);
   const participant = (id: string): Participant | undefined => id === me.id ? room?.localParticipant : room?.remoteParticipants.get(id);
@@ -172,6 +172,7 @@ function ConsentDialog({ call, open, me }: { call: Call; open: boolean; me: stri
 
 /** Opens the private briefing first; calling is always one tap away. */
 export function CallSheet({ open, onClose, user, conversationId, title }: { open: boolean; onClose: () => void; user?: { id: string; name: string; person_id?: string | null }; conversationId?: string; title?: string }) {
+  const family = useInFamily(user?.person_id);
   const [busy, setBusy] = useState(false);
   const go = async (kind: "AUDIO" | "VIDEO") => {
     setBusy(true);
@@ -179,7 +180,7 @@ export function CallSheet({ open, onClose, user, conversationId, title }: { open
   };
   return (
     <Dialog open={open} onClose={onClose} title={`Call ${user?.name ?? title}`}>
-      <div className="grid gap-5">{user?.person_id && <BriefingCard person={user.person_id} />}
+      <div className="grid gap-5">{family && user?.person_id && <BriefingCard person={user.person_id} />}
         <div className="flex gap-3"><Button icon={Phone} className="flex-1" busy={busy} onClick={() => go("AUDIO")}>Voice call</Button><Button icon={Video} tone="soft" className="flex-1" disabled={busy} onClick={() => go("VIDEO")}>Video call</Button></div></div>
     </Dialog>
   );

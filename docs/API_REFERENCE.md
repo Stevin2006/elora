@@ -110,6 +110,16 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `POST` | `/api/v1/posts/{post_id}/comments` | Comment | `CommentIn` | `CommentView` |
 | `DELETE` | `/api/v1/comments/{comment_id}` | Delete Comment |  | `Ok` |
 
+## Friends
+
+| Method | Path | What it does | Body | Returns |
+|---|---|---|---|---|
+| `GET` | `/api/v1/friends` | List Friends |  | `FriendsView` |
+| `PUT` | `/api/v1/friends/{user_id}` | Sends a request, or accepts the one they already sent. |  | `FriendStateView` |
+| `DELETE` | `/api/v1/friends/{user_id}` | Ends a friendship, or takes back a request. A declined request stays on record, so it can't be sent again at once. |  | `Ok` |
+| `POST` | `/api/v1/friends/{user_id}/accept` | Accept |  | `FriendStateView` |
+| `POST` | `/api/v1/friends/{user_id}/decline` | They aren't told. |  | `FriendStateView` |
+
 ## Media
 
 | Method | Path | What it does | Body | Returns |
@@ -199,7 +209,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 |---|---|---|---|---|
 | `GET` | `/api/v1/relationships/tree` | The graph of everyone in my networks, or one of them, with generations relative to me. |  | `TreeView` |
 | `GET` | `/api/v1/relationships/search` | Relatives by name, including people outside my networks who opted in *and* have an authorised path to me. |  | list of `Discovery` |
-| `GET` | `/api/v1/relationships/with/{person_id}` | Relationship With |  | `Discovery` |
+| `GET` | `/api/v1/relationships/with/{person_id}` | One person's page: how we're related, whether we're friends, and which friends we share. |  | `Profile` |
 | `POST` | `/api/v1/relationships` | Add Relative | `AddRelative` | `PersonCard` |
 | `POST` | `/api/v1/relationships/{claim_id}/verify` | Only the two people described may confirm or dispute it; an admin may act for profiles without an account. |  | `Ok` |
 | `DELETE` | `/api/v1/relationships/{claim_id}` | Remove |  | `Ok` |
@@ -239,7 +249,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `PUT` | `/api/v1/users/me/languages` | Languages, and what may be done with this person's own messages so that relatives can follow them. | `LanguagesIn` | `LanguagesView` |
 | `GET` | `/api/v1/users/{user_id}` | Get User |  | `UserCard` |
 | `GET` | `/api/v1/privacy` | Get Privacy |  | `PrivacyView` |
-| `PUT` | `/api/v1/privacy` | Put Privacy | `PrivacyView` | `PrivacyView` |
+| `PUT` | `/api/v1/privacy` | Put Privacy | `PrivacyIn` | `PrivacyView` |
 | `GET` | `/api/v1/privacy/blocks` | Blocks |  | list of `UserCard` |
 | `PUT` | `/api/v1/privacy/blocks/{user_id}` | Block |  | `Ok` |
 | `DELETE` | `/api/v1/privacy/blocks/{user_id}` | Unblock |  | `Ok` |

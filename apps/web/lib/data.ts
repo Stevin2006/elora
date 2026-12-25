@@ -20,6 +20,9 @@ export const useConversations = () => useQuery({ queryKey: ["conversations"], qu
 export const useTree = (family?: string) => useQuery({
   queryKey: ["tree", family ?? "all"], queryFn: () => ok(api.GET("/api/v1/relationships/tree", { params: { query: { family_id: family } } })),
 });
+export const useFriends = () => useQuery({ queryKey: ["friends"], queryFn: () => ok(api.GET("/api/v1/friends")) });
+/** Whether someone is in one of my families. A friend isn't, so April's briefings and rehearsals don't apply to them. */
+export const useInFamily = (person?: string | null) => !!useTree().data?.nodes.some((n) => n.id === person);
 export const useNotifications = () => useQuery({ queryKey: ["notifications"], queryFn: () => ok(api.GET("/api/v1/notifications")) });
 export const useAprilStatus = () => useQuery({ queryKey: ["april", "status"], queryFn: () => ok(api.GET("/api/v1/april/status")), staleTime: 600_000 });
 export const useEvents = () => useQuery({ queryKey: ["events"], queryFn: () => ok(api.GET("/api/v1/events")) });

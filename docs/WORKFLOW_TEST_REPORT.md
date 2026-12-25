@@ -6,11 +6,11 @@
 
 | Check | Result |
 |---|---|
-| Backend | 144 passed |
+| Backend | 159 passed |
 | Security boundaries on the running stack | 28 passed |
-| Browser | 31 passed |
-| Android screens against the live API | 34 passed |
-| Shared packages | 28 passed |
+| Browser | 37 passed |
+| Android screens against the live API | 38 passed |
+| Shared packages | 34 passed |
 | Types, lint | Clean |
 | Android release build | Built, installed and used on an emulator |
 
@@ -77,3 +77,15 @@ Invented words between two fictional accounts, with a stock voice as the speaker
 | A 10-second English voice message to Tamil in a copy of the speaker's voice | After 4.5 s. Transcribed again, the audio said the same words. "Paatti" was heard as "Puti" |
 
 Not tried: a real person's voice, how alike the copy sounds to a relative, other languages, and the new Android screens on a phone.
+
+## Friends, 25 December 2026
+
+| Tried, with two people signed in at once | Result |
+|---|---|
+| Half a username finds nobody, the whole one does | Works |
+| Request arrives without reloading, is accepted, then a message and the call sheet | Works |
+| After unfriending, the next message is refused with the reason | Works |
+| A cousin in another family shows the tree between you and a shared friend | Works, on a computer and at phone width |
+| Declining, asking again within a month, blocking, under 18, deleted accounts | Works, through the API |
+
+The Android screens passed their automatic tests but haven't been looked at on a phone. Fault found on the way: each page load refreshed the session twice, so leaving a page quickly could sign someone out. Fixed.

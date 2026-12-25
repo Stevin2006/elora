@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .authz import is_blocked, member_ids
+from .authz import can_contact, member_ids
 from .errors import forbidden, invalid, not_found
 from .infra import enqueue, publish
 from .models import Conversation, ConversationMember, MediaAsset, Message, MessageAttachment, UserProfile
@@ -27,10 +27,10 @@ async def post_message(db: AsyncSession, conv: Conversation, sender: uuid.UUID |
     from . import translation
     from .april import reconnect
     started = time.perf_counter()
-    if sender and conv.type == "DIRECT":
+    if sender and conv.type == "DIRECT" and kind != "CALL":  # a call that already happened is still written down
         for other in await member_ids(db, conv.id):
-            if other != sender and await is_blocked(db, sender, other):
-                raise forbidden("You can't message this person")
+            if other != sender and not await can_contact(db, sender, other):
+                raise forbidden("You can't message this person. You need to be in a family together, or friends.")
     if sender and client_id and (existing := await find_by_client_id(db, sender, client_id)):
         if existing.conversation_id != conv.id:
             raise invalid("That message id was already used")

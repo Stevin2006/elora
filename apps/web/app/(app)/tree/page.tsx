@@ -58,7 +58,7 @@ function TreeView() {
   const fit = useCallback((duration: number) => { if (Number.isFinite(left) && window.innerWidth < 640) { void flow.setCenter(youX, youY - 60, { zoom: 0.72, duration }); } else if (Number.isFinite(left)) { const x = left; void flow.fitBounds({ x, y: -10, width: right - x, height: bottom + 20 }, { duration, padding: 0.05 }); } }, [flow, left, right, bottom, youX, youY]);
   return (
     <div className="relative flex h-[calc(100dvh-var(--top)-var(--dock))] flex-col">
-      <header className="z-10 flex flex-wrap items-center gap-2.5 px-4 py-3 sm:px-6 lg:pt-7">
+      <header className="z-10 flex flex-wrap items-center gap-2.5 px-4 py-3 sm:px-6 lg:pr-18 lg:pt-7">
         <h1 className="mr-auto text-[1.9rem] sm:text-[2.2rem]">{t("Family tree")}</h1>
         <div className="relative order-1 w-full sm:order-none sm:w-60"><Search className="absolute left-3.5 top-1/2 size-4.5 -translate-y-1/2 text-muted" aria-hidden /><input type="search" aria-label="Find someone in the tree" placeholder="Find someone" value={find} onChange={(e) => { setFind(e.target.value); setPicked(null); }} onKeyDown={(e) => { if (e.key === "Enter" && hits.size) setPicked([...hits][0]!); }} className="min-h-11 w-full rounded-control bg-sunken pl-10 pr-4 outline-none focus:ring-3 focus:ring-tint" /></div>
         <Select aria-label="Family" value={family} onChange={(e) => { setFamily(e.target.value); setPicked(null); }} className="w-auto max-w-44 max-sm:order-1 max-sm:min-w-0 max-sm:max-w-none max-sm:flex-1"><option value="">{t("All families")}</option>{families.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select>

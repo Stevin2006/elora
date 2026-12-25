@@ -6,6 +6,13 @@ export function identifierProblem(v: string): string | null {
   const p = s.replace(/[\s\-()]/g, "");
   return /^([6-9]\d{9}|\+[1-9]\d{7,14})$/.test(p) ? null : "Use a 10-digit Indian mobile number, or start with + and the country code";
 }
+export const tidyUsername = (v: string): string => v.trim().replace(/^@/, "").toLowerCase();
+export function usernameProblem(v: string): string | null {
+  const s = tidyUsername(v);
+  if (s.length < 3 || s.length > 30) return "Use 3 to 30 characters";
+  if (!/^[a-z]/.test(s)) return "Start with an English letter";
+  return /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/.test(s) ? null : "Use only English letters, numbers, dots and underscores";
+}
 export const passwordProblem = (v: string): string | null =>
   v.length < 10 ? "Use at least 10 characters" : v.length > 128 ? "Use at most 128 characters" : null;
 

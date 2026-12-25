@@ -7,6 +7,7 @@
 - **Not end-to-end encrypted.** April reads what people allow her to on the server.
 - **Tamil, Malayalam and Hindi wording hasn't been read by native speakers.** Menus, main screens and family words are translated; settings, help text and error messages are still in English.
 - **The safety phrase list is English.** April may miss someone describing harm in another language. Check the helpline numbers before release.
+- **Friends have no feed.** They can call and write, but there's no way to share a post with friends only.
 - No moderation screen, second sign-in step or virus scan.
 
 ## April

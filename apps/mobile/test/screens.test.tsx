@@ -27,7 +27,7 @@ async function until<R>(look: () => R | Promise<R>): Promise<R> {
 const see = (text: Find) => until(() => expect(screen.getAllByText(text).length).toBeGreaterThan(0));
 
 const SCREENS: [string, Find][] = [
-  ["/", /Good (morning|afternoon|evening), Ananya/], ["/roots", "Kamala Raghavan"], ["/april", "What would you like to remember?"], ["/messages", "Chats"], ["/profile", "Your posts"],
+  ["/", /Good (morning|afternoon|evening), Ananya/], ["/roots", "Kamala Raghavan"], ["/april", "What would you like to remember?"], ["/messages", "Chats"], ["/profile", "Your posts"], ["/friends", "Farah Siddiqui"],
   ["/messages/:chat", /people/], ["/messages/:direct", /./], ["/posts/:post", "Comments"], ["/people/:person", "How you're related"], ["/families", "Families"], ["/families/:family", "Invite"], ["/calls", "Calls"], ["/calls/:call", "What was said"],
   ["/heritage", "Stories"], ["/heritage/new", "Save story"], ["/heritage/:story", /Told by/], ["/events", "Calendar"], ["/notifications", "Alerts"], ["/search?q=kamala", "People"], ["/memories", "What April remembers"], ["/settings", "Where you're signed in"],
   ["/echo", "Your voice archive"], ["/rehearse", "Start rehearsing"], ["/reconnect", "Talk it through with April"], ["/april/voice", "Talk with April"], ["/join", "Open invitation"],
@@ -55,6 +55,21 @@ test("a translated message can be switched back to the original", async () => {
   await open("/messages/:kamala"); await see("Have you eaten?"); await see(/Translated from தமிழ்/);
   await act(async () => { fireEvent.press(screen.getAllByText("Show original").at(-1)!); });
   await see("சாப்பிட்டாயா?");
+});
+test("a friend request can be accepted and the friendship ended", async () => {
+  await open("/friends"); await see("Joel D'Souza");
+  await act(async () => { fireEvent.press(screen.getByText("Accept")); });
+  await until(() => expect(screen.queryByText("Accept")).toBeNull()); await see("Joel D'Souza");
+  const joel = (await ok(api.GET("/api/v1/friends"))).friends.find((f) => f.user.name === "Joel D'Souza")!; expect(joel).toBeTruthy();
+  await open(`/people/${joel.user.person_id}`); await see("Your friend"); await see("Message"); await see("@joel.dsouza");
+  await ok(api.DELETE("/api/v1/friends/{user_id}", { params: { path: { user_id: joel.user.id } } }));
+});
+test("a relative's page draws how we connect", async () => {
+  await open("/people/:person"); await see("How you're related"); await see("You"); await see(/^(parent|child|sibling|spouse)$/);
+});
+test("the theme can be switched from the top of Home", async () => {
+  await open("/"); await act(async () => { fireEvent.press(await until(() => screen.getByLabelText("Use dark theme"))); });
+  await act(async () => { fireEvent.press(await until(() => screen.getByLabelText("Use light theme"))); }); await until(() => screen.getByLabelText("Use dark theme"));
 });
 test("the profile offers the theme, and settings both languages", async () => {
   await open("/profile"); await see("Match my phone"); await see("Dark");

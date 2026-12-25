@@ -165,6 +165,9 @@ async def test_cross_network_discovery_needs_opt_in_and_grants_nothing(signup):
 async def test_hidden_people_and_private_edges_stay_hidden(signup):
     asha, meena, tara, anjali = await cross_network(signup, False)
     assert await asha.get("/relationships/search", q="anjali") == []
+    # Someone who knows her username may open her page, but it says nothing about the family.
+    assert (await asha.get(f"/relationships/with/{anjali.person}"))["relationships"] == []
+    await anjali.put("/privacy", {**await anjali.get("/privacy"), "findable": False})
     await asha.get(f"/relationships/with/{anjali.person}", expect=404)
     await anjali.put("/privacy", {**await anjali.get("/privacy"), "discoverable": True})
     await sql("update relationship_claims set visibility='PRIVATE' where to_person_id = :p", p=anjali.person)

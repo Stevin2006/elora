@@ -53,7 +53,7 @@ export default function AprilPage() {
   const fresh = () => { abort.current?.abort(); setSid(null); setLines([]); box.current?.focus(); };
   return (
     <div className="mx-auto flex h-[calc(100dvh-var(--top)-var(--dock))] max-w-[56rem] flex-col px-4 sm:px-6">
-      <header className="flex items-center gap-1 py-3 lg:pt-9"><h1 className="mr-auto flex items-center gap-3 text-[1.7rem]"><April size={36} state={busy ? "thinking" : "idle"} />{t("April")}</h1>
+      <header className="flex items-center gap-1 py-3 lg:pt-9 lg:max-[68.5rem]:pr-12"><h1 className="mr-auto flex items-center gap-3 text-[1.7rem]"><April size={36} state={busy ? "thinking" : "idle"} />{t("April")}</h1>
         {lines.length > 0 && <IconButton label="New conversation" icon={Plus} onClick={fresh} />}<IconButton label="Earlier conversations" icon={History} onClick={() => setHistory(true)} />
         <Link href="/april/voice" className={buttonClass("soft")}><AudioLines className="size-5" aria-hidden /><span className="max-sm:sr-only">Talk</span></Link></header>
       <SubNav className="shrink-0" />

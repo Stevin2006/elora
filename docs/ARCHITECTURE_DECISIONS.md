@@ -24,6 +24,11 @@
 | The author, not the reader, allows chat translation | Their words go to Sarvam. Off until they say yes, and separate from April reading the chat | A reader waits until the relative switches it on |
 | A translated voice message is spoken from a sample of that same message | No voice is enrolled or stored, and it can only repeat what the author just said, so no speaker check is needed | Each message sends its sample again; clips under a few seconds get a stock voice |
 | `sarvam-translate:v1` translates chats; `mayura:v1` recognises the language of English letters and handles Indian words typed in them | Sarvam's language detection takes Tamil typed in English letters for English. On six English sentences Mayura's casual mode got one wrong, Sarvam Translate none | English text costs two calls |
+| A friendship allows calling and writing, and nothing else | People asked for contact outside the family. Posts, the tree and April's briefings stay a family matter | Friends see each other's name, photo, bio and shared friends, not posts |
+| Direct chats and calls check for a shared family or a friendship each time | Before, two people who had once chatted could go on after one left the family | Unfriending or leaving closes the private chat for new messages; old ones stay readable |
+| People who aren't relatives are found only by the whole username. First usernames end in random digits | A search by name would let anyone browse strangers, and a bare first name could be guessed | You have to be told someone's username |
+| A declined request is kept for 30 days, and the sender isn't told | Asking again and again is a way to pester | The sender sees that they can't ask yet, if they try |
+| Only friends in common are shown, never a full list | A list of someone's friends says a lot about them | None |
 
 ## Changing the design safely
 

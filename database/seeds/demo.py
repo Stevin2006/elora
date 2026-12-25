@@ -38,6 +38,7 @@ from elora.models import (
     EventRsvp,
     FamilyEvent,
     FamilyNetwork,
+    Friendship,
     MediaAsset,
     Memory,
     MemorySource,
@@ -88,7 +89,12 @@ PEOPLE = {
     "anjali": ("Anjali Sharma", "FEMALE", date(1999, 4, 27), "hi-IN", "Marine biologist, Kochi.", True),
     "rohan": ("Rohan Sharma", "MALE", date(2003, 6, 18), None, "", False),
     "sarla": ("Sarla Sharma", "FEMALE", date(1946, 10, 9), None, "", False),
+    # Friends, in none of the families.
+    "farah": ("Farah Siddiqui", "FEMALE", date(1997, 12, 2), "en-IN", "Shares a studio wall with Ananya. Film cameras.", True),
+    "joel": ("Joel D'Souza", "MALE", date(1998, 2, 11), "en-IN", "Weekend cyclist, weekday accountant.", True),
 }
+FRIENDS = [("farah", "ananya", "ACCEPTED"), ("karthik", "farah", "ACCEPTED"), ("farah", "anjali", "ACCEPTED"),
+           ("joel", "ananya", "PENDING")]
 FAMILIES = {
     "iyer": ("Iyer Family", "Srirangam, Chennai and wherever Karthik is", "kamala", [
         "suresh", "raghavan", "radha", "ananya", "karthik", "venkat", "latha", "arjun", "meenakshi", "diya", "nila"], [
@@ -255,6 +261,10 @@ def ahead(days: int, hour: int, minute: int = 0) -> datetime:
     return (NOW + timedelta(days=days)).replace(hour=hour, minute=minute, second=0, microsecond=0)
 
 
+def username(name: str) -> str:
+    return name.lower().replace(" ", ".").replace("'", "")
+
+
 def email(key: str) -> str:
     return f"{key}@{CONFIG['domain']}"
 
@@ -281,11 +291,12 @@ class Seed:
             if account:
                 self.db.add(User(id=uid, email=email(key), password_hash=pw, email_verified_at=NOW, birth_date=born))
                 await self.db.flush()
-                profile = UserProfile(user_id=uid, display_name=name, bio=bio, preferred_language=lang, communication_language=lang,
+                profile = UserProfile(user_id=uid, display_name=name, username=username(name), bio=bio, preferred_language=lang, communication_language=lang,
                                       languages_chosen=True, onboarded=True)
                 self.db.add(profile)
                 self.db.add(ConsentRecord(subject_id=uid, scope="CHAT_TRANSLATION", purposes=["CHAT_TRANSLATION"], status="ACTIVE"))
-                self.db.add(PrivacySettings(user_id=uid, discoverable=key in ("ananya", "anjali", "deepa", "karthik")))
+                self.db.add(PrivacySettings(user_id=uid, findable=True,
+                                            discoverable=key in ("ananya", "anjali", "deepa", "karthik")))
                 self.u[key] = uid
                 if key in LOOKS:
                     await self.db.flush()
@@ -294,6 +305,11 @@ class Seed:
                             is_deceased=key == "madhavan")
             self.db.add(person)
             self.p[key] = person
+        await self.db.flush()
+
+    async def friends(self):
+        self.db.add_all([Friendship(id=uuid.uuid4(), requester_id=self.u[a], addressee_id=self.u[b], status=status,
+                                    responded_at=NOW if status == "ACCEPTED" else None) for a, b, status in FRIENDS])
         await self.db.flush()
 
     async def families(self):
@@ -651,6 +667,7 @@ async def main(reset: bool) -> int:
         seed = Seed(db)
         await seed.people()
         await seed.families()
+        await seed.friends()
         await seed.content()
         await db.commit()
     done = await drain()

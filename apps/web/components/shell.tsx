@@ -38,10 +38,12 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh lg:grid lg:grid-cols-[6.25rem_minmax(0,1fr)]">
       <a href="#main" className="sr-only z-50 rounded-control bg-fill px-4 py-2 text-on-primary focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
       <Rail path={path} me={me.data} />
-      <div className="flex min-h-dvh min-w-0 flex-col">
+      <div className="relative flex min-h-dvh min-w-0 flex-col">
         {/* An open chat takes the whole screen on a phone. */}
         <TopBar me={me.data} path={path} className={chatOpen ? "hidden" : undefined} />
         <Offline />
+        {/* An open chat has a bar across the top, which holds this button itself. */}
+        {!chatOpen && <ThemeButton className="absolute right-4 top-[2.1rem] z-10 max-lg:hidden" />}
         <main id="main" tabIndex={-1} className={cn("min-w-0 flex-1 pb-[var(--dock)] outline-none", chatOpen && "max-lg:pb-0")}>{children}</main>
       </div>
       <Tabbar path={path} className={chatOpen ? "hidden" : undefined} />
@@ -59,7 +61,7 @@ function TopBar({ me, path, className }: { path: string; me: { id: string; displ
     <header className={cn("sticky top-0 z-20 flex h-[var(--top)] items-center gap-0.5 bg-bg px-3 lg:hidden", className)}>
       <Link href="/" aria-label="Elora home" className="mr-auto rounded-control px-1"><Wordmark /></Link>
       {path !== "/search" && <Link href="/search" aria-label={t("Search")} className={link}><Search aria-hidden className="size-[1.4rem]" /></Link>}
-      <ThemeButton className={link} />
+      <ThemeButton />
       <Link href="/notifications" aria-label={news ? `Notifications, ${news} unread` : "Notifications"} className={link}><Bell aria-hidden className="size-[1.4rem]" />{news > 0 && <span className="absolute right-2.5 top-2.5 size-2.5 rounded-full bg-fill ring-2 ring-bg" />}</Link>
       <Link href="/profile" aria-label="Your profile" className="p-1"><Avatar id={me.id} name={me.display_name} url={me.avatar_url} size={34} /></Link>
     </header>

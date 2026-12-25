@@ -18,6 +18,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 
 - Permission lives in `elora/authz.py` as SQL predicates. Routers, search and April all use them. Never fetch first and filter afterwards, and never put a permission or consent rule in a prompt.
 - Being related grants nothing. Chat membership doesn't mean April may read it: that is `conversation_members.ai_consent`, per author.
+- Direct messages and calls need `authz.can_contact`: a shared family or an accepted friendship. A friend sees no posts, tree or briefings. Strangers are found by exact username only (`authz.profile_visible`).
 - Check consent with `consent.active()` at the moment of use; never cache it.
 - Two languages per person: `preferred_language` for menus (4), `communication_language` for April and chats (11). Chat translation is `elora/translation.py`; the author's consent decides, and it never opens a chat to April.
 - Kinship comes from `kinship/engine.py`, never from a model.

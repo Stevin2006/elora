@@ -149,7 +149,7 @@ export function Page({ title, back, actions, children, intro }: { title: string;
   const router = useRouter(), t = useT(), top = !!useSubs().now;
   return (
     <div className={cn("mx-auto w-full max-w-[56rem] px-4 pb-14 pt-3 sm:px-6 lg:pt-9")}>
-      <header className="mb-6 flex items-start gap-2">
+      <header className="mb-6 flex items-start gap-2 lg:max-[68.5rem]:pr-12">
         {back && (typeof back === "string" ? <Link href={back} aria-label="Back" className={cn("-ml-2 -mt-1 grid size-11 place-items-center rounded-full text-muted hover:bg-sunken", top && "lg:hidden")}><ChevronLeft aria-hidden /></Link>
           : <IconButton label="Back" icon={ChevronLeft} className="-ml-2 -mt-1" onClick={() => router.back()} />)}
         <div className="min-w-0 flex-1"><h1 className="text-[1.9rem] [overflow-wrap:anywhere] sm:text-[2.2rem]">{t(title)}</h1>{intro && <p className="mt-1.5 max-w-[60ch] text-muted">{intro}</p>}</div>

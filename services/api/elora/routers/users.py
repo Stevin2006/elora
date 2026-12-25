@@ -5,13 +5,14 @@ from zoneinfo import available_timezones
 
 from fastapi import APIRouter
 from pydantic import Field, field_validator
-from sqlalchemy import delete, inspect, select, update
+from sqlalchemy import delete, inspect, or_, select, update
+from sqlalchemy.exc import IntegrityError
 
 from ..april import briefing, provider
-from ..authz import is_blocked, shares_family
+from ..authz import can_contact, friend_pair
 from ..consent import active, revoke
 from ..deps import DB, Me
-from ..errors import ApiError, forbidden, invalid, not_found
+from ..errors import ApiError, conflict, forbidden, invalid, not_found
 from ..infra import audit, enqueue, publish
 from ..models import (
     AprilMessage,
@@ -23,6 +24,7 @@ from ..models import (
     Conversation,
     ConversationMember,
     FamilyMembership,
+    Friendship,
     MediaAsset,
     Memory,
     Message,
@@ -40,6 +42,7 @@ from ..models import (
 )
 from ..security import is_minor, now, verify_password
 from ..storage import presign_get
+from ..usernames import Username
 from ..views import Model, Ok, SpokenLanguage, UserCard, kin_lookup, user_cards
 
 router = APIRouter(tags=["users"])
@@ -52,6 +55,7 @@ class MeView(Model):
     email: str | None
     phone: str | None
     display_name: str
+    username: str
     bio: str
     gender: str
     birth_date: date | None
@@ -66,6 +70,7 @@ class MeView(Model):
 
 class ProfilePatch(Model):
     display_name: str | None = Field(None, min_length=1, max_length=80)
+    username: Username | None = None
     bio: str | None = Field(None, max_length=300)
     gender: Literal["MALE", "FEMALE", "OTHER", "UNSPECIFIED"] | None = None
     avatar_media_id: uuid.UUID | None = None
@@ -96,6 +101,7 @@ class LanguagesView(LanguagesIn):
 
 class PrivacyView(Model):
     discoverable: bool
+    findable: bool = Field(description="People who aren't relatives can find me by my username. Always off under 18")
     show_presence: bool
     read_receipts: bool
     ai_use_posts: bool
@@ -105,6 +111,10 @@ class PrivacyView(Model):
     max_nudges_per_day: int = Field(ge=0, le=20)
     quiet_start: int = Field(ge=0, le=23)
     quiet_end: int = Field(ge=0, le=23)
+
+
+class PrivacyIn(PrivacyView):
+    findable: bool | None = Field(None, description="Left as it is when missing")
 
 
 class DeviceIn(Model):
@@ -128,7 +138,7 @@ async def me_view(db: DB, user_id: uuid.UUID) -> MeView:
         .outerjoin(Person, Person.user_id == User.id)
         .outerjoin(MediaAsset, MediaAsset.id == UserProfile.avatar_media_id).where(User.id == user_id))).one()
     return MeView(id=u.id, person_id=person.id if person else None, email=u.email, phone=u.phone,
-                  display_name=p.display_name, bio=p.bio, gender=person.gender if person else "UNSPECIFIED",
+                  display_name=p.display_name, username=p.username, bio=p.bio, gender=person.gender if person else "UNSPECIFIED",
                   birth_date=u.birth_date, avatar_url=presign_get(media.thumb_key or media.object_key) if media else None,
                   preferred_language=p.preferred_language, communication_language=p.communication_language,
                   languages_chosen=p.languages_chosen, time_zone=p.time_zone, onboarded=p.onboarded,
@@ -153,8 +163,14 @@ async def patch_me(body: ProfilePatch, me: Me, db: DB):
         await enqueue(db, "graph.sync", {"kind": "person", "id": person.id})
     if "display_name" in data:
         person.display_name = data["display_name"]
+    if "username" in data and await db.scalar(select(UserProfile.user_id).where(
+            UserProfile.username == data["username"], UserProfile.user_id != me.id)):
+        raise conflict("Someone already uses that username. Try another.", "username_taken")
     if data:
-        await db.execute(update(UserProfile).where(UserProfile.user_id == me.id).values(**data))
+        try:
+            await db.execute(update(UserProfile).where(UserProfile.user_id == me.id).values(**data))
+        except IntegrityError as exc:  # taken a moment ago
+            raise conflict("Someone already uses that username. Try another.", "username_taken") from exc
     if "communication_language" in data:
         await enqueue(db, "messages.translate_recent", {"user_id": me.id})
     await db.commit()
@@ -207,7 +223,7 @@ async def put_languages(body: LanguagesIn, me: Me, db: DB):
 
 @router.get("/users/{user_id}", response_model=UserCard)
 async def get_user(user_id: uuid.UUID, me: Me, db: DB):
-    if user_id != me.id and (not await shares_family(db, me.id, user_id) or await is_blocked(db, me.id, user_id)):
+    if user_id != me.id and not await can_contact(db, me.id, user_id):
         raise not_found("Person")
     return (await user_cards(db, [user_id], await kin_lookup(db, me.id)))[user_id]
 
@@ -218,9 +234,11 @@ async def get_privacy(me: Me, db: DB):
 
 
 @router.put("/privacy", response_model=PrivacyView, tags=["privacy"])
-async def put_privacy(body: PrivacyView, me: Me, db: DB):
+async def put_privacy(body: PrivacyIn, me: Me, db: DB):
     row = await db.get(PrivacySettings, me.id)
-    changed = [k for k, v in body.model_dump().items() if getattr(row, k) != v]
+    if body.findable and not row.findable and is_minor((await db.get(User, me.id)).birth_date):
+        raise forbidden("This opens when you turn 18. You can still add friends by their username.")
+    changed = [k for k, v in body.model_dump(exclude_none=True).items() if getattr(row, k) != v]
     for k in changed:
         setattr(row, k, getattr(body, k))
     audit(db, me.id, "privacy.update", fields=changed)
@@ -240,6 +258,7 @@ async def block(user_id: uuid.UUID, me: Me, db: DB):
         raise not_found("Person")
     if not await db.get(UserBlock, (me.id, user_id)):
         db.add(UserBlock(blocker_id=me.id, blocked_id=user_id))
+        await db.execute(delete(Friendship).where(friend_pair(me.id, user_id)))
         audit(db, me.id, "user.block", "user", user_id)
         await db.commit()
     return Ok()
@@ -284,6 +303,7 @@ async def export_data(me: Me, db: DB) -> dict:
         "exported_at": now(), "account": (await me_view(db, me.id)).model_dump(),
         "privacy": _row(await db.get(PrivacySettings, me.id)),
         "families": await rows(FamilyMembership, FamilyMembership.user_id == me.id),
+        "friends": await rows(Friendship, or_(Friendship.requester_id == me.id, Friendship.addressee_id == me.id)),
         "posts": await rows(Post, Post.author_id == me.id),
         "comments": await rows(Comment, Comment.author_id == me.id),
         "messages": await rows(Message, Message.sender_id == me.id),

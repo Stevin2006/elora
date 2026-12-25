@@ -27,7 +27,7 @@ Someone can belong to several networks. A married couple often connects two.
 
 - Inside your networks you see the people and the non-private links.
 - Beyond them, you can find only people who turned **discoverable** on, along links that aren't private, and never unclaimed profiles.
-- Finding a cousin shows a name and how you're related. It doesn't open their posts, or allow a message or call, until you share a family.
+- Finding a cousin shows a name and how you're related. It doesn't open their posts, or allow a message or call, until you share a family or become friends.
 - If someone blocks you, they disappear from your paths.
 
 ## Neo4j

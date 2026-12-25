@@ -11,6 +11,10 @@ export type Tree = S["TreeView"];
 export type Edge = S["EdgeView"];
 export type Relationship = S["RelationshipView"];
 export type Discovery = S["Discovery"];
+export type Profile = S["Profile"];
+export type Friends = S["FriendsView"];
+export type FriendCard = S["FriendCard"];
+export type FriendState = Discovery["friendship"];
 export type Relation = S["AddRelative"]["relation"];
 export type Family = S["FamilyView"];
 export type FamilyMember = S["elora__routers__families__MemberView"];
@@ -57,6 +61,7 @@ export type LiveEvent =
   | { type: "message.new"; data: { conversation_id: string; message_id: string; seq: number; sender_id: string | null; client_id: string | null } }
   | { type: "message.changed"; data: { conversation_id: string; message_id: string } }
   | { type: "receipt" | "conversations.changed"; data: { conversation_id?: string; family_id?: string } }
+  | { type: "friends.changed"; data: Record<string, never> }
   | { type: "typing"; data: { conversation_id: string; user_id: string } }
   | { type: "call.incoming" | "call.changed"; data: { call_id: string; status?: string } }
   | { type: "feed.changed" | "post.changed"; data: { post_id: string } }

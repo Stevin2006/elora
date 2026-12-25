@@ -6,13 +6,13 @@ from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import and_, case, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .errors import invalid
 from .graph import viewer_graph
 from .kinship.labels import english, native
-from .models import MediaAsset, Person, PrivacySettings, UserProfile
+from .models import Friendship, MediaAsset, Person, PrivacySettings, UserProfile
 from .storage import presign_get
 
 
@@ -49,6 +49,7 @@ class PersonCard(Model):
     relationship: Kin | None = None
 
 
+FriendState = Literal["NONE", "REQUESTED", "INCOMING", "FRIENDS"]
 SpokenLanguage = Literal["en-IN", "hi-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN", "mr-IN", "gu-IN", "bn-IN", "pa-IN", "od-IN"]
 
 
@@ -97,8 +98,9 @@ class KinLookup:
         return self.person(p.id) if p else None
 
 
-async def kin_lookup(db: AsyncSession, user_id: uuid.UUID, cross_network: bool = False) -> KinLookup:
-    graph, people = await viewer_graph(db, user_id, cross_network=cross_network)
+async def kin_lookup(db: AsyncSession, user_id: uuid.UUID, cross_network: bool = False,
+                     friend: uuid.UUID | None = None) -> KinLookup:
+    graph, people = await viewer_graph(db, user_id, cross_network=cross_network, friend=friend)
     me = next((p.id for p in people.values() if p.user_id == user_id), None)
     lang = await db.scalar(select(UserProfile.preferred_language).where(UserProfile.user_id == user_id)) or "en-IN"
     return KinLookup(graph, people, me, lang)
@@ -124,6 +126,36 @@ async def person_cards(db: AsyncSession, people, kin: KinLookup | None = None) -
         gender=p.gender, birth_date=p.birth_date, is_deceased=p.is_deceased, claimed=p.user_id is not None,
         avatar_url=cards[p.user_id].avatar_url if p.user_id in cards else None,
         relationship=kin.person(p.id) if kin else None) for p in people}
+
+
+async def friend_states(db: AsyncSession, me: uuid.UUID, ids) -> dict[uuid.UUID, FriendState]:
+    """How each person stands with me. Someone I asked who said no simply reads as NONE."""
+    ids = [i for i in ids if i]
+    return {(f.addressee_id if f.requester_id == me else f.requester_id):
+            "FRIENDS" if f.status == "ACCEPTED" else "REQUESTED" if f.requester_id == me else "INCOMING"
+            for f in await db.scalars(select(Friendship).where(Friendship.status != "DECLINED", or_(
+                and_(Friendship.requester_id == me, Friendship.addressee_id.in_(ids)),
+                and_(Friendship.addressee_id == me, Friendship.requester_id.in_(ids)))))}
+
+
+def friend_ids(user_id: uuid.UUID):
+    return select(case((Friendship.requester_id == user_id, Friendship.addressee_id), else_=Friendship.requester_id)).where(
+        Friendship.status == "ACCEPTED", or_(Friendship.requester_id == user_id, Friendship.addressee_id == user_id))
+
+
+async def mutual_friends(db: AsyncSession, me: uuid.UUID, ids) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """Of each person's friends, only those who are also mine. Nobody's full list of friends is ever shown."""
+    ids, mine = {i for i in ids if i and i != me}, set(await db.scalars(friend_ids(me)))
+    out: dict[uuid.UUID, list[uuid.UUID]] = {}
+    if not ids or not mine:
+        return out
+    for f in await db.scalars(select(Friendship).where(Friendship.status == "ACCEPTED", or_(
+            and_(Friendship.requester_id.in_(ids), Friendship.addressee_id.in_(mine)),
+            and_(Friendship.addressee_id.in_(ids), Friendship.requester_id.in_(mine))))):
+        for them, common in ((f.requester_id, f.addressee_id), (f.addressee_id, f.requester_id)):
+            if them in ids and common in mine:
+                out.setdefault(them, []).append(common)
+    return out
 
 
 async def privacy(db: AsyncSession, user_id: uuid.UUID) -> PrivacySettings:

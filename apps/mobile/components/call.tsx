@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import { BackHandler, Pressable, Vibration, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { applyCall, declineCall, hangUp, joinCall, syncCall, toggleCamera, toggleMic, toggleSpeaker, useCall } from "@/lib/call";
-import { api, failed, ok, useBriefing } from "@/lib/data";
+import { api, failed, ok, useBriefing, useInFamily } from "@/lib/data";
 import { useLive } from "@/lib/live";
 import { BriefItems } from "./parts";
 import { Avatar, Button, Card, H, Row, Sheet, T, Toggle } from "./ui";
@@ -43,7 +43,7 @@ function InCall({ call, me }: { call: Call; me: Me }) {
   const { room, mic, camera, speaker, phase } = useCall(), edge = useSafeAreaInsets(), status = useStatus(call), [asking, setAsking] = useState(false), [topics, setTopics] = useState(true);
   useCall((s) => s.tick); useKeepAwake();
   useEffect(() => { const b = BackHandler.addEventListener("hardwareBackPress", () => { useCall.setState({ minimised: true }); return true; }); return () => b.remove(); }, []);
-  const others = call.participants.filter((p) => p.user.id !== me.id && ["JOINED", "RINGING"].includes(p.status)), direct = call.participants.length === 2 ? others[0]?.user : undefined, brief = useBriefing(direct?.person_id), rec = call.recording;
+  const others = call.participants.filter((p) => p.user.id !== me.id && ["JOINED", "RINGING"].includes(p.status)), direct = call.participants.length === 2 ? others[0]?.user : undefined, brief = useBriefing(useInFamily(direct?.person_id) ? direct?.person_id : null), rec = call.recording;
   return <View accessibilityViewIsModal style={[full, { paddingTop: edge.top, paddingBottom: edge.bottom + 14 }]}><StatusBar style="light" />
     <Row style={{ paddingHorizontal: 10 }}><Pressable accessibilityRole="button" accessibilityLabel="Minimise call" onPress={() => useCall.setState({ minimised: true })} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}><Minimize2 size={22} color="#fff" /></Pressable><View style={{ flex: 1 }}><T weight={600} lines={1} style={white}>{call.title}</T><T size={16} style={soft}>{status}</T></View>{rec.requested && <Row gap={7} style={{ backgroundColor: rec.active ? brand.hangUp : "rgba(255,255,255,.14)", borderRadius: 18, paddingHorizontal: 13, paddingVertical: 6 }}><Circle size={11} color="#fff" fill="#fff" /><T live size={15} weight={600} style={white}>{rec.active ? "Recording" : "Waiting for everyone"}</T></Row>}</Row>
     <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", padding: 10, gap: 10 }}>{others.map((p) => <Tile key={p.user.id} id={p.user.id} name={p.user.name} url={p.user.avatar_url} p={room?.remoteParticipants.get(p.user.id)} note={p.status === "RINGING" ? "Ringing" : undefined} half={others.length > 2} />)}{camera && room && <View style={{ position: "absolute", right: 20, bottom: 14, width: 104, height: 150 }}><Tile id={me.id} name="You" p={room.localParticipant} mirror half={false} /></View>}</View>

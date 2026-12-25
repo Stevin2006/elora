@@ -93,6 +93,8 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **family_networks**: `id` (key), `name`, `description`, `created_by` → users, `chat_history_policy`, `created_at`
 
+**friendships**: `id` (key), `requester_id` → users, `addressee_id` → users, `status`, `created_at`, `responded_at`
+
 **media_assets**: `id` (key), `owner_id` → users, `object_key`, `thumb_key`, `kind`, `content_type`, `file_name`, `size_bytes`, `width`, `height`, `duration_ms`, `description`, `status`, `created_at`
 
 **mediation_messages**: `id` (key), `session_id` → mediation_sessions, `author_id` → users, `body`, `created_at`
@@ -129,7 +131,7 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **posts**: `id` (key), `author_id` → users, `type`, `body`, `story_id` → stories, `created_at`, `edited_at`, `deleted_at`
 
-**privacy_settings**: `user_id` (key) → users, `discoverable`, `show_presence`, `read_receipts`, `ai_use_posts`, `emotion_adaptation`, `conflict_checkins`, `reminders_enabled`, `max_nudges_per_day`, `quiet_start`, `quiet_end`
+**privacy_settings**: `user_id` (key) → users, `discoverable`, `findable`, `show_presence`, `read_receipts`, `ai_use_posts`, `emotion_adaptation`, `conflict_checkins`, `reminders_enabled`, `max_nudges_per_day`, `quiet_start`, `quiet_end`
 
 **reactions**: `id` (key), `user_id` → users, `target_type`, `target_id`, `emoji`, `created_at`
 
@@ -163,7 +165,7 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **user_devices**: `id` (key), `user_id` → users, `platform`, `push_token`, `created_at`
 
-**user_profiles**: `user_id` (key) → users, `display_name`, `bio`, `avatar_media_id` → media_assets, `preferred_language`, `communication_language`, `languages_chosen`, `time_zone`, `onboarded`
+**user_profiles**: `user_id` (key) → users, `display_name`, `username`, `bio`, `avatar_media_id` → media_assets, `preferred_language`, `communication_language`, `languages_chosen`, `time_zone`, `onboarded`
 
 **users**: `id` (key), `email`, `phone`, `password_hash`, `email_verified_at`, `phone_verified_at`, `birth_date`, `status`, `created_at`
 

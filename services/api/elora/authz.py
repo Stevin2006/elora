@@ -16,11 +16,14 @@ from .models import (
     ConversationMember,
     FamilyEvent,
     FamilyMembership,
+    Friendship,
     Message,
     Person,
     Post,
     PostAudience,
+    PrivacySettings,
     Story,
+    User,
     UserBlock,
 )
 
@@ -118,6 +121,33 @@ async def shares_family(db: AsyncSession, a: uuid.UUID, b: uuid.UUID) -> bool:
     return bool(await db.scalar(select(FamilyMembership.id).where(
         FamilyMembership.user_id == b, FamilyMembership.status == "ACTIVE",
         FamilyMembership.family_network_id.in_(family_ids(a))).limit(1)))
+
+
+def friend_pair(a, b, f=Friendship) -> ColumnElement[bool]:
+    return or_(and_(f.requester_id == a, f.addressee_id == b), and_(f.requester_id == b, f.addressee_id == a))
+
+
+async def are_friends(db: AsyncSession, a: uuid.UUID, b: uuid.UUID) -> bool:
+    return bool(await db.scalar(select(Friendship.id).where(friend_pair(a, b), Friendship.status == "ACCEPTED")))
+
+
+async def can_contact(db: AsyncSession, a: uuid.UUID, b: uuid.UUID) -> bool:
+    """Calling and writing need a shared family or a friendship. Being related through the tree isn't enough."""
+    return (await shares_family(db, a, b) or await are_friends(db, a, b)) and not await is_blocked(db, a, b)
+
+
+def profile_visible(user_id: uuid.UUID) -> ColumnElement[bool]:
+    """A Person outside my families whose name, photo and bio I may open: they let strangers find them by username,
+    or there is a friendship or an open request between us."""
+    u, p, f = aliased(User), aliased(PrivacySettings), aliased(Friendship)
+    return and_(
+        exists().where(u.id == Person.user_id, u.status == "ACTIVE", p.user_id == u.id,
+                       or_(u.email_verified_at.is_not(None), u.phone_verified_at.is_not(None)),
+                       or_(p.findable, exists().where(friend_pair(user_id, u.id, f), f.status != "DECLINED"),
+                           Person.id.in_(select(FamilyMembership.person_id).where(
+                               FamilyMembership.status == "ACTIVE",
+                               FamilyMembership.family_network_id.in_(family_ids(user_id)))))),
+        not_blocked(user_id, Person.user_id))
 
 
 def person_visible(user_id: uuid.UUID) -> ColumnElement[bool]:

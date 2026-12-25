@@ -1,0 +1,34 @@
+import type { Discovery } from "@elora/shared-types";
+
+/** Sizes for the small tree that shows how two people connect. `top` is where each photo's middle sits. */
+export const LINK = { w: 96, h: 116, top: 40, face: 46 };
+type Step = { step?: string | null };
+const RISE: Record<string, number> = { parent: -1, child: 1 };
+
+/** Places a path of relatives like a family tree: parents a row up, children a row down, brothers, sisters and couples side by side. */
+export function connection(path: readonly Step[]) {
+  let row = 0;
+  const rows = path.map((s, i) => (i ? (row += RISE[s.step ?? ""] ?? 0) : 0)), first = Math.min(0, ...rows);
+  const at = rows.map((r, i) => ({ x: i * LINK.w + LINK.w / 2, y: (r - first) * LINK.h + LINK.top }));
+  const lines = path.slice(1).map(({ step }, i) => {
+    const a = at[i]!, b = at[i + 1]!, roof = a.y - LINK.face / 2 - 12;
+    const d = step === "parent" ? `M${a.x} ${a.y}V${b.y}H${b.x}` : step === "child" ? `M${a.x} ${a.y}H${b.x}V${b.y}`
+      : step === "sibling" ? `M${a.x} ${a.y}V${roof}H${b.x}V${b.y}` : `M${a.x} ${a.y}H${b.x}`;
+    return { d, couple: step === "spouse" ? { x: (a.x + b.x) / 2, y: a.y } : null };
+  });
+  return { width: path.length * LINK.w, height: (Math.max(0, ...rows) - first + 1) * LINK.h, at, lines };
+}
+
+/** One line on who someone is to me, for lists of people. */
+export function standing(d: Pick<Discovery, "relationships" | "in_my_networks" | "friendship" | "username">): string {
+  if (d.relationships[0]) return `Your ${d.relationships[0].label}`;
+  if (d.in_my_networks) return "In your family";
+  return `${d.username ? `@${d.username}` : ""}${d.friendship === "FRIENDS" ? " · Your friend" : ""}`;
+}
+export const mutuals = (n: number) => (n ? `${n} mutual friend${n === 1 ? "" : "s"}` : "");
+/** Names a few shared friends: "Asha, Bala and 3 others". */
+export function mutualNames(names: readonly string[]): string {
+  const few = names.slice(0, names.length > 3 ? 2 : 3).map((n) => n.split(" ")[0]!), rest = names.length - few.length;
+  if (rest) return `${few.join(", ")} and ${rest} others`;
+  return few.length > 1 ? `${few.slice(0, -1).join(", ")} and ${few.at(-1)}` : few[0] ?? "";
+}

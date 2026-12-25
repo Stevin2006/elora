@@ -1,17 +1,19 @@
 import { brand } from "@elora/design-tokens";
 import { problem } from "@/lib/problem";
-import { ago, duration, sentence } from "@elora/core";
+import { ago, connection, duration, LINK, sentence } from "@elora/core";
 import type { Emoji, Media, PersonCard, Proposal, Relationship, Source } from "@elora/shared-types";
 import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
 import { Image } from "expo-image";
 import { useRouter, type Href } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { AlarmClock, BadgeCheck, Check, ChevronDown, ChevronRight, Drama, FileText, MessageCircle, Mic, Pause, Phone, Play, RotateCcw, Send, SmilePlus, Square } from "lucide-react-native";
+import { AlarmClock, BadgeCheck, Check, ChevronDown, Drama, FileText, MessageCircle, Mic, Pause, Phone, Play, RotateCcw, Send, SmilePlus, Square } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { api, ok, openDirect, toast, useAct, useBriefing, useMe, useTree, type Picked, useT } from "@/lib/data";
+import { api, ok, openDirect, toast, useAct, useBriefing, useMe, useTree, type Picked, useT, useInFamily } from "@/lib/data";
 import { randomId } from "@/lib/id";
 import { startCall } from "@/lib/call";
+import Svg, { Path as Line } from "react-native-svg";
+import { Flower } from "./garland";
 import { Sparkle } from "./marks";
 import { Avatar, Button, Card, DateField, Field, H, IconBtn, Input, Loaded, Row, Sheet, Skeleton, T, useC } from "./ui";
 import { Video as VideoIcon } from "lucide-react-native";
@@ -76,10 +78,12 @@ export function Recorder({ value, onChange, max }: { value: Picked | null; onCha
   return m.recording ? <Row style={{ backgroundColor: c.sunken, borderRadius: 18, padding: 12 }}><View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.error, transform: [{ scale: 1 + m.level * 0.8 }], marginLeft: 8 }} /><T style={{ flex: 1 }}>{duration(m.seconds)}</T><Button small icon={Square} title="Stop" onPress={async () => onChange(await m.stop())} /></Row> : <Button tone="soft" icon={Mic} title="Record" onPress={m.start} />;
 }
 
-/** How two people connect, step by step, so the label can be checked rather than trusted. */
+/** How two people connect, drawn as the small piece of family tree between them, so the label can be checked rather than trusted. */
 export function Path({ r }: { r: Relationship }) {
-  const c = useC();
-  return <View style={{ gap: 11 }}><T>{r.explanation}{r.native_label ? ` · ${r.native_label}` : ""}</T><View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", rowGap: 10 }}>{r.path.map((s, i) => <Row key={s.person.id} gap={3}>{i > 0 && <ChevronRight size={17} color={c.muted} />}<View style={{ alignItems: "center", minWidth: 62 }}><Avatar id={s.person.id} name={s.person.name} url={s.person.avatar_url} size={46} faded={s.person.is_deceased} /><T size={15} weight={600}>{i === 0 ? "You" : s.person.name.split(" ")[0]}</T>{!!s.step && <T size={14.5} color="muted">{s.step}</T>}</View></Row>)}</View>
+  const c = useC(), t = useT(), router = useRouter(), tree = connection(r.path);
+  return <View style={{ gap: 11 }}><T>{r.explanation}{r.native_label ? ` · ${r.native_label}` : ""}</T><ScrollView horizontal showsHorizontalScrollIndicator={false}><View style={{ width: tree.width, height: tree.height + 14 }}>
+    <Svg width={tree.width} height={tree.height} style={{ position: "absolute" }} pointerEvents="none">{tree.lines.map((l, i) => <Line key={i} d={l.d} fill="none" stroke={l.couple ? brand.turmeric : c.fill} strokeWidth={l.couple ? 3 : 2.5} strokeLinejoin="round" />)}{tree.lines.map((l, i) => l.couple && <Flower key={`f${i}`} x={l.couple.x} y={l.couple.y} size={16} />)}</Svg>
+    {r.path.map((s, i) => { const at = tree.at[i]!; return <Pressable key={s.person.id} accessibilityRole="link" onPress={() => router.push(go(i ? `/people/${s.person.id}` : "/profile"))} style={{ position: "absolute", left: at.x - LINK.w / 2, top: at.y - LINK.face / 2 - 3, width: LINK.w, alignItems: "center" }}><View style={{ borderRadius: 40, borderWidth: 3, borderColor: c.surface, backgroundColor: c.surface }}><Avatar id={s.person.id} name={s.person.name} url={s.person.avatar_url} size={LINK.face} faded={s.person.is_deceased} /></View><T size={15} weight={600} lines={1}>{i === 0 ? t("You") : s.person.name.split(" ")[0]}</T>{!!s.step && <T size={14.5} color="muted">{s.step}</T>}</Pressable>; })}</View></ScrollView>
     {r.verified && <Row gap={6}><BadgeCheck size={18} color={c.success} /><T size={15} color="muted">Every step confirmed by family</T></Row>}</View>;
 }
 
@@ -89,9 +93,9 @@ export function BriefItems({ person, compact }: { person?: string | null; compac
 }
 /** Opens the private briefing first; calling is always one tap away. */
 export function CallSheet({ open, onClose, user, conversation, title }: { open: boolean; onClose: () => void; user?: { id: string; name: string; person_id?: string | null }; conversation?: string; title?: string }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), family = useInFamily(user?.person_id);
   const call = async (kind: "AUDIO" | "VIDEO") => { setBusy(true); try { const id = conversation ?? (await openDirect(user!.id)).id; onClose(); await startCall(id, kind); } catch { problem("The call couldn't start. Try again."); } finally { setBusy(false); } };
-  return <Sheet open={open} onClose={onClose} title={`Call ${user?.name ?? title}`}>{open && user?.person_id && <Card tone="tint"><Row gap={9}><Sparkle size={26} /><H size={18}>Before you call</H></Row><BriefItems person={user.person_id} /><T size={15} color="muted">Only you can see this.</T></Card>}<Button icon={Phone} title="Voice call" busy={busy} onPress={() => call("AUDIO")} /><Button icon={VideoIcon} tone="soft" title="Video call" disabled={busy} onPress={() => call("VIDEO")} /></Sheet>;
+  return <Sheet open={open} onClose={onClose} title={`Call ${user?.name ?? title}`}>{open && family && user?.person_id && <Card tone="tint"><Row gap={9}><Sparkle size={26} /><H size={18}>Before you call</H></Row><BriefItems person={user.person_id} /><T size={15} color="muted">Only you can see this.</T></Card>}<Button icon={Phone} title="Voice call" busy={busy} onPress={() => call("AUDIO")} /><Button icon={VideoIcon} tone="soft" title="Video call" disabled={busy} onPress={() => call("VIDEO")} /></Sheet>;
 }
 export function PersonActions({ person }: { person: PersonCard }) {
   const me = useMe().data, router = useRouter(), [calling, setCalling] = useState(false), chat = useAct(() => openDirect(person.user_id!), { refresh: [["conversations"]], onDone: (c) => router.push(go(`/messages/${c.id}`)) });

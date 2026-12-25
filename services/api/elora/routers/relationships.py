@@ -6,15 +6,28 @@ from fastapi import APIRouter, Query
 from pydantic import Field
 from sqlalchemy import func, select
 
-from ..authz import require_family
+from ..authz import are_friends, can_contact, profile_visible, require_family
 from ..deps import DB, Me
 from ..errors import ApiError, forbidden, invalid, not_found
 from ..graph import viewer_graph
-from ..infra import audit, enqueue
+from ..infra import audit, enqueue, rate_limit
 from ..kinship.engine import Edge, FamilyGraph, Node
 from ..kinship.labels import english, explain, native
-from ..models import FamilyMembership, Person, RelationshipClaim
-from ..views import KinLookup, Model, Ok, PersonCard, kin_lookup, person_cards
+from ..models import FamilyMembership, Person, RelationshipClaim, UserProfile
+from ..views import (
+    FriendState,
+    KinLookup,
+    Model,
+    Ok,
+    PersonCard,
+    UserCard,
+    friend_ids,
+    friend_states,
+    kin_lookup,
+    mutual_friends,
+    person_cards,
+    user_cards,
+)
 
 router = APIRouter(prefix="/relationships", tags=["relationships"])
 
@@ -108,6 +121,15 @@ class Discovery(Model):
     person: PersonCard
     in_my_networks: bool
     relationships: list[RelationshipView]
+    username: str | None = None
+    friendship: FriendState = "NONE"
+
+
+class Profile(Discovery):
+    bio: str = ""
+    can_contact: bool = Field(False, description="I may call and write: we share a family, or we're friends")
+    can_ask: bool = Field(False, description="I may send a friend request")
+    mutual_friends: list[UserCard] = []
 
 
 STEP_WORD = {"U": "parent", "D": "child", "S": "sibling", "P": "spouse"}
@@ -167,10 +189,14 @@ async def tree(me: Me, db: DB, family_id: uuid.UUID | None = None):
 
 @router.get("/search", response_model=list[Discovery])
 async def search(me: Me, db: DB, q: str = Query(min_length=2, max_length=60)):
-    """Relatives by name, including people outside my networks who opted in *and* have an authorised path to me."""
+    """Relatives by name, including people outside my networks who opted in *and* have an authorised path to me.
+    Friends by name or username. Anyone else only by their exact username, and only if they allow it."""
+    await rate_limit(f"people-search:{me.id}", 90, 60)
     kin = await kin_lookup(db, me.id, cross_network=True)
     _, own = await viewer_graph(db, me.id)
-    needle = q.casefold().strip()
+    needle = q.casefold().strip().removeprefix("@")
+    if len(needle) < 2:
+        return []
     out = []
     for p in kin.people.values():
         if needle not in p.display_name.casefold() or p.user_id == me.id:
@@ -183,22 +209,55 @@ async def search(me: Me, db: DB, q: str = Query(min_length=2, max_length=60)):
             card.birth_date = None
         out.append(Discovery(person=card, in_my_networks=p.id in own, relationships=rels))
     out.sort(key=lambda d: (not d.in_my_networks, d.person.name))
-    return out[:20]
+    out = out[:20]
+    seen = {d.person.id for d in out}
+    others = [(p, name) for p, name in await db.execute(select(Person, UserProfile.username).join(
+        UserProfile, UserProfile.user_id == Person.user_id).where(
+        Person.user_id != me.id, profile_visible(me.id), Person.id.not_in(seen),
+        (UserProfile.username == needle) | (Person.user_id.in_(friend_ids(me.id)) & (
+            UserProfile.display_name.icontains(needle, autoescape=True)
+            | UserProfile.username.startswith(needle, autoescape=True)))).limit(20))]
+    cards = await person_cards(db, [p for p, _ in others], kin)
+    for p, name in others:
+        cards[p.id].birth_date = cards[p.id].birth_date if p.id in own else None
+        found = Discovery(person=cards[p.id], in_my_networks=p.id in own, relationships=await _describe(db, kin, p.id)
+                          if p.id in kin.people else [], username=name)
+        out = [found, *out] if name == needle else [*out, found]
+    users = [d.person.user_id for d in out if d.person.user_id]
+    names = dict((await db.execute(select(UserProfile.user_id, UserProfile.username).join(
+        Person, Person.user_id == UserProfile.user_id).where(Person.user_id.in_(users), profile_visible(me.id)))).all())
+    states = await friend_states(db, me.id, users)
+    for d in out:
+        d.username, d.friendship = names.get(d.person.user_id), states.get(d.person.user_id, "NONE")
+    return out
 
 
-@router.get("/with/{person_id}", response_model=Discovery)
+@router.get("/with/{person_id}", response_model=Profile)
 async def relationship_with(person_id: uuid.UUID, me: Me, db: DB):
-    kin = await kin_lookup(db, me.id, cross_network=True)
+    """One person's page: how we're related, whether we're friends, and which friends we share."""
+    known = await db.scalar(select(Person).where(Person.id == person_id, profile_visible(me.id)))
+    friends = bool(known) and await are_friends(db, me.id, known.user_id)
+    kin = await kin_lookup(db, me.id, cross_network=True, friend=known.user_id if friends else None)
     _, own = await viewer_graph(db, me.id)
-    if person_id not in kin.people:
-        raise not_found("Relative")
-    rels = await _describe(db, kin, person_id)
-    if person_id not in own and not rels:
-        raise not_found("Relative")
-    card = (await person_cards(db, [kin.people[person_id]], kin))[person_id]
+    if person_id not in kin.people and not known:
+        raise not_found("Person")
+    rels = await _describe(db, kin, person_id) if person_id in kin.people else []
+    if person_id not in own and not rels and not known:
+        raise not_found("Person")
+    card = (await person_cards(db, [known or kin.people[person_id]], kin))[person_id]
     if person_id not in own:
         card.birth_date = None
-    return Discovery(person=card, in_my_networks=person_id in own, relationships=rels)
+    out = Profile(person=card, in_my_networks=person_id in own, relationships=rels)
+    if (user := card.user_id) and user != me.id:
+        profile = await db.get(UserProfile, user)
+        if known:  # a relative who can only be found through the tree keeps these to themselves
+            out.username, out.bio = profile.username, profile.bio
+        out.friendship = (await friend_states(db, me.id, [user])).get(user, "NONE")
+        out.can_contact = await can_contact(db, me.id, user)
+        out.can_ask = out.friendship == "NONE"
+        shared = await mutual_friends(db, me.id, [user]) if known else {}
+        out.mutual_friends = sorted((await user_cards(db, shared.get(user, []))).values(), key=lambda c: c.name)
+    return out
 
 
 async def _family_graph(db: DB, family_id: uuid.UUID) -> FamilyGraph:

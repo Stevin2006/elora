@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { API, expect, problems, settle, signedIn, test } from "../fixtures";
 const SHOTS = process.env.E2E_SHOTS;
-const FIXED = ["/", "/tree", "/families", "/search", "/messages", "/calls", "/april", "/april/voice", "/memories", "/heritage", "/heritage/new", "/echo", "/rehearse", "/reconnect", "/events", "/notifications", "/profile", "/settings", "/saved", "/tree/discover", "/april/reminders", ...["families?view=invitations", "tree?view=members", "heritage?view=timeline", "echo?view=profiles", "echo?view=consent", "events?view=calendar", "settings?view=privacy", "settings?view=security", "settings?view=consent", "settings?view=language", "settings?view=notifications"].map((p) => `/${p}`)];
+const FIXED = ["/", "/tree", "/families", "/search", "/messages", "/calls", "/april", "/april/voice", "/memories", "/heritage", "/heritage/new", "/echo", "/rehearse", "/reconnect", "/events", "/notifications", "/profile", "/friends", "/settings", "/saved", "/tree/discover", "/april/reminders", ...["families?view=invitations", "tree?view=members", "heritage?view=timeline", "echo?view=profiles", "echo?view=consent", "events?view=calendar", "settings?view=privacy", "settings?view=security", "settings?view=consent", "settings?view=language", "settings?view=notifications"].map((p) => `/${p}`)];
 async function details(page: Page): Promise<string[]> {
   const res = page.waitForResponse((r) => r.url().includes("/session/refresh") && r.ok());
   await page.goto("/"); const { access_token } = await (await res).json();

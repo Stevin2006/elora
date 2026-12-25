@@ -1160,6 +1160,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/friends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Friends */
+        get: operations["list_friends_api_v1_friends_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friends/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Ask
+         * @description Sends a request, or accepts the one they already sent.
+         */
+        put: operations["ask_api_v1_friends__user_id__put"];
+        post?: never;
+        /**
+         * Remove
+         * @description Ends a friendship, or takes back a request. A declined request stays on record, so it can't be sent again at once.
+         */
+        delete: operations["remove_api_v1_friends__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friends/{user_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept */
+        post: operations["accept_api_v1_friends__user_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friends/{user_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline
+         * @description They aren't told.
+         */
+        post: operations["decline_api_v1_friends__user_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/{media_id}": {
         parameters: {
             query?: never;
@@ -1816,6 +1894,7 @@ export interface paths {
         /**
          * Search
          * @description Relatives by name, including people outside my networks who opted in *and* have an authorised path to me.
+         *     Friends by name or username. Anyone else only by their exact username, and only if they allow it.
          */
         get: operations["search_api_v1_relationships_search_get"];
         put?: never;
@@ -1853,7 +1932,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Relationship With */
+        /**
+         * Relationship With
+         * @description One person's page: how we're related, whether we're friends, and which friends we share.
+         */
         get: operations["relationship_with_api_v1_relationships_with__person_id__get"];
         put?: never;
         post?: never;
@@ -2836,11 +2918,19 @@ export interface components {
         };
         /** Discovery */
         Discovery: {
+            /**
+             * Friendship
+             * @default NONE
+             * @enum {string}
+             */
+            friendship: "NONE" | "REQUESTED" | "INCOMING" | "FRIENDS";
             /** In My Networks */
             in_my_networks: boolean;
             person: components["schemas"]["PersonCard"];
             /** Relationships */
             relationships: components["schemas"]["RelationshipView"][];
+            /** Username */
+            username?: string | null;
         };
         /** EdgeView */
         EdgeView: {
@@ -3138,6 +3228,36 @@ export interface components {
             items: components["schemas"]["PostView"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** FriendCard */
+        FriendCard: {
+            /** Mutual Count */
+            mutual_count: number;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            user: components["schemas"]["UserCard"];
+            /** Username */
+            username: string;
+        };
+        /** FriendStateView */
+        FriendStateView: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "NONE" | "REQUESTED" | "INCOMING" | "FRIENDS";
+        };
+        /** FriendsView */
+        FriendsView: {
+            /** Friends */
+            friends: components["schemas"]["FriendCard"][];
+            /** Incoming */
+            incoming: components["schemas"]["FriendCard"][];
+            /** Outgoing */
+            outgoing: components["schemas"]["FriendCard"][];
         };
         /**
          * GrantIn
@@ -3650,6 +3770,8 @@ export interface components {
             preferred_language: "en-IN" | "ta-IN" | "ml-IN" | "hi-IN";
             /** Time Zone */
             time_zone: string;
+            /** Username */
+            username: string;
         };
         /** Near */
         Near: {
@@ -3883,8 +4005,8 @@ export interface components {
              */
             nudges: boolean;
         };
-        /** PrivacyView */
-        PrivacyView: {
+        /** PrivacyIn */
+        PrivacyIn: {
             /** Ai Use Posts */
             ai_use_posts: boolean;
             /** Conflict Checkins */
@@ -3893,6 +4015,11 @@ export interface components {
             discoverable: boolean;
             /** Emotion Adaptation */
             emotion_adaptation: boolean;
+            /**
+             * Findable
+             * @description Left as it is when missing
+             */
+            findable?: boolean | null;
             /** Max Nudges Per Day */
             max_nudges_per_day: number;
             /** Quiet End */
@@ -3905,6 +4032,72 @@ export interface components {
             reminders_enabled: boolean;
             /** Show Presence */
             show_presence: boolean;
+        };
+        /** PrivacyView */
+        PrivacyView: {
+            /** Ai Use Posts */
+            ai_use_posts: boolean;
+            /** Conflict Checkins */
+            conflict_checkins: boolean;
+            /** Discoverable */
+            discoverable: boolean;
+            /** Emotion Adaptation */
+            emotion_adaptation: boolean;
+            /**
+             * Findable
+             * @description People who aren't relatives can find me by my username. Always off under 18
+             */
+            findable: boolean;
+            /** Max Nudges Per Day */
+            max_nudges_per_day: number;
+            /** Quiet End */
+            quiet_end: number;
+            /** Quiet Start */
+            quiet_start: number;
+            /** Read Receipts */
+            read_receipts: boolean;
+            /** Reminders Enabled */
+            reminders_enabled: boolean;
+            /** Show Presence */
+            show_presence: boolean;
+        };
+        /** Profile */
+        Profile: {
+            /**
+             * Bio
+             * @default
+             */
+            bio: string;
+            /**
+             * Can Ask
+             * @description I may send a friend request
+             * @default false
+             */
+            can_ask: boolean;
+            /**
+             * Can Contact
+             * @description I may call and write: we share a family, or we're friends
+             * @default false
+             */
+            can_contact: boolean;
+            /**
+             * Friendship
+             * @default NONE
+             * @enum {string}
+             */
+            friendship: "NONE" | "REQUESTED" | "INCOMING" | "FRIENDS";
+            /** In My Networks */
+            in_my_networks: boolean;
+            /**
+             * Mutual Friends
+             * @default []
+             */
+            mutual_friends: components["schemas"]["UserCard"][];
+            person: components["schemas"]["PersonCard"];
+            /** Relationships */
+            relationships: components["schemas"]["RelationshipView"][];
+            /** Username */
+            username?: string | null;
         };
         /** ProfilePatch */
         ProfilePatch: {
@@ -3924,6 +4117,8 @@ export interface components {
             preferred_language?: ("en-IN" | "ta-IN" | "ml-IN" | "hi-IN") | null;
             /** Time Zone */
             time_zone?: string | null;
+            /** Username */
+            username?: string | null;
         };
         /**
          * Proposal
@@ -6960,6 +7155,150 @@ export interface operations {
             };
         };
     };
+    list_friends_api_v1_friends_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendsView"];
+                };
+            };
+        };
+    };
+    ask_api_v1_friends__user_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendStateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_api_v1_friends__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_api_v1_friends__user_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendStateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_api_v1_friends__user_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendStateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_media_api_v1_media__media_id__get: {
         parameters: {
             query?: never;
@@ -8161,7 +8500,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PrivacyView"];
+                "application/json": components["schemas"]["PrivacyIn"];
             };
         };
         responses: {
@@ -8465,7 +8804,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Discovery"];
+                    "application/json": components["schemas"]["Profile"];
                 };
             };
             /** @description Validation Error */

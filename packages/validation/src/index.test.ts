@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { birthDateProblem, fileProblem, identifierProblem, MB, passwordProblem } from "./index";
+import { tidyUsername, usernameProblem, birthDateProblem, fileProblem, identifierProblem, MB, passwordProblem } from "./index";
 
 test("identifiers", () => {
   for (const good of ["a@b.co", "98765 43210", "+91 98765-43210", "+14155550123"]) expect(identifierProblem(good)).toBeNull();
@@ -18,4 +18,10 @@ test("files", () => {
   expect(fileProblem("audio/webm;codecs=opus", MB)).toBeNull();
   expect(fileProblem("image/svg+xml", 10)).not.toBeNull();
   expect(fileProblem("image/png", 16 * MB)).toContain("15 MB");
+});
+
+test("checks usernames the way the API does", () => {
+  for (const ok of ["asha", "@Asha.Rao_1", "a_b", "abc.12345"]) expect(usernameProblem(ok)).toBeNull();
+  for (const bad of ["ab", "9lives", "two..dots", "ends.", "sp ace", "நந்தினி", "x".repeat(31)]) expect(usernameProblem(bad)).toBeTruthy();
+  expect(tidyUsername(" @Asha ")).toBe("asha");
 });

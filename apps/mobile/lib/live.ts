@@ -47,6 +47,7 @@ export function startLive(me: string) {
         case "message.changed": refresh(["messages", e.data.conversation_id], ["conversations"]); break;
         case "receipt": refresh(["messages", e.data.conversation_id]); break;
         case "conversations.changed": refresh(["conversations"]); break;
+        case "friends.changed": refresh(["friends"], ["person"], ["search", "people"], ["conversations"], ["notifications"]); break;
         case "typing": useLive.setState((s) => ({ typing: { ...s.typing, [e.data.conversation_id]: { ...s.typing[e.data.conversation_id], [e.data.user_id]: Date.now() } } })); break;
         case "call.incoming": case "call.changed": useLive.setState((s) => ({ call: { id: e.data.call_id, n: (s.call?.n ?? 0) + 1 } })); refresh(["calls"], ["call", e.data.call_id]); break;
         case "feed.changed": refresh(["feed"]); break;

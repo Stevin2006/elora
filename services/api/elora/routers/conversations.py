@@ -9,12 +9,11 @@ from sqlalchemy.dialects.postgresql import insert
 
 from .. import translation
 from ..authz import (
-    is_blocked,
+    can_contact,
     member_ids,
     message_visible,
     require_family,
     require_member,
-    shares_family,
     translation_allowed,
 )
 from ..deps import DB, Me
@@ -294,9 +293,9 @@ async def list_conversations(me: Me, db: DB):
 @router.post("/conversations/direct", response_model=ConversationView)
 async def open_direct(body: DirectIn, me: Me, db: DB):
     if body.user_id == me.id:
-        raise invalid("Choose a relative to message")
-    # Being related across networks isn't enough: a shared family network is what allows contact.
-    if not await shares_family(db, me.id, body.user_id) or await is_blocked(db, me.id, body.user_id):
+        raise invalid("Choose someone else to message")
+    # Being related across networks isn't enough: a shared family or a friendship is what allows contact.
+    if not await can_contact(db, me.id, body.user_id):
         raise not_found("Person")
     conv = await direct_conversation(db, me.id, body.user_id)
     await db.commit()

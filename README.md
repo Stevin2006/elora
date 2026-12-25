@@ -77,6 +77,7 @@ Record a grandparent or write it down. Stories are transcribed, translated and k
 | Voice and video calls | Find how any two people are related | Voice conversation you can interrupt | Family timeline |
 | Events, birthdays, reminders | Relatives in other families, if they allow it | Notes from calls, by consent | Voice archive |
 | Messages and voice notes in each reader's language | Eleven languages for April and chats | An AI copy of the sender's own voice, if they allow it | Original always kept |
+| Friends outside the family, found by username | See the tree between you and any relative | No briefings about friends, only family | Friends in common |
 | Search and alerts | Invitations into an exact place in the tree | Rehearsals, check-ins and shared talks | Saved stories |
 
 [docs/WORKFLOW_TEST_REPORT.md](docs/WORKFLOW_TEST_REPORT.md) says how each was tested and what isn't finished.
@@ -190,6 +191,7 @@ flowchart TD
 ```
 
 - **Being related grants nothing.** It shows a name and a relationship, not posts or messages.
+- **Friends can call and write, nothing more.** Both sides agree first, and you can stop strangers finding you.
 - **These rules are in the database queries**, not in a prompt, so April can't be talked out of them.
 - **Recording needs everyone on the call.** One person withdrawing stops it and removes their part.
 - **April never speaks as a relative.** Voice cloning has a consent process but is switched off, because there's no reliable way yet to check who is speaking.
@@ -224,11 +226,11 @@ flowchart LR
 
 | Check, 25 December 2026 | Result |
 |---|---|
-| Backend | 144 passed |
+| Backend | 159 passed |
 | Security boundaries on the running stack | 28 passed |
-| Browser, with up to three people at once | 31 passed |
-| Android screens against the live API | 34 passed |
-| Shared packages | 28 passed |
+| Browser, with up to three people at once | 37 passed |
+| Android screens against the live API | 38 passed |
+| Shared packages | 34 passed |
 
 Automatic tests use a stand-in for Sarvam. Questions, notes, rehearsal and April Voice were also tried against the real service. [The workflow report](docs/WORKFLOW_TEST_REPORT.md) lists every workflow, what was only partly tested, and the faults found.
 

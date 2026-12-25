@@ -75,21 +75,24 @@ def _discoverable(user_id):
     return and_(PrivacySettings.discoverable.is_(True), not_blocked(user_id, Person.user_id))
 
 
-async def allowed_people(db: AsyncSession, user_id: uuid.UUID, cross_network: bool) -> dict[uuid.UUID, Person]:
+async def allowed_people(db: AsyncSession, user_id: uuid.UUID, cross_network: bool,
+                         friend: uuid.UUID | None = None) -> dict[uuid.UUID, Person]:
     mine = select(FamilyMembership.person_id).where(
         FamilyMembership.family_network_id.in_(family_ids(user_id)), FamilyMembership.status == "ACTIVE")
     cond = and_(Person.id.in_(mine), or_(Person.user_id.is_(None), Person.user_id == user_id,
                                          not_blocked(user_id, Person.user_id)))
     if cross_network:
         cond = or_(cond, _discoverable(user_id))
+    if friend:  # someone who accepted me shows me their own place in the tree; people between us still choose for themselves
+        cond = or_(cond, Person.user_id == friend)
     q = select(Person).outerjoin(PrivacySettings, PrivacySettings.user_id == Person.user_id).where(cond)
     return {p.id: p for p in await db.scalars(q)}
 
 
-async def viewer_graph(db: AsyncSession, user_id: uuid.UUID, *, cross_network: bool = False
-                       ) -> tuple[FamilyGraph, dict[uuid.UUID, Person]]:
+async def viewer_graph(db: AsyncSession, user_id: uuid.UUID, *, cross_network: bool = False,
+                       friend: uuid.UUID | None = None) -> tuple[FamilyGraph, dict[uuid.UUID, Person]]:
     start = time.perf_counter()
-    people = await allowed_people(db, user_id, cross_network)
+    people = await allowed_people(db, user_id, cross_network, friend)
     ids = list(people)
     in_mine = RelationshipClaim.family_network_id.in_(family_ids(user_id))
     visible = or_(and_(in_mine, or_(RelationshipClaim.visibility == "NETWORK",
