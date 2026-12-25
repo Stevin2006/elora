@@ -20,7 +20,7 @@ export function Feed({ family, kind = "all", order = "latest", saved }: { family
   useEffect(() => { const el = end.current; if (!el || !hasNextPage) return; const o = new IntersectionObserver((x) => { if (x[0]?.isIntersecting && !isFetchingNextPage) void fetchNextPage(); }, { rootMargin: "600px" }); o.observe(el); return () => o.disconnect(); }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
   const posts = q.data?.pages.flatMap((p) => p.items);
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+    <div className="grid grid-cols-[minmax(0,1fr)]">
       {q.error && !posts ? <LoadFailed error={q.error} retry={() => void q.refetch()} />
         : !posts ? <div role="status" aria-label="Loading posts" className="grid gap-5"><Skeleton className="h-64 rounded-card" /><Skeleton className="h-40 rounded-card" /></div>
         : posts.length ? posts.map((p, i) => <PostCard key={p.id} post={p} index={i} />)

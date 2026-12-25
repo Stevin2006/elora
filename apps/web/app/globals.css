@@ -9,25 +9,23 @@
   --color-text: var(--text); --color-muted: var(--muted); --color-primary: var(--primary); --color-on-primary: var(--on-primary); --color-fill: var(--fill);
   --color-tint: var(--tint); --color-on-tint: var(--on-tint); --color-success: var(--success); --color-error: var(--error);
   --color-turmeric: var(--turmeric); --color-deep: var(--deep); --color-night: var(--night);
-  /* Mukta and its Tamil sister for reading. Arima, drawn for Tamil, Malayalam and Latin together, for the name and page titles. */
-  --font-sans: var(--font-mukta), var(--font-tamil), var(--font-malayalam), sans-serif;
-  --font-title: var(--font-arima), var(--font-mukta), sans-serif;
-  --radius-card: 18px; --radius-control: 12px;
+  /* Anek, drawn for Latin, Tamil, Malayalam and Devanagari together. Titles are the same family, narrower and heavier. */
+  --font-sans: var(--font-latin), var(--font-tamil), var(--font-malayalam), var(--font-devanagari), sans-serif;
+  --radius-card: 20px; --radius-control: 12px;
   --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px -12px rgb(0 0 0 / 0.25);
-  --shadow-dock: 0 12px 36px -10px rgb(28 16 51 / 0.35);
+  --shadow-dock: 0 12px 36px -10px rgb(37 17 27 / 0.3);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* The bar at the top, and the space the floating dock needs at the bottom of a phone. */
-/* A laptop window with little height: the sidebar packs tighter. */
+/* The bar at the top and the tabs at the bottom, on a phone. A computer has the rail instead. */
 @custom-variant short (@media (max-height: 46rem));
-:root { --top: 3.75rem; --dock: 6rem; }
-@media (min-width: 64rem) { :root { --dock: 0rem; } }
+:root { --top: 3.5rem; --dock: calc(4.25rem + env(safe-area-inset-bottom)); }
+@media (min-width: 64rem) { :root { --top: 0rem; --dock: 0rem; } }
 @layer base {
   html { background: var(--bg); color: var(--text); -webkit-text-size-adjust: 100%; }
   body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.5; text-wrap: pretty; }
-  h1, h2, h3, .display { font-weight: 700; line-height: 1.2; text-wrap: balance; }
-  h1, .display { font-family: var(--font-title); }
+  h1, h2, h3, .display { font-weight: 650; line-height: 1.2; text-wrap: balance; }
+  h1, .display { font-stretch: 88%; letter-spacing: -0.012em; line-height: 1.12; }
   button, [role="button"], a, summary, label:has(input) { -webkit-tap-highlight-color: transparent; }
   button:not(:disabled), summary { cursor: pointer; }
   :focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; }

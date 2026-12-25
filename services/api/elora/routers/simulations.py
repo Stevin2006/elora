@@ -150,8 +150,8 @@ async def _context(db: DB, me: uuid.UUID, s: SimulationSession) -> str:
 
 
 async def _system(db: DB, me: uuid.UUID, s: SimulationSession, style: str) -> str:
-    p = await db.get(UserProfile, me)
-    return prompts.REHEARSE.format(name=p.display_name, scenario=s.scenario, style=style.lower(),
+    p, them = await db.get(UserProfile, me), await db.get(Person, s.person_id) if s.person_id else None
+    return prompts.REHEARSE.format(name=p.display_name, part=them.display_name if them else "the relative", scenario=s.scenario, style=style.lower(),
                                    style_note=prompts.STYLES[style], context=await _context(db, me, s),
                                    language=orchestrator.LANG[p.preferred_language])
 

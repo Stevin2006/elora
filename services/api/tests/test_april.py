@@ -172,7 +172,7 @@ async def test_streaming_and_provider_failure(family, stub, http):
 
 async def test_transcripts_respect_revoked_memory_consent(family, stub):
     _, (a, b) = await family("Asha", "Bala")
-    stub.json_replies = [extraction("nothing")] * 2
+    stub.replies = [extraction("nothing")] * 2
     call = await recorded_call(a, b, stub)
     await drain()
     stub.chats.clear()

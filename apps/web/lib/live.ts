@@ -30,7 +30,7 @@ export function startLive(qc: QueryClient, me: string, navigate: (to: string) =>
       switch (e.type) {
         case "message.new": {
           const { conversation_id: c, seq, sender_id } = e.data;
-          refresh(["messages", c], ["conversations"]);
+          refresh(["messages", c], ["conversations"], ["circle"]);
           if (sender_id && sender_id !== me) {
             conn?.send({ type: "delivered", conversation_id: c, seq });
             useLive.setState((s) => ({ typing: { ...s.typing, [c]: { ...s.typing[c], [sender_id]: 0 } } }));

@@ -1,7 +1,7 @@
 "use client";
 import type { Audience, PostType } from "@elora/shared-types";
 import { fileProblem } from "@elora/validation";
-import { CalendarDays, Image as ImageIcon, ImagePlus, Mic, Video, X } from "lucide-react";
+import { CalendarDays, Image as ImageIcon, ImagePlus, Mic, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ok, useAct, useFamilies, useMe, useTree } from "@/lib/data";
 import { sentence } from "@/lib/format";
@@ -27,19 +27,14 @@ type Draft = ReturnType<typeof useDraft>;
 
 export function Composer() {
   const [open, setOpen] = useState(false), [planning, setPlanning] = useState(false), me = useMe().data, t = useT(), draft = useDraft();
-  const act = "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-control bg-sunken px-1 max-sm:flex-col max-sm:gap-0.5 max-sm:py-2 max-sm:text-[0.95rem] font-medium transition-colors hover:bg-tint focus-within:outline-2 focus-within:outline-primary";
+  const act = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-primary transition-colors hover:bg-tint focus-within:outline-2 focus-within:outline-primary";
   const pick = (accept: string) => <input type="file" multiple accept={accept} className="sr-only" onChange={(e) => { if (draft.add(e.target.files)) setOpen(true); e.target.value = ""; }} />;
   return (
-    <section aria-label="New post" className="card grid gap-3 p-3 sm:p-4">
-      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 text-left text-muted">
-        {me && <Avatar id={me.id} name={me.display_name} url={me.avatar_url} />}<span className="flex min-h-11 min-w-0 flex-1 items-center rounded-control bg-sunken px-4 text-[1.05rem] transition-colors hover:bg-tint">{t("Share something")}</span>
-      </button>
-      <div className="grid grid-cols-4 gap-2">
-        <label className={act}><ImageIcon className="size-[1.15rem] text-primary" aria-hidden />Photo{pick(PICTURES)}</label>
-        <label className={act}><Video className="size-[1.15rem] text-primary" aria-hidden />Video{pick(FILMS)}</label>
-        <button type="button" className={act} onClick={() => { draft.setSpeaking(true); setOpen(true); }}><Mic className="size-[1.15rem] text-primary" aria-hidden />Voice</button>
-        <button type="button" className={act} onClick={() => setPlanning(true)}><CalendarDays className="size-[1.15rem] text-primary" aria-hidden />Event</button>
-      </div>
+    <section aria-label="New post" className="flex items-center gap-1 rounded-card bg-sunken p-1.5">
+      <button type="button" onClick={() => setOpen(true)} className="flex min-w-0 flex-1 items-center gap-3 rounded-control text-left text-muted">{me && <Avatar id={me.id} name={me.display_name} url={me.avatar_url} size={40} />}<span className="truncate text-[1.08rem]">{t("Share something")}</span></button>
+      <label className={act} title="Photo or video"><ImageIcon className="size-[1.35rem]" aria-hidden /><span className="sr-only">Photo or video</span>{pick(`${PICTURES},${FILMS}`)}</label>
+      <button type="button" className={act} aria-label="Voice" title="Voice" onClick={() => { draft.setSpeaking(true); setOpen(true); }}><Mic className="size-[1.35rem]" aria-hidden /></button>
+      <button type="button" className={act} aria-label="Event" title="Event" onClick={() => setPlanning(true)}><CalendarDays className="size-[1.35rem]" aria-hidden /></button>
       <PostDialog open={open} onClose={() => setOpen(false)} picked={draft} /><AddEvent open={planning} onClose={() => setPlanning(false)} />
     </section>
   );

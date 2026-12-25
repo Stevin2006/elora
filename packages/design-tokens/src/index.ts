@@ -1,18 +1,16 @@
 /** Brand tokens. `tokens.css` holds the same values for the web, and a test keeps the two in step. */
-/** One vivid purple on black, white and plain grey, with turmeric for small marks. `deep` and `night` stay the same in both themes. */
-export const brand = { violet: "#7C3AED", turmeric: "#DFA013", deep: "#21104A", night: "#0A090C", hangUp: "#D92D20", answer: "#1E7B4A" };
+/** Rani pink, marigold and plum ink: the colours of a garland over a family's door. `deep` and `night` stay the same in both themes. */
+export const brand = { rani: "#C2185B", turmeric: "#F2A516", deep: "#5A0F31", night: "#150C11", hangUp: "#D92D20", answer: "#1E7B4A" };
 
-/** `primary` colours text and lines; `fill` goes behind white text on buttons and your own messages. */
+/** `primary` colours text and lines; `fill` goes behind white text on buttons. */
 export const light = {
-  bg: "#F8F5FD", surface: "#FFFFFF", sunken: "#F0ECF8", line: "#E4DEF0", text: "#1C1033", muted: "#5F5D66",
-  primary: "#6D28D9", fill: "#7C3AED", onPrimary: "#FFFFFF", tint: "#EAE3FC", onTint: "#4C1D95", success: "#6D28D9", error: "#C2262E",
+  bg: "#FFFFFF", surface: "#FFFFFF", sunken: "#F8F2F5", line: "#ECE1E6", text: "#25111B", muted: "#6D5A64", primary: "#B8124F", fill: "#C2185B", onPrimary: "#FFFFFF", tint: "#FCE6EE", onTint: "#7D0E3C", success: "#24649E", error: "#B42318",
 };
 export type Palette = typeof light;
 export const dark: Palette = {
-  bg: "#000000", surface: "#100F13", sunken: "#1E1D21", line: "#2B2931", text: "#FFFFFF", muted: "#A5A3AC",
-  primary: "#A78BFA", fill: "#7C3AED", onPrimary: "#FFFFFF", tint: "#25174A", onTint: "#D9CCFF", success: "#A78BFA", error: "#FF8A8A",
+  bg: "#150C11", surface: "#1E1419", sunken: "#2A1D24", line: "#3C2B34", text: "#FCF5F8", muted: "#BBA8B2", primary: "#FF8DB3", fill: "#C2185B", onPrimary: "#FFFFFF", tint: "#47172D", onTint: "#FFD5E2", success: "#8EBDF0", error: "#FF9E8C",
 };
-export const radius = { control: 12, card: 18, bubble: 18 };
+export const radius = { control: 12, card: 20, bubble: 20 };
 
 /** WCAG contrast ratio of two hex colours. */
 export function contrast(a: string, b: string): number {
@@ -28,7 +26,7 @@ export function contrast(a: string, b: string): number {
 }
 
 /** A stable, readable avatar colour pair for someone without a photo. */
-const PAIRS = [["#F3CFDD", "#74183F"], ["#F3DDA6", "#5E3F00"], ["#DCD2FA", "#45208F"], ["#F2D0BF", "#6E2C0B"], ["#CBDDE3", "#1D4350"], ["#DCDCE2", "#3B3A45"]] as const;
+const PAIRS = [["#F9CBDA", "#74183F"], ["#FBDD9A", "#5E3F00"], ["#CFE0F1", "#1B4268"], ["#F8CDB9", "#6E2C0B"], ["#E5D3EC", "#532567"], ["#E6DFE2", "#40323A"]] as const;
 export function avatarColours(id: string): readonly [string, string] {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;

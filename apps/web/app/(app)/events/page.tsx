@@ -6,22 +6,23 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarPlus, ChevronLeft, ChevronRight, Ellipsis, MapPin, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Sparkle } from "@/components/marks";
+import { Marigold, Sparkle } from "@/components/marks";
 import { AddEvent } from "@/components/add-event";
-import { Avatar, Badge, Button, DateChip, Empty, IconButton, Loaded, LoadFailed, Menu, Page, Tabs } from "@/components/ui";
+import { Avatar, Button, DateChip, Empty, IconButton, Loaded, LoadFailed, Menu, Page, Tabs } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { api, failed, ok, useAct, useBirthdays } from "@/lib/data";
+import { useT } from "@/lib/i18n";
 import { clock, dayLabel, sentence, until } from "@/lib/format";
 export default function EventsPage() {
-  const view = useView(), tab = view === "past" ? "past" : "next", router = useRouter(), [adding, setAdding] = useState(false), [plan, setPlan] = useState<Plan | null>(null);
+  const t = useT(), view = useView(), tab = view === "past" ? "past" : "next", router = useRouter(), [adding, setAdding] = useState(false), [plan, setPlan] = useState<Plan | null>(null);
   const ideas = useQuery({ queryKey: ["events", "ideas"], queryFn: () => ok(api.GET("/api/v1/events/suggestions")) }).data ?? [];
   const answer = useAct((memory_id: string) => ok(api.POST("/api/v1/events/suggestions/{memory_id}/answered", { params: { path: { memory_id } } })), { refresh: [["events", "ideas"]] });
   const q = useQuery({ queryKey: ["events", tab], queryFn: () => ok(api.GET("/api/v1/events", { params: { query: { past: tab === "past" } } })) }), birthdays = useBirthdays().data ?? [];
   return (
-    <Page title="Events" actions={<><Button tone="soft" icon={CalendarPlus} onClick={() => void saveCalendar()}>Add to my calendar</Button><Button icon={Plus} onClick={() => setAdding(true)}>Add event</Button></>}>
+    <Page title={t("Calendar")} actions={<><Button tone="soft" icon={CalendarPlus} className="max-sm:px-3.5" onClick={() => void saveCalendar()}><span className="max-sm:sr-only">Add to my calendar</span></Button><Button icon={Plus} className="max-sm:px-3.5" onClick={() => setAdding(true)}><span className="max-sm:sr-only">Add event</span></Button></>}>
       {view === "calendar" ? <Calendar /> : <div className="grid gap-8">
         {tab === "next" && ideas.length > 0 && <section aria-label="Plans April noticed"><h2 className="mb-2 text-[1.3rem]">Plans April noticed</h2><ul className="grid gap-3">{ideas.map((i) => <li key={i.memory_id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-tint p-3 pl-4 text-on-tint"><Sparkle size={24} className="shrink-0" /><p className="min-w-56 flex-1"><strong>{i.text}</strong><span className="block">{dayLabel(`${i.date}T12:00:00`)}. Only you see this until you add it.</span></p><span className="flex gap-1"><Button size="sm" onClick={() => setPlan({ memory_id: i.memory_id, title: i.text.slice(0, 120), date: i.date })}>Add to calendar</Button><Button size="sm" tone="quiet" onClick={() => answer.mutate(i.memory_id)}>No, thanks</Button></span></li>)}</ul></section>}
-        <Loaded query={q}>{(list) => list.length ? <ul className="grid gap-4">{list.map((e, i) => <EventCard key={e.id} e={e} i={i} past={tab === "past"} />)}</ul> : <Empty title={tab === "next" ? "Nothing planned yet" : "No past events"}>Add a lunch, a trip or a festival and everyone in the family can reply.</Empty>}</Loaded>
+        <Loaded query={q}>{(list) => list.length ? <ul className="grid">{list.map((e, i) => <EventCard key={e.id} e={e} i={i} past={tab === "past"} />)}</ul> : <Empty title={tab === "next" ? "Nothing planned yet" : "No past events"}>Add a lunch, a trip or a festival and everyone in the family can reply.</Empty>}</Loaded>
         {tab === "next" && birthdays.length > 0 && <section aria-label="Birthdays"><h2 className="mb-3 text-[1.3rem]">Birthdays</h2><ul className="grid gap-1 sm:grid-cols-2">{birthdays.map((b) => <li key={b.person.id}><Link href={`/people/${b.person.id}`} className="flex items-center gap-3 rounded-control p-2.5 hover:bg-sunken"><Avatar id={b.person.id} name={b.person.name} url={b.person.avatar_url} /><span><span className="block font-semibold">{b.person.name}</span><span className="text-muted">{b.days_away === 0 ? "Today" : b.days_away === 1 ? "Tomorrow" : `In ${b.days_away} days`}</span></span></Link></li>)}</ul></section>}
       </div>}
       {plan && <AddEvent open plan={plan} onAdded={() => answer.mutate(plan.memory_id)} onClose={() => setPlan(null)} />}
@@ -42,9 +43,9 @@ function EventCard({ e, i, past }: { e: FamilyEvent; i: number; past: boolean })
   const rsvp = useAct((response: "YES" | "NO" | "MAYBE") => ok(api.PUT("/api/v1/events/{event_id}/rsvp", { ...at, body: { response } })), { refresh });
   const remove = useAct(() => ok(api.DELETE("/api/v1/events/{event_id}", at)), { refresh, done: "Event removed" });
   return (
-    <li className="card rise p-5" style={{ "--i": i } as React.CSSProperties}>
+    <li className="rise border-b border-line py-6 first:pt-0 last:border-0" style={{ "--i": i } as React.CSSProperties}>
       <div className="flex gap-4"><DateChip at={Date.parse(e.starts_at)} /><div className="min-w-0 flex-1"><h2 className="text-[1.25rem]">{e.title}</h2><p className="text-muted">{past ? dayLabel(e.starts_at) : until(e.starts_at)}{!e.all_day && ` at ${clock(e.starts_at)}`} · {e.family_name}</p>{e.location && <p className="mt-1 flex items-center gap-1.5 text-muted"><MapPin className="size-4" aria-hidden />{e.location}</p>}</div>
-        {e.kind !== "GATHERING" && e.kind !== "OTHER" && <Badge className="h-fit">{sentence(e.kind)}</Badge>}{<Menu trigger={<IconButton label="Event options" icon={Ellipsis} className="-mr-2 -mt-1" />} items={[{ label: "Add to my calendar", icon: CalendarPlus, onSelect: () => void saveCalendar(e.id) }, ...(e.mine ? [{ label: "Remove event", icon: Trash2, danger: true, onSelect: () => remove.mutate() }] : [])]} />}</div>
+        {e.kind !== "GATHERING" && e.kind !== "OTHER" && <span className="mt-1 flex h-fit items-center gap-1.5 font-semibold text-muted max-sm:hidden"><Marigold size={13} />{sentence(e.kind)}</span>}{<Menu trigger={<IconButton label="Event options" icon={Ellipsis} className="-mr-2 -mt-1" />} items={[{ label: "Add to my calendar", icon: CalendarPlus, onSelect: () => void saveCalendar(e.id) }, ...(e.mine ? [{ label: "Remove event", icon: Trash2, danger: true, onSelect: () => remove.mutate() }] : [])]} />}</div>
       {e.description && <p className="mt-3 whitespace-pre-wrap">{e.description}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Your reply">{!past && ([["YES", "Going"], ["MAYBE", "Maybe"], ["NO", "Can't go"]] as const).map(([v, n]) => <button key={v} type="button" aria-pressed={e.my_response === v} onClick={() => rsvp.mutate(v)} className={cn("min-h-10 rounded-control px-4 font-medium", e.my_response === v ? "bg-fill text-on-primary" : "bg-sunken hover:bg-tint")}>{n}</button>)}<span className="ml-auto text-muted">{e.going} going</span></div>
     </li>

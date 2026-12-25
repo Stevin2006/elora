@@ -95,6 +95,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/april/circle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Circle
+         * @description The closest relatives, most recently talked to first. Only ever shown to the caller, and never as a score.
+         */
+        get: operations["circle_api_v1_april_circle_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/april/commitments": {
         parameters: {
             query?: never;
@@ -3543,6 +3563,12 @@ export interface components {
             /** Time Zone */
             time_zone: string;
         };
+        /** Near */
+        Near: {
+            /** Last Talked At */
+            last_talked_at: string | null;
+            person: components["schemas"]["PersonCard"];
+        };
         /** NewPerson */
         NewPerson: {
             /** Birth Date */
@@ -4697,6 +4723,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    circle_api_v1_april_circle_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Near"][];
                 };
             };
         };

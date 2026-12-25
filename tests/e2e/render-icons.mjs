@@ -6,8 +6,8 @@ const block = src.slice(src.indexOf("export const heart")), outline = /outline:\
 const people = `${heads.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join("")}${bodies.map((d) => `<path d="${d}"/>`).join("")}`;
 /** The two people are cut out, so whatever is behind shows through. */
 const mark = (size, colour) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100"><mask id="m"><path d="${outline}" fill="#fff"/><g fill="#000">${people}</g></mask><rect width="100" height="100" fill="${colour}" mask="url(#m)"/></svg>`;
-writeFileSync(new URL("apps/web/app/icon.svg", root), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="${outline}" fill="#7C3AED"/><g fill="#fff">${people}</g></svg>\n`);
-const jobs = [["icon", 1024, 660, "#fff", "#7C3AED"], ["adaptive", 1024, 520, "#fff", null], ["splash", 720, 600, "#7C3AED", null], ["notification", 96, 90, "#fff", null]];
+writeFileSync(new URL("apps/web/app/icon.svg", root), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="${outline}" fill="#C2185B"/><g fill="#fff">${people}</g></svg>\n`);
+const jobs = [["icon", 1024, 660, "#fff", "#C2185B"], ["adaptive", 1024, 520, "#fff", null], ["splash", 720, 600, "#C2185B", null], ["notification", 96, 90, "#fff", null]];
 const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL || undefined });
 for (const [name, size, inner, colour, bg] of jobs) {
   const page = await browser.newPage({ viewport: { width: size, height: size } });

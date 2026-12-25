@@ -10,7 +10,6 @@ from elora.security import now
 from .conftest import PASSWORD, dm, drain, say, sql
 
 TENSE = "Bala sounds let down.\nKIND: FRUSTRATION\nQUOTE: \"நீ என்னைக் கேட்பதே இல்லை\""
-NOTHING = {"memories": []}
 
 
 async def chat(a, b, *people, checkins=True) -> str:
@@ -103,9 +102,8 @@ async def test_settled_chat_becomes_private_notes_and_a_calendar_idea(family, st
     day = str((now() + timedelta(days=9)).date())
     for u, t in ((a, "Shall we meet?"), (b, "Lunch at my place next Sunday"), (a, "Yes, I'll bring payasam")):
         await say(u, conv, t)
-    plan = {"type": "EVENT", "content": "Lunch at Bala's place", "excerpt": "Lunch at my place next Sunday",
-            "importance": 0.7, "confidence": 0.9, "event_date": day, "follow_up_date": None}
-    stub.json_replies = [{"memories": [plan]}, NOTHING]
+    calm = "They get along.\nKIND: CALM\nQUOTE: none"
+    stub.replies = [calm, f"2 | EVENT | {day} | Lunch at Bala's place\n9 | EVENT | {day} | A line nobody wrote", calm, "NONE"]
     await settle(conv)
     ideas = await a.get("/events/suggestions") + await b.get("/events/suggestions")
     assert [(i["text"], i["date"]) for i in ideas] == [("Lunch at Bala's place", day)]
@@ -208,3 +206,16 @@ async def test_password_change_signs_out_other_devices(signup):
     await a.post("/auth/password", {"current_password": "not the one", "new_password": "a-brand-new-secret-9"}, expect=403)
     await a.post("/auth/password", {"current_password": PASSWORD, "new_password": "a-brand-new-secret-9"})
     assert len(await a.get("/auth/sessions")) == 1
+
+
+async def test_a_quarrel_never_becomes_a_note(family, stub):
+    _, (a, b) = await family("Asha", "Bala")
+    conv = await chat(a, b, a, b, checkins=False)
+    for u, t in ((a, "You never tell me anything"), (b, "Do what you want then"), (a, "I will bring the papers tomorrow")):
+        await say(u, conv, t)
+    stub.replies = [TENSE.replace("நீ என்னைக் கேட்பதே இல்லை", "Do what you want then"),
+                    "1 | LIFE_UPDATE | none | Bala never tells you anything\n3 | COMMITMENT | none | You promised to bring papers",
+                    "KIND: CALM", "NONE"]
+    await settle(conv)
+    notes = await a.get("/memories") + await b.get("/memories")
+    assert [n["content"] for n in notes] == ["You promised to bring papers"]

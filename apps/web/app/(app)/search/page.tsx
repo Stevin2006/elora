@@ -8,17 +8,18 @@ import { Avatar, Badge, Empty, Input, Page, SkeletonList } from "@/components/ui
 import { PostCard } from "@/components/post";
 import { StoryGrid } from "@/components/story-grid";
 import { api, ok, useMe, useTree } from "@/lib/data";
+import { useT } from "@/lib/i18n";
 import { ago, sentence } from "@/lib/format";
 const ICON = { POST: Newspaper, MESSAGE: MessageCircle, STORY: BookOpen, EVENT: CalendarDays };
 export default function SearchPage() {
-  const [text, setText] = useState(""), [q, setQ] = useState("");
-  useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 250); return () => clearTimeout(t); }, [text]);
+  const t = useT(), [text, setText] = useState(""), [q, setQ] = useState("");
+  useEffect(() => { const x = setTimeout(() => setQ(text.trim()), 250); return () => clearTimeout(x); }, [text]);
   const on = q.length > 1;
   const people = useQuery({ queryKey: ["search", "people", q], enabled: on, placeholderData: keepPreviousData, queryFn: () => ok(api.GET("/api/v1/relationships/search", { params: { query: { q } } })) });
   const things = useQuery({ queryKey: ["search", "things", q], enabled: on, placeholderData: keepPreviousData, queryFn: () => ok(api.GET("/api/v1/search", { params: { query: { q } } })) });
   const done = people.data && things.data, none = done && !people.data.length && !things.data.length;
   return (
-    <Page title="Explore" intro="Search relatives, posts, messages, stories and events you can already open.">
+    <Page title={t("Search")} intro="Search relatives, posts, messages, stories and events you can already open.">
       <div className="relative"><SearchIcon className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden /><Input id="explore-search" type="search" aria-label="Search" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="A name, a recipe, a place" maxLength={60} className="min-h-13 pl-12 text-[1.15rem]" /></div>
       <div className="mt-7 grid gap-8" aria-live="polite">
         {!on && <Browse />}{on && !done && <SkeletonList n={4} />}{on && none && <Empty title={`Nothing for "${q}"`}>Try a shorter word, or another spelling of the name.</Empty>}

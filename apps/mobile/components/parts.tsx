@@ -9,7 +9,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { AlarmClock, BadgeCheck, Check, ChevronDown, ChevronRight, Drama, FileText, MessageCircle, Mic, Pause, Phone, Play, RotateCcw, Send, SmilePlus, Square } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { api, ok, openDirect, toast, useAct, useBriefing, useMe, useTree, type Picked } from "@/lib/data";
+import { api, ok, openDirect, toast, useAct, useBriefing, useMe, useTree, type Picked, useT } from "@/lib/data";
 import { randomId } from "@/lib/id";
 import { startCall } from "@/lib/call";
 import { Sparkle } from "./marks";
@@ -121,3 +121,8 @@ export function ReportSheet({ target, onClose }: { target: Target | null; onClos
   return <Sheet open={!!target} onClose={onClose} title="Report this" intro="Your report is private. The person isn't told."><Field label="What's wrong?"><Input multiline value={reason} onChangeText={setReason} maxLength={500} /></Field><Button title="Send report" busy={send.isPending} disabled={reason.trim().length < 3} onPress={() => send.mutate(undefined)} /></Sheet>;
 }
 export const hair = StyleSheet.hairlineWidth;
+/** The other sections of a place, as on the web: the first is the one you're in. */
+export function Sections({ here, others }: { here: string; others: readonly (readonly [string, string])[] }) {
+  const c = useC(), t = useT(), router = useRouter();
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: c.line }} contentContainerStyle={{ gap: 24, paddingHorizontal: 20 }}><View style={{ minHeight: 46, justifyContent: "center", borderBottomWidth: 3, borderBottomColor: c.fill }}><T weight={600}>{t(here)}</T></View>{others.map(([name, to]) => <Pressable key={to} accessibilityRole="link" onPress={() => router.push(go(to))} style={{ minHeight: 46, justifyContent: "center", borderBottomWidth: 3, borderBottomColor: "transparent" }}><T weight={600} color="muted">{t(name)}</T></Pressable>)}</ScrollView>;
+}

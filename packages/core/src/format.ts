@@ -16,6 +16,11 @@ export function ago(iso: string, now = new Date()): string {
   if (days < 7) return d.toLocaleDateString("en-IN", { weekday: "short" });
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() && { year: "numeric" }) });
 }
+/** The same moment inside a sentence: "talked 12 h ago", "talked on 13 Dec". */
+export function since(iso: string, now = new Date()): string {
+  const a = ago(iso, now);
+  return a === "just now" ? a : / (min|h)$/.test(a) ? `${a} ago` : a === "Yesterday" ? "yesterday" : `on ${a}`;
+}
 export function dayLabel(iso: string, now = new Date()): string {
   const n = daysApart(now, new Date(iso));
   if (n === 0) return "Today";

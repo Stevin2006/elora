@@ -1,7 +1,7 @@
 import { problem } from "./problem";
 import { ApiFailure, ok } from "@elora/api-client";
 import { translate } from "@elora/core";
-import type { Conversation, Media } from "@elora/shared-types";
+import type { Conversation, Media, StoryCategory } from "@elora/shared-types";
 import { fileProblem } from "@elora/validation";
 import { QueryClient, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
@@ -64,3 +64,4 @@ export async function playAudio(b: Blob) {
 export const useBirthdays = () => useQuery({ queryKey: ["birthdays"], queryFn: () => ok(api.GET("/api/v1/events/birthdays", { params: { query: { within_days: 45 } } })) });
 /** A value that settles a moment after typing stops. */
 export function useSettled(text: string, ms = 250) { const [v, set] = useState(text.trim()); useEffect(() => { const t = setTimeout(() => set(text.trim()), ms); return () => clearTimeout(t); }, [text, ms]); return v; }
+export const CATEGORIES: StoryCategory[] = ["CHILDHOOD", "FAMILY_HISTORY", "CULTURAL_TRADITION", "LIFE_LESSON", "HISTORICAL_EVENT", "PERSONAL_EXPERIENCE", "FAMILY_RECIPE", "FOLKLORE"];

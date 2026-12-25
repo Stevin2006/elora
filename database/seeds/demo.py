@@ -17,6 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw, ImageFilter
+from portraits import LOOKS, SIZE, portrait
 from sqlalchemy import delete, func, select, update
 
 from elora import jobs, storage
@@ -145,7 +146,7 @@ def kolam():
     cx, cy, white = W / 2, H / 2, "#fffaf0"
     for r, n, amp, col in ((430, 16, 46, white), (330, 16, 40, "#ffd166"), (235, 8, 46, white), (130, 8, 34, "#f28482")):
         pts = [(cx + (r + amp * math.sin(n * t / 180 * math.pi)) * math.cos(t / 180 * math.pi),
-                cy + (r + amp * math.sin(n * t / 180 * math.pi)) * math.sin(t / 180 * math.pi)) for t in range(0, 361)]
+                cy + (r + amp * math.sin(n * t / 180 * math.pi)) * math.sin(t / 180 * math.pi)) for t in range(361)]
         d.line(pts, fill=col, width=11, joint="curve")
         for k in range(n):
             a = 2 * math.pi * k / n
@@ -271,9 +272,13 @@ class Seed:
             if account:
                 self.db.add(User(id=uid, email=email(key), password_hash=pw, email_verified_at=NOW, birth_date=born))
                 await self.db.flush()
-                self.db.add(UserProfile(user_id=uid, display_name=name, bio=bio, preferred_language=lang, onboarded=True))
+                profile = UserProfile(user_id=uid, display_name=name, bio=bio, preferred_language=lang, onboarded=True)
+                self.db.add(profile)
                 self.db.add(PrivacySettings(user_id=uid, discoverable=key in ("ananya", "anjali", "deepa", "karthik")))
                 self.u[key] = uid
+                if key in LOOKS:
+                    await self.db.flush()
+                    profile.avatar_media_id = await self.keep(portrait(key), key, f"Drawn portrait of {name}", key, SIZE, SIZE)
             person = Person(id=uuid.uuid4(), user_id=uid, display_name=name, gender=gender, birth_date=born,
                             is_deceased=key == "madhavan")
             self.db.add(person)
@@ -296,7 +301,9 @@ class Seed:
 
     async def picture(self, name: str, owner: str) -> uuid.UUID:
         draw, alt = PICTURES[name]
-        im = draw()
+        return await self.keep(draw(), name, alt, owner, W, H)
+
+    async def keep(self, im: Image.Image, name: str, alt: str, owner: str, width: int, height: int) -> uuid.UUID:
         mid, key = uuid.uuid4(), f"media/{uuid.uuid4().hex}"
         full, thumb = io.BytesIO(), io.BytesIO()
         im.save(full, "WEBP", quality=86)
@@ -306,8 +313,8 @@ class Seed:
         await storage.write(key, full.getvalue(), "image/webp")
         await storage.write(key + "-thumb", thumb.getvalue(), "image/webp")
         self.db.add(MediaAsset(id=mid, owner_id=self.u[owner], object_key=key, thumb_key=key + "-thumb", kind="IMAGE",
-                               content_type="image/webp", file_name=f"{name}.webp", size_bytes=full.tell(), width=W,
-                               height=H, description=alt, status="READY"))
+                               content_type="image/webp", file_name=f"{name}.webp", size_bytes=full.tell(), width=width,
+                               height=height, description=alt, status="READY"))
         await self.db.flush()
         return mid
 
@@ -501,13 +508,34 @@ class Seed:
         await self.recorded_call(dm)
         dm = await direct_conversation(self.db, self.u["ananya"], self.u["suresh"])
         await self.chat(dm, [
-            ("suresh", "Karthik says you are thinking of leaving the job. When were you going to tell me?", ago(8, 21)),
-            ("ananya", "I was going to tell you properly, not over text.", ago(8, 21, 9)),
-            ("suresh", "You never tell me anything until it is already decided.", ago(8, 21, 12)),
-            ("ananya", "Appa that's not fair.", ago(8, 21, 13)),
-            ("suresh", "Fine.", ago(8, 21, 30)),
             ("suresh", "Train ticket for Friday is in your email.", ago(5, 9, 50)),
-        ], allow_ai=("ananya",))
+            ("ananya", "Got it, thank you Appa.", ago(5, 10, 2)),
+            ("suresh", "Karthik says you are thinking of leaving the job. When were you going to tell me?", ago(1, 21, 10)),
+            ("ananya", "I was going to tell you properly, not over text.", ago(1, 21, 14)),
+            ("suresh", "You never tell me anything until it is already decided.", ago(1, 21, 17)),
+            ("ananya", "Appa that's not fair. You always do this.", ago(1, 21, 18)),
+            ("suresh", "Fine. Do what you want.", ago(1, 21, 31)),
+        ], allow_ai=("ananya", "suresh"))
+        await self.db.execute(update(PrivacySettings).where(PrivacySettings.user_id == self.u["ananya"]).values(
+            conflict_checkins=True))
+        # The check-in itself isn't seeded: April has to notice this one through the same job as in a real chat.
+        await enqueue(self.db, "chat.settled", {"conversation_id": dm.id})
+        for who, lines in {
+            "radha": [("radha", "Veena class got cancelled. I have an evening free after eleven years.", ago(2, 17, 5)),
+                      ("ananya", "Play something for me when I call!", ago(2, 17, 20)),
+                      ("radha", "The new thillana is almost ready. Call on Sunday.", ago(2, 17, 24))],
+            "karthik": [("karthik", "Did you tell Appa about the job yet", ago(3, 22, 10)),
+                        ("ananya", "Not yet. Please don't say anything", ago(3, 22, 12)),
+                        ("karthik", "ok ok", ago(3, 22, 13))],
+            "ammini": [("ammini", "മോളേ, മാങ്ങ അച്ചാർ ഇട്ടു. നിനക്ക് ഒരു കുപ്പി മാറ്റിവച്ചിട്ടുണ്ട്.", ago(12, 11, 15)),
+                       ("ananya", "Ammamma! Save me two please", ago(12, 11, 40))],
+            "raghavan": [("raghavan", "Eight letters, 'the old family house'. Ends in D.", ago(24, 8, 30)),
+                         ("ananya", "THARAVAD! Ammamma's side wins this one, Thatha", ago(24, 9, 2))],
+            "deepa": [("deepa", "If I get leave, will you come to the station? Like when you were small.", ago(8, 20, 10)),
+                      ("ananya", "Obviously. With a banner.", ago(8, 20, 30))],
+        }.items():
+            dm = await direct_conversation(self.db, self.u["ananya"], self.u[who])
+            await self.chat(dm, lines, allow_ai=("ananya", who))
         dm = await direct_conversation(self.db, self.u["ananya"], self.u["arjun"])
         await self.chat(dm, [
             ("arjun", "Can you design a small card for the housewarming?", ago(2, 13)),

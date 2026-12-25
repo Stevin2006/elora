@@ -7,9 +7,10 @@ import { cn } from "@/lib/cn";
 import { api, ok, useAct } from "@/lib/data";
 import { ago, fullDate, sentence } from "@/lib/format";
 import { Gallery } from "./media";
+import { Marigold } from "./marks";
 import { ReactionPicker } from "./reactions";
 import { ReportDialog } from "./report";
-import { Avatar, Badge, Button, Dialog, IconButton, Menu, Textarea } from "./ui";
+import { Avatar, Button, Dialog, IconButton, Menu, Textarea } from "./ui";
 
 const LISTS = [["feed"], ["post"]];
 export function PostCard({ post, index = 0, detail, onDeleted }: { post: Post; index?: number; detail?: boolean; onDeleted?: () => void }) {
@@ -22,14 +23,14 @@ export function PostCard({ post, index = 0, detail, onDeleted }: { post: Post; i
   const total = post.reactions.reduce((n, r) => n + r.count, 0);
   const who = post.author.person_id ? `/people/${post.author.person_id}` : undefined;
   return (
-    <article className="card rise p-4 sm:p-5" style={{ "--i": Math.min(index, 6) } as React.CSSProperties} aria-label={`Post by ${post.author.name}`}>
+    <article className="rise border-b border-line py-6 last:border-0" style={{ "--i": Math.min(index, 6) } as React.CSSProperties} aria-label={`Post by ${post.author.name}`}>
       <header className="flex items-center gap-3">
         <Avatar id={post.author.id} name={post.author.name} url={post.author.avatar_url} />
         <div className="min-w-0 flex-1 leading-snug">
           <p className="truncate font-semibold">{who ? <Link href={who} className="hover:underline">{post.author.name}</Link> : post.author.name}{post.author.relationship && <span className="font-normal text-muted"> · {post.author.relationship.native_label ?? post.author.relationship.label}</span>}</p>
           <p className="truncate text-[0.95rem] text-muted"><Link href={`/posts/${post.id}`} className="hover:underline"><time dateTime={post.created_at} title={fullDate(post.created_at)}>{ago(post.created_at)}</time></Link> · {post.audience_label}{post.edited_at && " · Edited"}</p>
         </div>
-        {post.type !== "UPDATE" && <Badge>{sentence(post.type)}</Badge>}
+        {post.type !== "UPDATE" && <span className="flex shrink-0 items-center gap-1.5 text-[0.95rem] font-semibold text-muted max-sm:hidden"><Marigold size={13} />{sentence(post.type)}</span>}
         <Menu trigger={<IconButton label="More" icon={Ellipsis} className="-mr-2" />} items={[
           { label: post.saved ? "Remove from saved" : "Save post", icon: Bookmark, onSelect: () => save.mutate(!post.saved) },
           post.mine && { label: "Edit", icon: Pencil, onSelect: () => setEditing(true) }, post.mine && { label: "Delete", icon: Trash2, danger: true, onSelect: () => setRemoving(true) },

@@ -21,7 +21,7 @@ app = FastAPI()
 class State:
     def reset(self):
         self.chats: list[dict] = []
-        self.replies: list[str] = []
+        self.replies: list = []  # words, or a function of the request that returns them
         self.json_replies: list[dict] = []
         self.transcripts: list[str] | dict[int, str] = []
         self.spoken: list[str] = []
@@ -69,6 +69,7 @@ async def chat(body: dict):
         text = json.dumps(state.json_replies.pop(0))
     else:
         text = state.replies.pop(0) if state.replies else "Here is what I found. [S1] [S99]"
+        text = text(body) if callable(text) else text
     if body["model"] == "sarvam-105b" and body["max_tokens"] < 2500:
         text = ""  # as the real one does: thinking uses up a small budget and nothing is left for the answer
     if not body.get("stream"):

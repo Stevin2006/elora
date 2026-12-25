@@ -4,10 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { ImagePlus, Shuffle } from "lucide-react-native";
 import { useState } from "react";
-import { CATEGORIES } from "@/app/heritage/index";
 import { go, Recorder } from "@/components/parts";
 import { Button, Card, Chips, Field, Input, Notice, Pick, Screen, Sheet, T, Toggle } from "@/components/ui";
-import { api, ok, pickMedia, upload, useAct, useAprilStatus, useFamilies, useMe, useTree, type Picked } from "@/lib/data";
+import { api, CATEGORIES, ok, pickMedia, upload, useAct, useAprilStatus, useFamilies, useMe, useTree, type Picked } from "@/lib/data";
 export default function NewStory() {
   const router = useRouter(), me = useMe().data, families = useFamilies().data ?? [], voice = useAprilStatus().data?.voice, nodes = useTree().data?.nodes ?? [];
   const [mode, setMode] = useState<"record" | "write">("record"), [audio, setAudio] = useState<Picked | null>(null), [photos, setPhotos] = useState<Picked[]>([]), [ask, setAsk] = useState(0), [mine, setMine] = useState(false), [tags, setTags] = useState<string[]>([]), [tagging, setTagging] = useState(false), [title, setTitle] = useState(""), [category, setC] = useState<StoryCategory>("CHILDHOOD"), [lang, setLang] = useState<Language | null>(null), [family, setF] = useState(""), [teller, setTeller] = useState(""), [text, setText] = useState(""), [era, setEra] = useState("");

@@ -284,27 +284,30 @@ async def recorded_call(a, b, stub, *, scopes_b=("AUDIO_RECORDING", "TRANSCRIPTI
     return call
 
 
-def extraction(excerpt, kind="FOLLOW_UP", content="Bala is visiting the dentist on Tuesday", confidence=0.9):
-    return {"memories": [{"type": kind, "content": content, "excerpt": excerpt, "importance": 0.8,
-                          "confidence": confidence, "event_date": None, "follow_up_date": None}]}
+def extraction(said, kind="FOLLOW_UP", content="Bala is visiting the dentist on Tuesday", day="none"):
+    """A note that points at the line containing `said`, or at a line that doesn't exist."""
+    def reply(body):
+        lines = body["messages"][-1]["content"].splitlines()
+        return f"{next((x.split('.')[0] for x in lines if said in x), 99)} | {kind} | {day} | {content}"
+    return reply
 
 
 async def test_call_becomes_private_memory_with_provenance(family, stub):
     _, (a, b) = await family("Asha", "Bala")
-    stub.json_replies = [extraction("visiting the dentist in Thrissur"), extraction("words nobody said")]
+    stub.replies = [extraction("visiting the dentist in Thrissur"), extraction("words nobody said")]
     call = await recorded_call(a, b, stub)
     await drain()
     t = await a.get(f"/calls/{call}/transcript")
     assert {s["speaker"]["name"] for s in t["segments"]} == {"Asha", "Bala"}
     mems = [await u.get("/memories") for u in (a, b)]
-    assert sorted(len(m) for m in mems) == [0, 1]  # the unsupported quote was dropped
+    assert sorted(len(m) for m in mems) == [0, 1]  # the note pointing at no line was dropped
     m = next(m for m in mems if m)[0]
-    assert m["sources"][0]["source_type"] == "CALL" and m["extraction_confidence"] == 0.9
+    assert m["sources"][0]["source_type"] == "CALL" and m["extraction_confidence"] == 0.8
 
 
 async def test_speaker_without_memory_consent_is_never_sent_to_the_model(family, stub):
     _, (a, b) = await family("Asha", "Bala")
-    stub.json_replies = [extraction("house documents")]
+    stub.replies = [extraction("house documents")]
     await recorded_call(a, b, stub, scopes_b=("AUDIO_RECORDING", "TRANSCRIPTION"))
     await drain()
     assert len(stub.chats) == 1 and "dentist" not in json.dumps(stub.chats)
@@ -313,7 +316,7 @@ async def test_speaker_without_memory_consent_is_never_sent_to_the_model(family,
 
 async def test_health_memories_need_their_own_consent(family, stub):
     _, (a, b) = await family("Asha", "Bala")
-    stub.json_replies = [extraction("visiting the dentist", kind="HEALTH_UPDATE")] * 2
+    stub.replies = [extraction("visiting the dentist", kind="HEALTH_UPDATE")] * 2
     await recorded_call(a, b, stub)
     await drain()
     assert await a.get("/memories") == [] and await b.get("/memories") == []
@@ -321,7 +324,7 @@ async def test_health_memories_need_their_own_consent(family, stub):
 
 async def test_withdrawing_consent_erases_audio_text_and_memories(family, stub):
     _, (a, b) = await family("Asha", "Bala")
-    stub.json_replies = [extraction("visiting the dentist")] * 2
+    stub.replies = [extraction("visiting the dentist")] * 2
     call = await recorded_call(a, b, stub)
     await drain()
     assert await a.get("/memories")

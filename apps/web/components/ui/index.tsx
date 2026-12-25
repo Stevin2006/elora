@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useSubs } from "@/lib/nav";
-import { SubNav } from "../sub-nav";
+import { SubNav, ViewNav } from "../sub-nav";
 import { initials } from "@/lib/format";
 import { problem } from "@/lib/problem";
 import { Heart } from "../marks";
@@ -141,17 +141,17 @@ export function Notice({ children, tone = "info", title }: { children: ReactNode
 }
 export const Badge = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cn("inline-flex items-center gap-1 rounded-md bg-tint px-2 py-0.5 text-[0.9rem] font-semibold text-on-tint", className)}>{children}</span>;
 
-export function Page({ title, back, actions, children, wide, intro }: { title: string; back?: boolean | string; actions?: ReactNode; children: ReactNode; wide?: boolean; intro?: ReactNode }) {
+export function Page({ title, back, actions, children, intro }: { title: string; back?: boolean | string; actions?: ReactNode; children: ReactNode; intro?: ReactNode }) {
   const router = useRouter(), top = !!useSubs().now;
   return (
-    <div className={cn("mx-auto w-full px-4 pb-10 pt-5 sm:px-6 lg:mx-0 lg:pt-4", wide ? "max-w-5xl" : "max-w-3xl")}>
+    <div className={cn("mx-auto w-full max-w-[56rem] px-4 pb-14 pt-3 sm:px-6 lg:pt-9")}>
       <header className="mb-6 flex items-start gap-2">
         {back && (typeof back === "string" ? <Link href={back} aria-label="Back" className={cn("-ml-2 -mt-1 grid size-11 place-items-center rounded-full text-muted hover:bg-sunken", top && "lg:hidden")}><ChevronLeft aria-hidden /></Link>
           : <IconButton label="Back" icon={ChevronLeft} className="-ml-2 -mt-1" onClick={() => router.back()} />)}
         <div className="min-w-0 flex-1"><h1 className="text-[1.9rem] [overflow-wrap:anywhere] sm:text-[2.2rem]">{title}</h1>{intro && <p className="mt-1.5 max-w-[60ch] text-muted">{intro}</p>}</div>
         {actions}
       </header>
-      <SubNav className="-mt-2 mb-6" />
+      <SubNav className="-mt-2 mb-6" /><ViewNav className="-mt-2 mb-6" />
       {children}
     </div>
   );

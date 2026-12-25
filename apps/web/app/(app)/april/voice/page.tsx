@@ -20,7 +20,7 @@ export default function VoicePage() {
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [v.turns]);
   if (status && !status.voice) return <Page title="Talk with April" back="/april"><Notice title="Voice isn't available on this server">Talking with April needs a Sarvam key, which hasn't been added yet. Everything she can look up still works in text.</Notice><Link href="/april" className={buttonClass("primary") + " mt-5"}>Ask in text</Link></Page>;
   return (
-    <div className="mx-auto flex h-[calc(100dvh-var(--top)-var(--dock))] max-w-3xl flex-col px-4 sm:px-6 lg:mx-0">
+    <div className="mx-auto flex h-[calc(100dvh-var(--top)-var(--dock))] max-w-[56rem] flex-col px-4 sm:px-6">
       <header className="flex items-center justify-between py-4"><h1 className="text-[1.5rem]">Talk with April</h1><Link href="/april" onClick={closeVoice} aria-label="Close" className="grid size-11 place-items-center rounded-full text-muted hover:bg-sunken"><X aria-hidden /></Link></header>
       <SubNav className="mb-4 shrink-0" />
       <div className="min-h-0 flex-1 overflow-y-auto"><div className="grid gap-5 pb-6">{v.turns.map((t) => <div key={t.id} className="grid gap-3"><p className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-sunken px-4 py-2.5">{t.me}</p>{t.april && <div className="text-[1.1rem]"><AprilText text={t.april} sources={t.sources} /><SourceList sources={t.sources} /></div>}</div>)}{v.proposal && <ProposalCard p={v.proposal} />}{v.partial && <p className="ml-auto max-w-[85%] text-right italic text-muted">{v.partial}</p>}<div ref={end} /></div></div>

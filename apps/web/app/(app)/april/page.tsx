@@ -14,6 +14,7 @@ import { Button, buttonClass, Dialog, IconButton, Loaded, Notice, SkeletonList, 
 import { playBlob } from "@/lib/audio";
 import { api, failed, ok, say, useAct, useAprilStatus } from "@/lib/data";
 import { ago } from "@/lib/format";
+import { takeOver } from "@/lib/ask";
 import { useT } from "@/lib/i18n";
 import { problem } from "@/lib/problem";
 
@@ -47,11 +48,12 @@ export default function AprilPage() {
     } finally { abort.current = null; setDraft(null); void qc.invalidateQueries({ queryKey: ["april", "sessions"] }); }
   }, [sid, qc]);
   useEffect(() => { again.current = (q) => void ask(q); }, [ask]);
+  useEffect(() => { const q = takeOver(); if (q) void ask(q); }, [ask]);
   const open = async (session_id: string) => { setHistory(false); setOpening(true); try { setLines(await ok(api.GET("/api/v1/april/sessions/{session_id}", { params: { path: { session_id } } }))); setSid(session_id); } catch (e) { failed(e); } finally { setOpening(false); } };
   const fresh = () => { abort.current?.abort(); setSid(null); setLines([]); box.current?.focus(); };
   return (
-    <div className="mx-auto flex h-[calc(100dvh-var(--top)-var(--dock))] max-w-3xl flex-col px-4 sm:px-6 lg:mx-0">
-      <header className="flex items-center gap-1 py-3 lg:pt-4"><h1 className="mr-auto flex items-center gap-3 text-[1.7rem]"><April size={36} state={busy ? "thinking" : "idle"} />{t("April")}</h1>
+    <div className="mx-auto flex h-[calc(100dvh-var(--top)-var(--dock))] max-w-[56rem] flex-col px-4 sm:px-6">
+      <header className="flex items-center gap-1 py-3 lg:pt-9"><h1 className="mr-auto flex items-center gap-3 text-[1.7rem]"><April size={36} state={busy ? "thinking" : "idle"} />{t("April")}</h1>
         {lines.length > 0 && <IconButton label="New conversation" icon={Plus} onClick={fresh} />}<IconButton label="Earlier conversations" icon={History} onClick={() => setHistory(true)} />
         <Link href="/april/voice" className={buttonClass("soft")}><AudioLines className="size-5" aria-hidden /><span className="max-sm:sr-only">Talk</span></Link></header>
       <SubNav className="shrink-0" />
@@ -60,7 +62,7 @@ export default function AprilPage() {
         {opening ? <SkeletonList n={3} /> : !lines.length ? (
           <div className="grid min-h-full content-center gap-7 py-6"><div className="grid gap-3"><p className="display text-[1.9rem] sm:text-[2.3rem]">What would you like to remember?</p><p className="max-w-[52ch] text-[1.08rem] text-muted">I look through what your family has shared with you, and show where each answer comes from. I can't see private chats unless the people in them allow it.</p></div>
             {extractive && <Notice title="April is running without a language model">This server has no Sarvam key, so she finds and lists the right moments but doesn't write or speak yet.</Notice>}
-            <ul className="grid gap-2 sm:grid-cols-2">{STARTERS.map((s, i) => <li key={s} className="rise" style={{ "--i": i } as React.CSSProperties}><button type="button" onClick={() => ask(s)} className="card h-full w-full px-5 py-4 text-left font-medium transition-colors hover:bg-tint">{s}</button></li>)}</ul>
+            <ul className="grid gap-2 sm:grid-cols-2">{STARTERS.map((s, i) => <li key={s} className="rise" style={{ "--i": i } as React.CSSProperties}><button type="button" onClick={() => ask(s)} className="h-full w-full rounded-card bg-sunken px-5 py-4 text-left font-medium transition-colors hover:bg-tint hover:text-on-tint">{s}</button></li>)}</ul>
             <p className="text-muted">Something on your mind about someone? <Link href="/reconnect" className="font-semibold text-primary">Talk it through privately</Link></p></div>
         ) : <div className="grid gap-5 py-3">{lines.map((l) => l.role === "USER" ? <p key={l.id} className="ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-fill px-4.5 py-2.5 text-on-primary">{l.body}</p>
             : <article key={l.id} aria-label="April's reply" className="flex gap-3"><April size={30} className="mt-0.5 max-sm:hidden" /><div className="min-w-0 flex-1 text-[1.08rem]"><AprilText text={l.body} sources={l.sources} /><SourceList sources={l.sources} />{l.proposal && <ProposalCard p={l.proposal} />}{status?.voice && <Listen id={l.id} />}</div></article>)}

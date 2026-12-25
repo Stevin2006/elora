@@ -136,25 +136,39 @@ async def _last_talk(db: AsyncSession, me: uuid.UUID, other: uuid.UUID | None) -
     return max((x for x in (msg, call) if x), default=None)
 
 
-async def suggest(db: AsyncSession, me: uuid.UUID) -> Briefing | None:
-    """The one relative it would be nicest to call now. Nobody, if the user turned suggestions off."""
+async def near(db: AsyncSession, me: uuid.UUID, limit: int) -> list[tuple[int, uuid.UUID]]:
+    """Living relatives with an account, closest kin first, without anyone this person muted."""
     from ..views import kin_lookup
-    own = await db.get(PrivacySettings, me)
-    if not own or not own.reminders_enabled:
-        return None
     kin = await kin_lookup(db, me)
     if not kin.me:
-        return None
+        return []
     muted = select(PersonPreference.person_id).where(
         PersonPreference.user_id == me, (PersonPreference.nudges.is_(False)) | (PersonPreference.briefings.is_(False)))
-    near = []
+    found = []
     for pid in await db.scalars(select(Person.id).where(
             person_visible(me), Person.id.in_(list(kin.people)), Person.user_id.is_not(None), Person.user_id != me,
             Person.is_deceased.is_(False), Person.id.not_in(muted))):
-        found = kin.graph.relationships(kin.me, pid, limit=1)
-        near.append((len(found[0].path) if found else 9, str(pid), pid))  # not placed on the tree yet: after closer kin
+        paths = kin.graph.relationships(kin.me, pid, limit=1)
+        found.append((len(paths[0].path) if paths else 9, str(pid), pid))  # not on the tree yet: after closer kin
+    return [(steps, pid) for steps, _, pid in sorted(found)[:limit]]
+
+
+async def circle(db: AsyncSession, me: uuid.UUID, limit: int = 9) -> list[tuple[uuid.UUID, datetime | None]]:
+    """The closest relatives with when each was last talked to, most recent first."""
+    rows = []
+    for _, pid in await near(db, me, limit):
+        person = await db.get(Person, pid)
+        rows.append((pid, await _last_talk(db, me, person.user_id)))
+    return sorted(rows, key=lambda r: r[1].timestamp() if r[1] else 0, reverse=True)
+
+
+async def suggest(db: AsyncSession, me: uuid.UUID) -> Briefing | None:
+    """The one relative it would be nicest to call now. Nobody, if the user turned suggestions off."""
+    own = await db.get(PrivacySettings, me)
+    if not own or not own.reminders_enabled:
+        return None
     best: tuple[float, Briefing] | None = None
-    for steps, _, pid in sorted(near)[:8]:
+    for steps, pid in await near(db, me, 8):
         b = await build(db, me, pid)
         days = (now() - b.last_talked_at).total_seconds() / 86400 if b.last_talked_at else 30
         score = (b.items[0].score if b.items else 0) + min(days / 30, 1) * 0.3 + 0.4 / steps - (0.6 if days < 0.5 else 0)

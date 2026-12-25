@@ -27,17 +27,16 @@ export function useC(): Palette & { isDark: boolean } {
   return { ...(isDark ? dark : light), isDark };
 }
 
-// ---- text: Mukta and its Tamil sister for reading; Arima for large titles. Manjari (Malayalam) has two weights, Arima has no Devanagari.
+// ---- text: the Anek family, which draws Latin, Tamil, Malayalam and Devanagari letters as one design.
 const WEIGHT = { 400: "400Regular", 500: "500Medium", 600: "600SemiBold", 700: "700Bold" } as const;
 export type Weight = keyof typeof WEIGHT;
 const script = (s: string) => (/[\u0B80-\u0BFF]/.test(s) ? "Tamil" : /[\u0D00-\u0D7F]/.test(s) ? "Malayalam" : /[\u0900-\u097F]/.test(s) ? "Devanagari" : "Latin");
-export const face = (s: string, w: Weight = 400) => { const x = script(s); return x === "Malayalam" ? `Manjari_${w >= 600 ? "700Bold" : "400Regular"}` : `${x === "Tamil" ? "MuktaMalar" : "Mukta"}_${WEIGHT[w]}`; };
-const titleFace = (s: string) => (script(s) === "Devanagari" ? "Mukta_700Bold" : "Arima_700Bold");
+export const face = (s: string, w: Weight = 400) => `Anek${script(s)}_${WEIGHT[w]}`;
 const flat = (n: ReactNode): string => (typeof n === "string" || typeof n === "number" ? String(n) : Array.isArray(n) ? n.map(flat).join("") : "");
 export interface TProps { children: ReactNode; size?: number; weight?: Weight; color?: keyof Palette; lines?: number; style?: StyleProp<TextStyle>; heading?: boolean; onPress?: () => void; selectable?: boolean; live?: boolean }
 export function T({ children, size = 17, weight = 400, color = "text", lines, style, heading, onPress, selectable, live }: TProps) {
   const c = useC();
-  return <Text accessibilityRole={heading ? "header" : onPress ? "link" : undefined} accessibilityLiveRegion={live ? "polite" : undefined} onPress={onPress} selectable={selectable} numberOfLines={lines} maxFontSizeMultiplier={1.8} style={[{ fontFamily: weight === 700 && size >= 22 ? titleFace(flat(children)) : face(flat(children), weight), fontSize: size, lineHeight: Math.round(size * (size > 22 ? 1.22 : 1.42)), color: c[color] }, style]}>{children}</Text>;
+  return <Text accessibilityRole={heading ? "header" : onPress ? "link" : undefined} accessibilityLiveRegion={live ? "polite" : undefined} onPress={onPress} selectable={selectable} numberOfLines={lines} maxFontSizeMultiplier={1.8} style={[{ fontFamily: face(flat(children), weight), letterSpacing: weight === 700 && size >= 22 ? -0.4 : 0, fontSize: size, lineHeight: Math.round(size * (size > 22 ? 1.22 : 1.42)), color: c[color] }, style]}>{children}</Text>;
 }
 export const H = (p: TProps) => <T size={21} weight={700} heading {...p} />;
 
@@ -47,14 +46,14 @@ export function Card({ children, onPress, tone, style, label }: { children: Reac
   const c = useC(), box: ViewStyle = { backgroundColor: tone ? c[tone] : c.surface, borderRadius: radius.card, padding: 18, gap: 10, borderWidth: tone ? 0 : StyleSheet.hairlineWidth, borderColor: c.line };
   return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [box, pressed && { opacity: 0.75 }, style]}>{children}</Pressable> : <View style={[box, style]}>{children}</View>;
 }
-export function Screen({ title, intro, back, actions, children, onRefresh, bare, footer, scrollRef }: { title?: string; intro?: string; back?: boolean; actions?: ReactNode; children: ReactNode; onRefresh?: () => Promise<unknown>; bare?: boolean; footer?: ReactNode; scrollRef?: Ref<ScrollView> }) {
+export function Screen({ title, intro, back, actions, children, onRefresh, bare, footer, scrollRef, under }: { under?: ReactNode; title?: string; intro?: string; back?: boolean; actions?: ReactNode; children: ReactNode; onRefresh?: () => Promise<unknown>; bare?: boolean; footer?: ReactNode; scrollRef?: Ref<ScrollView> }) {
   const c = useC(), edge = useSafeAreaInsets(), router = useRouter(), [busy, setBusy] = useState(false);
   const head = (title || back || actions) && <Row gap={4} style={{ paddingHorizontal: back ? 8 : 20, paddingTop: 10, paddingBottom: 8, minHeight: 60 }}>
     {back && <IconBtn label="Back" icon={ArrowLeft} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />}
     <View style={{ flex: 1 }}>{!!title && <T heading weight={700} size={back ? 22 : 30} lines={2}>{title}</T>}</View>{actions}</Row>;
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: edge.top }}>{head}
-      {bare ? children : <KeyboardAwareScrollView ref={scrollRef as never} bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 + (footer ? 0 : edge.bottom), gap: 18 }}
+    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: edge.top }}>{head}{under}
+      {bare ? children : <KeyboardAwareScrollView ref={scrollRef as never} bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: under ? 16 : 0, paddingBottom: 36 + (footer ? 0 : edge.bottom), gap: 18 }}
         refreshControl={onRefresh ? <RefreshControl refreshing={busy} tintColor={c.primary} colors={[c.primary]} progressBackgroundColor={c.surface} onRefresh={async () => { setBusy(true); try { await onRefresh(); } finally { setBusy(false); } }} /> : undefined}>
         {!!intro && <T color="muted">{intro}</T>}{children}</KeyboardAwareScrollView>}{footer}</View>
   );
@@ -98,7 +97,7 @@ export function Toggle({ label, hint, value, onChange, disabled }: { label: stri
   const c = useC();
   return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ checked: value, disabled: !!disabled }} disabled={disabled} onPress={() => onChange(!value)} style={{ flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 11, opacity: disabled ? 0.55 : 1 }}>
     <View style={{ flex: 1 }}><T weight={600}>{label}</T>{!!hint && <T size={15.5} color="muted">{hint}</T>}</View>
-    <View style={{ width: 52, height: 30, borderRadius: 15, padding: 3, backgroundColor: value ? c.fill : c.isDark ? "#504E57" : "#B3B1BA", alignItems: value ? "flex-end" : "flex-start" }}><View style={{ width: 24, height: 24, borderRadius: 18, backgroundColor: "#fff" }} /></View></Pressable>;
+    <View style={{ width: 52, height: 30, borderRadius: 15, padding: 3, backgroundColor: value ? c.fill : c.isDark ? "#5C4853" : "#B9ACB3", alignItems: value ? "flex-end" : "flex-start" }}><View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: "#fff" }} /></View></Pressable>;
 }
 export function DateField({ label, value, onChange, time, max }: { label: string; value: Date | null; onChange: (d: Date) => void; time?: boolean; max?: Date }) {
   const c = useC(), [mode, setMode] = useState<"date" | "time" | null>(null);

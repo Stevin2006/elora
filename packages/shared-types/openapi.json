@@ -2741,6 +2741,31 @@
     "title": "MessageView",
     "type": "object"
    },
+   "Near": {
+    "properties": {
+     "last_talked_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Talked At"
+     },
+     "person": {
+      "$ref": "#/components/schemas/PersonCard"
+     }
+    },
+    "required": [
+     "person",
+     "last_talked_at"
+    ],
+    "title": "Near",
+    "type": "object"
+   },
    "NewPerson": {
     "properties": {
      "birth_date": {
@@ -5895,6 +5920,37 @@
      }
     ],
     "summary": "Catch Up",
+    "tags": [
+     "april"
+    ]
+   }
+  },
+  "/api/v1/april/circle": {
+   "get": {
+    "description": "The closest relatives, most recently talked to first. Only ever shown to the caller, and never as a score.",
+    "operationId": "circle_api_v1_april_circle_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Near"
+         },
+         "title": "Response Circle Api V1 April Circle Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Circle",
     "tags": [
      "april"
     ]

@@ -1,44 +1,37 @@
-import { Bookmark, BookOpen, CalendarDays, Compass, Home, MessageCircle, Mic, Network, Phone, Settings, UsersRound, type LucideIcon } from "lucide-react";
+import { BookHeart, House, MessageCircle, Network, Settings, type LucideIcon } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 export type Sub = readonly [label: string, href: string];
-/** April has no icon here because she has her own mark. */
-export type Place = { href: string; label: string; hint: string; icon?: LucideIcon; subs?: readonly Sub[] };
-/** Every place in Elora, in one list, so the sidebar and the row of sub-sections on each page can't disagree. */
-export const SECTIONS: { title: string; places: Place[] }[] = [
-  { title: "Discover", places: [
-    { href: "/", label: "Home", hint: "What your family is sharing", icon: Home },
-    { href: "/families", label: "Family networks", hint: "Create, join and manage families", icon: UsersRound, subs: [["My families", "/families"], ["Invitations", "/families?view=invitations"], ["Create family", "/families?view=new"]] },
-    { href: "/tree", label: "Family tree", hint: "See how everyone is related", icon: Network, subs: [["Tree view", "/tree"], ["Members", "/tree?view=members"], ["Discover relations", "/tree/discover"]] },
-    { href: "/search", label: "Explore", hint: "Search people, posts and memories", icon: Compass },
-  ] },
-  { title: "Communication", places: [
-    { href: "/messages", label: "Messages", hint: "Private and family chats", icon: MessageCircle },
-    { href: "/calls", label: "Calls", hint: "Voice calls, video calls and call history", icon: Phone, subs: [["Recent", "/calls"], ["Missed", "/calls?view=missed"], ["Audio", "/calls?view=audio"], ["Video", "/calls?view=video"]] },
-  ] },
-  { title: "April intelligence", places: [
-    { href: "/april", label: "April", hint: "Ask by text or voice", subs: [["Text chat", "/april"], ["Voice chat", "/april/voice"], ["Memories", "/memories"], ["Reminders", "/april/reminders"]] },
-  ] },
-  { title: "Family memories", places: [
-    { href: "/heritage", label: "Heritage", hint: "Stories and family knowledge", icon: BookOpen, subs: [["Stories", "/heritage"], ["Record a story", "/heritage/new"], ["Timeline", "/heritage?view=timeline"]] },
-    { href: "/echo", label: "Echo", hint: "Keep your voice, and decide who may use it", icon: Mic, subs: [["Voice archive", "/echo"], ["Voice profiles", "/echo?view=profiles"], ["Consent", "/echo?view=consent"]] },
-    { href: "/events", label: "Events", hint: "Birthdays, anniversaries and gatherings", icon: CalendarDays, subs: [["Upcoming", "/events"], ["Calendar", "/events?view=calendar"], ["Create event", "/events?view=new"], ["Past", "/events?view=past"]] },
-    { href: "/saved", label: "Saved", hint: "Posts and stories you kept", icon: Bookmark },
-  ] },
+/** April has no icon here because she has her own mark. `also` lists pages that belong here without being a section. */
+export type Place = { href: string; label: string; icon?: LucideIcon; subs?: readonly Sub[]; also?: readonly string[] };
+/** Elora has five places. Everything else lives inside one of them, so nobody has to learn a menu. */
+export const PLACES: Place[] = [
+  { href: "/", label: "Home", icon: House, also: ["/posts"] },
+  { href: "/messages", label: "Chats", icon: MessageCircle, subs: [["Chats", "/messages"], ["Calls", "/calls"]], also: ["/rehearse"] },
+  { href: "/april", label: "April", subs: [["Ask", "/april"], ["Remembered", "/memories"], ["Reminders", "/april/reminders"]], also: ["/reconnect"] },
+  { href: "/tree", label: "Family", icon: Network, subs: [["Tree", "/tree"], ["People", "/tree?view=members"], ["Calendar", "/events"], ["Families", "/families"], ["Find a relation", "/tree/discover"]], also: ["/people"] },
+  { href: "/heritage", label: "Memories", icon: BookHeart, subs: [["Stories", "/heritage"], ["Timeline", "/heritage?view=timeline"], ["Echo", "/echo"], ["Saved", "/saved"]] },
 ];
-export const SETTINGS: Place = { href: "/settings", label: "Settings", hint: "Account, privacy and consent", icon: Settings, subs: [["Account", "/settings"], ["Privacy", "/settings?view=privacy"], ["Security", "/settings?view=security"], ["Consent", "/settings?view=consent"], ["Language", "/settings?view=language"], ["Notifications", "/settings?view=notifications"]] };
-export const PLACES = [...SECTIONS.flatMap((s) => s.places), SETTINGS];
+export const SETTINGS: Place = { href: "/settings", label: "Settings", icon: Settings, subs: [["Account", "/settings"], ["Privacy", "/settings?view=privacy"], ["Security", "/settings?view=security"], ["Consent", "/settings?view=consent"], ["Language", "/settings?view=language"], ["Notifications", "/settings?view=notifications"]] };
+/** Smaller choices inside one section, also kept in the address as ?view=. */
+const VIEWS: Record<string, readonly Sub[]> = {
+  "/calls": [["Recent", "/calls"], ["Missed", "/calls?view=missed"], ["Audio", "/calls?view=audio"], ["Video", "/calls?view=video"]],
+  "/families": [["My families", "/families"], ["Invitations", "/families?view=invitations"]],
+  "/events": [["Upcoming", "/events"], ["Month", "/events?view=calendar"], ["Past", "/events?view=past"]],
+  "/echo": [["My recordings", "/echo"], ["Who may use my voice", "/echo?view=profiles"], ["Permissions", "/echo?view=consent"]],
+};
 
 const within = (path: string, base: string) => path === base || (base !== "/" && path.startsWith(base + "/"));
-/** The place a page belongs to: the longest match wins, so /heritage/new isn't filed elsewhere. */
+/** The place a page belongs to: the longest match wins, so /april/reminders isn't filed elsewhere. */
 export function placeOf(path: string): Place | undefined {
   let best: Place | undefined, size = -1;
-  for (const p of PLACES) for (const base of [p.href, ...(p.subs ?? []).map((s) => s[1].split("?")[0]!)]) if (within(path, base) && base.length > size) { best = p; size = base.length; }
+  for (const p of [...PLACES, SETTINGS]) for (const base of [p.href, ...(p.also ?? []), ...(p.subs ?? []).map((s) => s[1].split("?")[0]!)]) if (within(path, base) && base.length > size) { best = p; size = base.length; }
   return best;
 }
-/** Which sub-section is open, kept in the address so it can be linked to and survives going back. */
+/** Which section is open, kept in the address so it can be linked to and survives going back. */
 export function useView(): string { return useSearchParams().get("view") ?? ""; }
+const open = (list: readonly Sub[], path: string, view: string) => { const here = list.filter((s) => s[1].split("?")[0] === path); return (here.find((s) => (s[1].split("view=")[1] ?? "") === view) ?? here[0])?.[1]; };
 export function useSubs() {
-  const path = usePathname(), view = useView(), subs = placeOf(path)?.subs ?? [], here = subs.filter((s) => s[1].split("?")[0] === path);
-  return { subs, now: (here.find((s) => (s[1].split("view=")[1] ?? "") === view) ?? here[0])?.[1] };
+  const path = usePathname(), view = useView(), subs = placeOf(path)?.subs ?? [], views = VIEWS[path] ?? [];
+  return { subs, now: open(subs, path, view), views, viewNow: open(views, path, view) };
 }

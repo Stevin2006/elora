@@ -29,12 +29,19 @@ const see = (text: Find) => until(() => expect(screen.getAllByText(text).length)
 const SCREENS: [string, Find][] = [
   ["/", /Good (morning|afternoon|evening), Ananya/], ["/roots", "Kamala Raghavan"], ["/april", "What would you like to remember?"], ["/messages", "Chats"], ["/profile", "Your posts"],
   ["/messages/:chat", /people/], ["/messages/:direct", /./], ["/posts/:post", "Comments"], ["/people/:person", "How you're related"], ["/families", "Families"], ["/families/:family", "Invite"], ["/calls", "Calls"], ["/calls/:call", "What was said"],
-  ["/heritage", "Heritage"], ["/heritage/new", "Save story"], ["/heritage/:story", /Told by/], ["/events", "Events"], ["/notifications", "Notifications"], ["/search?q=kamala", "People"], ["/memories", "Memories"], ["/settings", "Where you're signed in"],
+  ["/heritage", "Stories"], ["/heritage/new", "Save story"], ["/heritage/:story", /Told by/], ["/events", "Calendar"], ["/notifications", "Alerts"], ["/search?q=kamala", "People"], ["/memories", "What April remembers"], ["/settings", "Where you're signed in"],
   ["/echo", "Your voice archive"], ["/rehearse", "Start rehearsing"], ["/reconnect", "Talk it through with April"], ["/april/voice", "Talk with April"], ["/join", "Open invitation"],
 ];
 test.each(SCREENS)("%s opens", async (path, text) => {
   await open(path); await see(text);
   expect(errors).toEqual([]);
+});
+test("the garland shows a relative's news and offers to call them", async () => {
+  await open("/");
+  await act(async () => { fireEvent.press(await until(() => screen.getAllByLabelText(/^Kamala Raghavan, .*\. (Talked|You haven't)/)[0]!)); });
+  await see("Call Kamala"); await see(/April picked this/);
+  await act(async () => { fireEvent.press(screen.getByLabelText("Call Kamala")); });
+  await see(/Voice call|Voice/);
 });
 test("a message typed in a chat is sent and shown", async () => {
   await open("/messages/:direct");
@@ -54,7 +61,7 @@ test("signed out, only the welcome screens are reachable", async () => {
   expect(screen.queryByText("Where you're signed in")).toBeNull();
 });
 
-test("the API's tree links open the Roots tab, and other links are untouched", () => {
+test("the API's tree links open the Family tab, and other links are untouched", () => {
   const { go } = require("@/components/parts") as typeof import("@/components/parts"); // eslint-disable-line @typescript-eslint/no-require-imports
   expect(go("/tree?person=1")).toBe("/roots?person=1");
   expect(go("/tree")).toBe("/roots");

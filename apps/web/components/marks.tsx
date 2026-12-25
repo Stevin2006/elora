@@ -22,3 +22,7 @@ export function Sparkle({ size = 22, className }: { size?: number; className?: s
 export function April({ size = 40, state = "idle", className }: { size?: number; state?: AprilState; className?: string }) {
   return <span aria-hidden data-state={state} className={cn("april relative inline-grid shrink-0 place-items-center rounded-full bg-tint", className)} style={{ width: size, height: size }}><Sparkle size={size * 0.56} /></span>;
 }
+/** A marigold from the garland. It marks where you are and what is new. */
+export function Marigold({ size = 14, className }: { size?: number; className?: string }) {
+  return <svg viewBox="-12 -12 24 24" width={size} height={size} className={cn("shrink-0", className)} aria-hidden>{[0, 45, 90, 135, 180, 225, 270, 315].map((a) => <circle key={a} cx={7 * Math.cos((a * Math.PI) / 180)} cy={7 * Math.sin((a * Math.PI) / 180)} r={4.6} fill="var(--turmeric)" />)}<circle r={5.2} fill="#D97F06" /></svg>;
+}

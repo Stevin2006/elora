@@ -1,36 +1,36 @@
 :root {
   color-scheme: light;
-  --bg: #F8F5FD;
+  --bg: #FFFFFF;
   --surface: #FFFFFF;
-  --sunken: #F0ECF8;
-  --line: #E4DEF0;
-  --text: #1C1033;
-  --muted: #5F5D66;
-  --primary: #6D28D9;
-  --fill: #7C3AED;
+  --sunken: #F8F2F5;
+  --line: #ECE1E6;
+  --text: #25111B;
+  --muted: #6D5A64;
+  --primary: #B8124F;
+  --fill: #C2185B;
   --on-primary: #FFFFFF;
-  --tint: #EAE3FC;
-  --on-tint: #4C1D95;
-  --success: #6D28D9;
-  --error: #C2262E;
-  --turmeric: #DFA013;
-  /* The same in both themes: the welcome panel and April's card, and the call screen. */
-  --deep: #21104A;
-  --night: #0A090C;
+  --tint: #FCE6EE;
+  --on-tint: #7D0E3C;
+  --success: #24649E;
+  --error: #B42318;
+  --turmeric: #F2A516;
+  /* The same in both themes: the welcome panel and the call screen. */
+  --deep: #5A0F31;
+  --night: #150C11;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #000000;
-  --surface: #100F13;
-  --sunken: #1E1D21;
-  --line: #2B2931;
-  --text: #FFFFFF;
-  --muted: #A5A3AC;
-  --primary: #A78BFA;
-  --fill: #7C3AED;
+  --bg: #150C11;
+  --surface: #1E1419;
+  --sunken: #2A1D24;
+  --line: #3C2B34;
+  --text: #FCF5F8;
+  --muted: #BBA8B2;
+  --primary: #FF8DB3;
+  --fill: #C2185B;
   --on-primary: #FFFFFF;
-  --tint: #25174A;
-  --on-tint: #D9CCFF;
-  --success: #A78BFA;
-  --error: #FF8A8A;
+  --tint: #47172D;
+  --on-tint: #FFD5E2;
+  --success: #8EBDF0;
+  --error: #FF9E8C;
 }

@@ -166,7 +166,7 @@ async def _learn(db: AsyncSession, conv: Conversation, me: uuid.UUID) -> None:
     except ApiError:
         return
     if await memory.extract(db, me, [(m.sender_id, m.body) for m in lines], source_type="MESSAGE",
-                            source_id=lines[-1].id, at=lines[-1].created_at):
+                            source_id=lines[-1].id, at=lines[-1].created_at, tense=bool(await _judge(db, me, lines))):
         await briefing.touch(me)
     await r.set(key, lines[-1].seq, ex=30 * 86_400)
 

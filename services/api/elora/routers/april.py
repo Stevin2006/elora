@@ -201,6 +201,21 @@ async def suggestion(me: Me, db: DB):
     return Suggestion(person=card, item=b.items[0] if b.items else None, last_talked_at=b.last_talked_at)
 
 
+class Near(Model):
+    person: PersonCard
+    last_talked_at: datetime | None
+
+
+@router.get("/circle", response_model=list[Near])
+async def circle(me: Me, db: DB):
+    """The closest relatives, most recently talked to first. Only ever shown to the caller, and never as a score."""
+    rows = await briefing.circle(db, me.id)
+    if not rows:
+        return []
+    cards = await person_cards(db, [await require_person(db, me.id, pid) for pid, _ in rows], await kin_lookup(db, me.id))
+    return [Near(person=cards[pid], last_talked_at=at) for pid, at in rows]
+
+
 @router.get("/briefing/{person_id}", response_model=briefing.Briefing)
 async def get_briefing(person_id: uuid.UUID, me: Me, db: DB):
     return await briefing.build(db, me.id, person_id)

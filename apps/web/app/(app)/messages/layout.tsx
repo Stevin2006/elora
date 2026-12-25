@@ -1,6 +1,6 @@
 "use client";
 import type { Conversation } from "@elora/shared-types";
-import { BellOff, PenSquare, Users } from "lucide-react";
+import { BellOff, PenSquare, Phone, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -19,9 +19,9 @@ const KINDS = { ALL: ["All", "", ""], DIRECT: ["Direct", "No private chats yet",
 export default function MessagesLayout({ children }: { children: ReactNode }) {
   const path = usePathname(), t = useT(), me = useMe().data!, q = useConversations(), [adding, setAdding] = useState(false), index = path === "/messages", [kind, setKind] = useState<keyof typeof KINDS>("ALL");
   return (
-    <div className="lg:grid lg:h-[calc(100dvh-var(--top)-var(--dock))] lg:grid-cols-[21rem_minmax(0,1fr)]">
+    <div className="lg:grid lg:h-[calc(100dvh-var(--top)-var(--dock))] lg:grid-cols-[22.5rem_minmax(0,1fr)]">
       <section aria-label={t("Messages")} className={cn("flex min-h-0 min-w-0 flex-col border-line lg:border-r", !index && "max-lg:hidden")}>
-        <header className="flex items-center justify-between px-5 pb-3 pt-5 lg:pl-6 lg:pt-4"><h1 className="text-[1.7rem]">{t("Messages")}</h1><IconButton label="New message" icon={PenSquare} onClick={() => setAdding(true)} /></header>
+        <header className="flex items-center px-5 pb-3 pt-3 lg:pl-6 lg:pr-3 lg:pt-7"><h1 className="mr-auto text-[2rem]">{t("Chats")}</h1><Link href="/calls" className="flex min-h-11 items-center gap-2 rounded-control px-3 font-semibold text-primary hover:bg-tint"><Phone className="size-[1.1rem]" aria-hidden />{t("Calls")}</Link><IconButton label="New message" icon={PenSquare} onClick={() => setAdding(true)} /></header>
         <div className="px-3.5 pb-2 lg:pl-6"><Tabs label="Which chats" value={kind} onChange={setKind} options={Object.entries(KINDS).map(([k, v]) => [k as keyof typeof KINDS, v[0]] as const)} /></div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-4">
           <Loaded query={{ ...q, data: q.data?.filter((c) => kind === "ALL" || c.type === kind) }}>{(list) => list.length ? <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{list.map((c) => { const on = path === `/messages/${c.id}`; return <li key={c.id}><Link href={`/messages/${c.id}`} aria-current={on ? "page" : undefined} className={cn("flex items-center gap-3 rounded-card p-2.5 transition-colors", on ? "bg-tint" : "hover:bg-sunken")}>

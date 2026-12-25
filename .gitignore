@@ -17,3 +17,4 @@ playwright-report/
 next-env.d.ts
 *.apk
 apps/mobile/modules/*/android/build/
+backups/
