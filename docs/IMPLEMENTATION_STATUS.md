@@ -10,7 +10,8 @@ Last updated 25 December 2026.
 | Android app | New design built and used on an emulator. The previous design was used on a real phone (Nothing A059), with voice and video calls both ways |
 | April with Sarvam | Questions in English and Tamil, notes, tense chats, rehearsal in text, and April Voice in English work with the real service. Translation, long transcripts and spoken rehearsal have only met a stand-in |
 | Voice cloning | Consent protocol built; **switched off**, because there's no speaker verification |
-| Production | Configuration written and validated. **Never deployed** |
+| Family server | Running at elora.jerrycomputers.com since 25 December 2026, beside two other apps. See [FAMILY_SERVER.md](FAMILY_SERVER.md) |
+| Larger production setup | Written and validated, never run |
 
 Test results and the state of each workflow: [WORKFLOW_TEST_REPORT.md](WORKFLOW_TEST_REPORT.md). What isn't available: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
@@ -75,6 +76,6 @@ Security and privacy limits are in `SECURITY_MODEL.md` and `PRIVACY_MODEL.md`. D
 1. Put the new Android build on a real phone; try Bluetooth and mobile data.
 2. Native-speaker review of Tamil, Malayalam and Hindi, and translate settings and error messages.
 3. Try translation, long transcripts and a shared talk with the real service.
-4. Deploy a demo server.
+4. A separate demo server for judges.
 5. Android ringing when the app is closed (needs Firebase).
 6. Legal review before any real family uses it.

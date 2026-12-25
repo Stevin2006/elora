@@ -1,6 +1,6 @@
 # Elora on a server that runs other sites
 
-For a small family test at `elora.jerrycomputers.com`, beside two existing apps behind Caddy. Files are in `infrastructure/family`. The same files were run on a development computer on 25 December 2026: sign-up by email, an invitation, a photo, a live message, a video call, and a backup restored.
+For a small family test at `elora.jerrycomputers.com`, beside two existing apps behind Caddy. Files are in `infrastructure/family`. The same files were run on a development computer on 25 December 2026: sign-up by email, an invitation, a photo, a live message, a video call, and a backup restored. Installed on the server the same day: two browsers held a video call through it over both UDP and TCP, and the other apps still responded.
 
 1. Take a snapshot in the hosting panel.
 2. At the domain's DNS, add two A records, `elora` and `api.elora`, both to the server's address. The Android app uses the second.

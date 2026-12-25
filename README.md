@@ -140,7 +140,7 @@ The installable file appears in `apps/mobile/apk`. The phone must be on the same
 
 <details><summary><b>Putting it on a server</b></summary><br>
 
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has a production configuration with nginx. It has been checked for errors, but Elora hasn't been deployed yet.
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has a production configuration with nginx. [docs/FAMILY_SERVER.md](docs/FAMILY_SERVER.md) is the smaller setup that runs the family test.
 </details>
 
 ## April and Sarvam AI
@@ -233,4 +233,4 @@ Commands and stand-ins are in [docs/TESTING.md](docs/TESTING.md).
 
 ## What to know before relying on it
 
-This is a working prototype, not a finished service. Tamil, Malayalam and Hindi wording needs native readers. Push notifications, SMS codes and voice cloning aren't available. It hasn't been deployed, load tested or legally reviewed. The full list is in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+This is a working prototype, not a finished service. Tamil, Malayalam and Hindi wording needs native readers. Push notifications, SMS codes and voice cloning aren't available. It hasn't been load tested or legally reviewed. The full list is in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).

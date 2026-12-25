@@ -3,7 +3,7 @@
 ## Before a real family uses it
 
 - **No legal review.** Parental consent for children isn't built.
-- **Never deployed or load tested.**
+- **Not load tested.** It runs on one small shared server for a family test.
 - **Not end-to-end encrypted.** April reads what people allow her to on the server.
 - **Tamil, Malayalam and Hindi wording hasn't been read by native speakers.** Menus, main screens and family words are translated; settings, help text and error messages are still in English.
 - **The safety phrase list is English.** April may miss someone describing harm in another language. Check the helpline numbers before release.
