@@ -6,13 +6,13 @@
 
 | Check | Result |
 |---|---|
-| Backend | 175 passed |
+| Backend | 192 passed |
 | Security boundaries on the running stack | 28 passed |
-| Browser | 38 passed |
+| Browser | 42 passed |
 | Android screens against the live API | 39 passed |
 | Shared packages | 34 passed |
 | Types, lint | Clean |
-| Android release build | Built, installed and used on an emulator |
+| Android release build | Built, installed and used on an emulator before the rehearsal-voice, calendar and call-switch screens were added. Those have only been type-checked on Android |
 
 ## Workflows
 
@@ -39,6 +39,9 @@
 | Stories: write, record, play | Works | Browser: one relative writes, another reads. Recording in backend tests |
 | Story translation | Partly | Backend with the stand-in only |
 | Rehearsal | Works | Browser; real Sarvam in text. Spoken rehearsal only with the stand-in |
+| Asking for a partner's voice, agreeing aloud, hearing it, stopping | Works | Backend. Real Sarvam in a browser with a computer-made voice as the speaker: the copy said the line, and stopping refused the next one. Not tried with a person's voice, or spoken live in that voice |
+| Plans from chats on your own calendar | Works | Backend, browser. Real Sarvam on seven short invented chats in English, Tamil, Malayalam and Hindi |
+| Writing down only your own side of calls | Partly | Backend; browser with two people: both are told, and one press stops it. A real spoken call hasn't been transcribed |
 | April noticing a tense chat | Works | Backend; real Sarvam. Only the person who asked for it is told |
 | Shared talk with April | Partly | Backend with the stand-in. Not tried by two real people |
 | Alerts and reminders | Works | Browser, backend |

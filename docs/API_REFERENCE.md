@@ -71,8 +71,8 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `GET` | `/api/v1/events` | List Events |  | list of `EventView` |
 | `POST` | `/api/v1/events` | Create Event | `EventIn` | `EventView` |
 | `GET` | `/api/v1/events/birthdays` | Birthdays |  | list of `Birthday` |
-| `GET` | `/api/v1/events/suggestions` | Plans April noted for this person, offered for the calendar. Nothing is added until they add it. |  | list of `EventIdea` |
-| `POST` | `/api/v1/events/suggestions/{memory_id}/answered` | Answered |  | `Ok` |
+| `GET` | `/api/v1/events/suggestions` | Plans April put on this person's own calendar, from chats and calls she may use. Nobody else sees them: |  | list of `EventIdea` |
+| `POST` | `/api/v1/events/suggestions/{memory_id}/answered` | Takes a plan off my own calendar, because it was wrong or is now a family event. |  | `Ok` |
 | `GET` | `/api/v1/events/calendar.ics` | A file for any calendar app: one event, or everything coming up with birthdays. |  |  |
 | `PUT` | `/api/v1/events/{event_id}/rsvp` | Rsvp | `Rsvp` | `Ok` |
 | `DELETE` | `/api/v1/events/{event_id}` | Delete Event |  | `Ok` |
@@ -220,6 +220,17 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | Method | Path | What it does | Body | Returns |
 |---|---|---|---|---|
 | `GET` | `/api/v1/search` | Search |  | list of `Hit` |
+
+## Simulations
+
+| Method | Path | What it does | Body | Returns |
+|---|---|---|---|---|
+| `GET` | `/api/v1/rehearsal-voice/{person_id}` | Voice State |  | `VoiceState` |
+| `POST` | `/api/v1/rehearsal-voice/{person_id}` | Puts the question into my chat with them. It says nothing about what the rehearsal is about. |  | `VoiceState` |
+| `POST` | `/api/v1/rehearsal-voice/{consent_id}/phrase` | The sentence that is the permission. A new one each time, so an earlier recording can't be used. |  | `PhraseOut` |
+| `POST` | `/api/v1/rehearsal-voice/{consent_id}/accept` | Accept | `AcceptIn` | `Ok` |
+| `POST` | `/api/v1/rehearsal-voice/{consent_id}/decline` | Decline |  | `Ok` |
+| `POST` | `/api/v1/rehearsal-voice/{consent_id}/stop` | Taking it back. Works at once, and a job deletes the recording. |  | `Ok` |
 
 ## Stories
 

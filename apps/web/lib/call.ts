@@ -18,7 +18,7 @@ const set = useCall.setState, get = useCall.getState;
 const bump = () => set((s) => ({ tick: s.tick + 1 }));
 const path = (call_id: string) => ({ params: { path: { call_id } } });
 
-// ---- recording: this device captures only its owner's microphone, and only while everyone has agreed
+// ---- recording: this device captures only its owner's microphone, and only while everyone has agreed or its owner switched it on in this chat
 let recorder: { stop: () => Promise<void> } | null = null;
 function record(call: Call) {
   const track = get().room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack;
@@ -125,9 +125,14 @@ export async function syncCall(id: string, me: string) {
       return hangUp();
     }
     set({ call: c, phase: s.phase === "ringing" && c.status === "ACTIVE" ? "live" : s.phase });
-    if (c.recording.active) record(c); else void stopRecording();
+    if (c.recording.mine) record(c); else void stopRecording();
   } else if (["RINGING", "ACTIVE"].includes(c.status) && mine?.status === "RINGING") {
     if (!s.call) set({ incoming: c });
   } else if (s.incoming?.id === id) set({ incoming: null });
 }
-export const applyCall = (call: Call) => { if (get().call?.id === call.id) { set({ call }); if (call.recording.active) record(call); else void stopRecording(); } };
+export const applyCall = (call: Call) => { if (get().call?.id === call.id) { set({ call }); if (call.recording.mine) record(call); else void stopRecording(); } };
+/** Said to everyone in the call, not only to the person who switched it on. */
+export const whoseSide = (call: Call, me: string) => {
+  const names = call.recording.by_choice.filter((u) => u !== me).map((u) => call.participants.find((p) => p.user.id === u)?.user.name.split(" ")[0] ?? "Someone"), mine = call.recording.by_choice.includes(me);
+  return !names.length && !mine ? "" : `April is writing down ${mine ? (names.length ? `your side and ${names.join(" and ")}'s` : "your side") : `${names.join(" and ")}'s side`}`;
+};

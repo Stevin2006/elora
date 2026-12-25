@@ -15,10 +15,22 @@ This was designed with India's Digital Personal Data Protection Act in mind. It 
 | Your translated voice messages may use an AI copy of your voice (18 and over) | Off |
 | Check-ins about friction | Off |
 | Adapting to your mood in April Voice | Off |
-| Recording, transcription, AI memory, health memory | Asked separately on each call |
+| Your side of calls in a chat is written down for April | Off, per chat |
+| Recording everyone, health memory | Asked separately on each call |
+| Someone rehearsing with a copy of your voice (18 and over) | Off, asked per person in your chat |
 | Voice archive, voice cloning, practice in your style | Off, per person where someone else benefits |
 
 No permission implies another. Each is read from the database when it's needed, so withdrawing works immediately.
+
+## Calls April writes down
+
+Each person can switch this on for a chat. From then on their own side of its calls becomes text and April notes plans and promises from it. Their device sends only their microphone, so the other person's side isn't captured unless they switched it on too. On loudspeaker a microphone can still pick up some of the other voice.
+
+Everyone in the call sees whose side is written down, and can read that text afterwards. "Not this call" stops it and deletes what was kept from that call. Recording everyone at once still needs everyone's yes.
+
+## Your own calendar
+
+When April may read a chat or call and finds a plan, she puts it on your own calendar. Only you see it. It reaches the family calendar only if you share it, because a plan made in a private chat may be meant for two people.
 
 ## Friends
 
@@ -32,6 +44,7 @@ A friend can call and write. They don't see your family's posts, tree or birthda
 | Stop translating your messages | Every translation of them, with its audio |
 | Stop using your voice for translations | Audio made in your voice. A stock voice replaces it |
 | Withdraw recording | Your audio and transcript lines, and everyone's memories from that call |
+| Stop sharing your voice for rehearsal | The recording it was copied from |
 | Withdraw transcription | Your transcript lines and those memories |
 | Delete a post, message or story | Its index entry, and memories that rested only on it |
 | Withdraw voice cloning | Grants, the encrypted consent recording and the provider's copy |

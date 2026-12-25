@@ -85,7 +85,7 @@ async def test_model_reads_other_languages_and_must_quote_real_words(family, stu
     conv = await chat(a, b, a, b)
     await say(a, conv, "அம்மா, நான் நாளை வர முடியாது")
     await say(b, conv, "நீ என்னைக் கேட்பதே இல்லை, விடு")
-    stub.replies = [TENSE]
+    stub.replies = [TENSE] * 4  # "tomorrow" is a possible plan, so notes are asked for as well
     await settle(conv)
     assert [s["kind"] for s in await a.get("/mediation/signals")] == ["FRUSTRATION"]
     other = await chat(a, c, a, c)
@@ -96,20 +96,23 @@ async def test_model_reads_other_languages_and_must_quote_real_words(family, stu
     assert len(await a.get("/mediation/signals")) == 1
 
 
-async def test_settled_chat_becomes_private_notes_and_a_calendar_idea(family, stub):
+async def test_settled_chat_puts_plans_on_a_private_calendar(family, stub):
     fam, (a, b) = await family("Asha", "Bala")
     conv = await chat(a, b, a, b, checkins=False)
     day = str((now() + timedelta(days=9)).date())
     for u, t in ((a, "Shall we meet?"), (b, "Lunch at my place next Sunday"), (a, "Yes, I'll bring payasam")):
         await say(u, conv, t)
     calm = "They get along.\nKIND: CALM\nQUOTE: none"
-    stub.replies = [calm, f"2 | EVENT | {day} | Lunch at Bala's place\n9 | EVENT | {day} | A line nobody wrote", calm, "NONE"]
+    stub.replies = [calm, f"2 | EVENT | {day} 13:00 | Lunch at Bala's place\n9 | EVENT | {day} | A line nobody wrote", calm, "NONE"]
     await settle(conv)
     ideas = await a.get("/events/suggestions") + await b.get("/events/suggestions")
-    assert [(i["text"], i["date"]) for i in ideas] == [("Lunch at Bala's place", day)]
-    assert await a.get("/events") == []  # only offered
+    # Nobody said an hour, so the model's own guess at one is dropped.
+    assert [(i["text"], i["date"], i["time"]) for i in ideas] == [("Lunch at Bala's place", day, None)]
+    assert await a.get("/events") == [] == await b.get("/events")  # the family calendar isn't touched
     owner, other = (a, b) if await a.get("/events/suggestions") else (b, a)
     await other.post(f"/events/suggestions/{ideas[0]['memory_id']}/answered", expect=404)
+    assert "Lunch at Bala" in (await owner.get("/events/calendar.ics")).decode()
+    assert "Lunch at Bala" not in (await other.get("/events/calendar.ics")).decode()
     await owner.post(f"/events/suggestions/{ideas[0]['memory_id']}/answered")
     assert await owner.get("/events/suggestions") == []
     chats = len(stub.chats)
@@ -220,3 +223,17 @@ async def test_a_quarrel_never_becomes_a_note(family, stub):
     await settle(conv)
     notes = await a.get("/memories") + await b.get("/memories")
     assert [n["content"] for n in notes] == ["You promised to bring papers"]
+
+
+async def test_a_plan_in_a_group_reaches_only_those_who_switched_april_on(family, stub):
+    fam, (a, b, c) = await family("Asha", "Bala", "Chitra")
+    group = (await a.post("/conversations/groups", {"title": "Trip", "family_id": fam["id"], "member_ids": [b.id, c.id]}))["id"]
+    for u in (a, b):
+        await u.patch(f"/conversations/{group}/settings", {"ai_consent": True})
+    day = str((now() + timedelta(days=5)).date())
+    await say(b, group, "We leave for Munnar at 6 on Saturday morning")  # one line is enough when it is a plan
+    stub.replies = [f"1 | EVENT | {day} 06:00 | You leave for Munnar"] * 2
+    await settle(group)
+    got = [[(i["text"], i["time"]) for i in await u.get("/events/suggestions")] for u in (a, b, c)]
+    assert got == [[("You leave for Munnar", "06:00")], [("You leave for Munnar", "06:00")], []]
+    assert await c.get("/events") == []

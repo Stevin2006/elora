@@ -16,6 +16,8 @@
 - She can get details wrong when translating. Check a recipe or a date in its source.
 - Noticing a tense chat is a guess. It can be wrong and can miss things.
 - Rehearsal shows one way a talk might go. It can't predict a person, and the partner may still invent a detail or mix up who did what.
+- She can misread what you want or whom you mean. Messages, reminders and calls always wait for you to confirm.
+- Plans she puts on your calendar can have the wrong day or miss one. Remove what's wrong.
 - She needs a Sarvam key and credits. Where people allow it, noticing and note-taking also use credits in the background.
 
 - Her everyday wording and her voices haven't been judged by native speakers. She still slips into a formal word now and then.
@@ -34,7 +36,7 @@
 
 | Part | Why |
 |---|---|
-| A saved copy of a voice | Nothing reliable to check who is speaking. The rehearsal partner uses a stock voice |
+| A saved copy of a voice for stories | Nothing reliable to check who is speaking. Rehearsal can use a partner's voice after they agree in the chat, with [the same limit](VOICE_CONSENT_PROTOCOL.md#rehearsing-with-someones-voice) |
 | Push when the app is closed | Needs a Firebase project |
 | SMS codes | Needs a paid sender |
 | Email codes | Written, untried. Until then codes are in the API log |

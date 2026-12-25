@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import graph, storage, translation
 from .april import briefing, index, memory, orchestrator, prompts, provider, reconnect
+from .april.retrieval import my_plans
 from .config import get_settings
 from .consent import active, revoke
 from .errors import ApiError
@@ -155,13 +156,13 @@ async def transcribe_long(raw: bytes, language: str = "unknown") -> tuple[list[t
     return out, lang
 
 
-def voice_sample(raw: bytes) -> bytes | None:
+def voice_sample(raw: bytes, seconds: int = 14) -> bytes | None:
     """Up to 14 seconds of the speaker for a voice copy, or None if they said too little. Sarvam takes 15 at most."""
     with tempfile.TemporaryDirectory() as d:
         src, out = Path(d) / "in", Path(d) / "out.wav"
         src.write_bytes(raw)
         _ffmpeg("-i", str(src), "-ac", "1", "-ar", "24000", "-af",
-                "silenceremove=start_periods=1:start_threshold=-45dB", "-t", "14", str(out))
+                "silenceremove=start_periods=1:start_threshold=-45dB", "-t", str(seconds), str(out))
         data = out.read_bytes()
     return data if len(data) > 2 * 48_000 else None
 
@@ -366,7 +367,7 @@ async def consent_revoked(db: AsyncSession, p: dict) -> None:
                         await media_delete(db, {"media_id": str(media_id)})
         # Everyone's memories from this call may quote this speaker, so they all go.
         await index.purge_source(db, "CALL", c.context_id)
-    elif c.context_type == "VOICE_PROFILE":
+    elif c.context_type in ("VOICE_PROFILE", "CHAT"):
         await db.execute(delete(VoiceAuthorization).where(VoiceAuthorization.consent_id == c.id))
         if c.artifact_key:
             await storage.delete(c.artifact_key)
@@ -404,6 +405,10 @@ async def account_delete(db: AsyncSession, p: dict) -> None:
         await cl.delete(decrypt(prof.provider_voice_encrypted.encode()).decode())
     for key in await db.scalars(select(ConsentRecord.artifact_key).where(ConsentRecord.subject_id == uid)):
         await storage.delete(key)
+    # Voices others let this person rehearse with have nobody left to use them.
+    for c in list(await db.scalars(select(ConsentRecord).where(ConsentRecord.context_type == "CHAT",
+                                                               ConsentRecord.recipient_ids.contains([uid])))):
+        await revoke(db, c, None)
     for kind, model, col in (("POST", Post, Post.author_id), ("MESSAGE", Message, Message.sender_id),
                              ("STORY", Story, Story.created_by), ("MEMORY", Memory, Memory.owner_user_id)):
         for sid in list(await db.scalars(select(model.id).where(col == uid))):
@@ -597,10 +602,11 @@ async def every_minute(db: AsyncSession) -> None:
                 r.due_at += timedelta(days=r.repeat_days)
         else:
             r.status = "SENT"
-    for c in list(await db.scalars(select(ConsentRecord).where(ConsentRecord.status == "ACTIVE",
-                                                               ConsentRecord.expires_at <= now()))):
+    for c in list(await db.scalars(select(ConsentRecord).where(
+            or_(ConsentRecord.status == "ACTIVE", (ConsentRecord.status == "PENDING") & (ConsentRecord.context_type == "CHAT")),
+            ConsentRecord.expires_at <= now()))):
         await revoke(db, c, None, "EXPIRED")
-    await db.execute(update(ConsentRecord).where(ConsentRecord.status == "PENDING",
+    await db.execute(update(ConsentRecord).where(ConsentRecord.status == "PENDING", ConsentRecord.context_type != "CHAT",
                                                  ConsentRecord.challenge_expires_at <= now()).values(status="EXPIRED"))
     for m in list(await db.scalars(select(Memory).where(Memory.status == "ACTIVE", Memory.expires_at <= now()))):
         m.status, m.content = "EXPIRED", ""
@@ -643,7 +649,11 @@ async def hourly(db: AsyncSession) -> None:
                 Memory.owner_user_id == uid, Memory.status == "ACTIVE", Memory.memory_type.in_(DATED),
                 Memory.event_date > today, Memory.calendar_answered.is_(False),
                 Memory.created_at > now() - timedelta(days=7))):
-            await nudge(db, uid, None, "CALENDAR", "Add this to the family calendar?", m.content, "/events", f"cal:{m.id}")
+            await nudge(db, uid, None, "CALENDAR", "April added this to your calendar", m.content, "/events", f"cal:{m.id}")
+        for m in await my_plans(db, uid):
+            if (n := (m.event_date - today).days) <= 1 and m.created_at < now() - timedelta(hours=12):
+                await nudge(db, uid, None, "PLAN", ("Today", "Tomorrow")[max(n, 0)] + (
+                    f" at {m.event_time:%-I:%M %p}" if m.event_time else ""), m.content, "/events", f"plan:{m.id}:{n}")
         for m in await db.scalars(select(Memory).where(Memory.owner_user_id == uid, Memory.status == "ACTIVE",
                                                        Memory.follow_up_date <= today)):
             await nudge(db, uid, next(iter(m.related_person_ids), None), "FOLLOW_UP", "Something you may want to ask about",

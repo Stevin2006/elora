@@ -21,6 +21,7 @@ from ..models import (
     CallTranscript,
     ConsentRecord,
     Conversation,
+    ConversationMember,
     MediaAsset,
     TranscriptSegment,
 )
@@ -48,6 +49,9 @@ class RecordingState(Model):
     purpose: str | None
     requested_by: uuid.UUID | None
     active: bool = Field(description="True only while everyone in the call has agreed")
+    by_choice: list[uuid.UUID] = Field(description="People whose own side is written down for April, because they "
+                                                   "switched that on in this chat")
+    mine: bool = Field(description="Whether this device should capture its owner's microphone now")
     waiting_for: list[uuid.UUID]
 
 
@@ -115,7 +119,7 @@ def _token(user_id: uuid.UUID, name: str, room: str, video: bool) -> str:
                 can_publish_sources=sources)).to_jwt())
 
 
-async def recording_state(db: DB, call: Call, parts: list[CallParticipant]) -> tuple[RecordingState, dict]:
+async def recording_state(db: DB, me: uuid.UUID, call: Call, parts: list[CallParticipant]) -> tuple[RecordingState, dict]:
     grants: dict[uuid.UUID, list[str]] = {}
     for c in await db.scalars(select(ConsentRecord).where(
             ConsentRecord.context_type == "CALL", ConsentRecord.context_id == call.id,
@@ -124,8 +128,13 @@ async def recording_state(db: DB, call: Call, parts: list[CallParticipant]) -> t
     joined = [p.user_id for p in parts if p.status == "JOINED"]
     waiting = [u for u in joined if "AUDIO_RECORDING" not in grants.get(u, [])]
     wanted = call.recording_requested_by is not None
-    return RecordingState(requested=wanted, purpose=call.recording_purpose, requested_by=call.recording_requested_by,
-                          active=wanted and call.status == "ACTIVE" and len(joined) > 1 and not waiting,
+    talking = call.status == "ACTIVE" and len(joined) > 1
+    chose = list(await db.scalars(select(ConversationMember.user_id).where(
+        ConversationMember.conversation_id == call.conversation_id, ConversationMember.call_consent.is_(True),
+        ConversationMember.user_id.in_([u for u in joined if "AUDIO_RECORDING" in grants.get(u, [])])))) if talking else []
+    everyone = wanted and talking and not waiting
+    return RecordingState(by_choice=chose, mine=me in joined and (everyone or me in chose), requested=wanted, purpose=call.recording_purpose, requested_by=call.recording_requested_by,
+                          active=everyone,
                           waiting_for=waiting if wanted else []), grants
 
 
@@ -141,7 +150,7 @@ async def present(db: DB, me: uuid.UUID, calls: list[Call]) -> list[CallView]:
     out = []
     for c in calls:
         ps = parts.get(c.id, [])
-        state, grants = await recording_state(db, c, ps)
+        state, grants = await recording_state(db, me, c, ps)
         other = next((cards[p.user_id].name for p in ps if p.user_id != me and p.user_id in cards), "Family call")
         out.append(CallView(
             id=c.id, conversation_id=c.conversation_id, title=titles.get(c.conversation_id) or other, kind=c.kind,
@@ -151,6 +160,21 @@ async def present(db: DB, me: uuid.UUID, calls: list[Call]) -> list[CallView]:
             participants=[ParticipantView(user=cards[p.user_id], status=p.status, scopes=grants.get(p.user_id, []))
                           for p in ps if p.user_id in cards]))
     return out
+
+
+async def _as_chosen(db: DB, me: uuid.UUID, call: Call) -> None:
+    """Someone who switched it on in this chat agrees to the same three things for each call, but only for their own
+    side: their device sends only their microphone. Taking it back during a call lasts for that call."""
+    if not await db.scalar(select(ConversationMember.call_consent).where(
+            ConversationMember.conversation_id == call.conversation_id, ConversationMember.user_id == me)):
+        return
+    if await db.scalar(select(ConsentRecord.id).where(ConsentRecord.subject_id == me, ConsentRecord.context_type == "CALL",
+                                                      ConsentRecord.context_id == call.id).limit(1)):
+        return
+    for scope in ("AUDIO_RECORDING", "TRANSCRIPTION", "AI_MEMORY"):
+        db.add(ConsentRecord(subject_id=me, scope=scope, context_type="CALL", context_id=call.id,
+                             purposes=["April learns from my calls in this chat"]))
+    audit(db, me, "consent.grant", "call", call.id, scope="CALLS_IN_CHAT")
 
 
 async def _participant(db: DB, me: uuid.UUID, call_id: uuid.UUID, lock: bool = False) -> tuple[Call, CallParticipant]:
@@ -189,6 +213,7 @@ async def start_call(body: CallIn, me: Me, db: DB):
     await db.flush()
     db.add_all([CallParticipant(call_id=call.id, user_id=u, status="JOINED" if u == me.id else "RINGING",
                                 joined_at=now() if u == me.id else None) for u in members])
+    await _as_chosen(db, me.id, call)
     await enqueue(db, "call.timeout", {"call_id": call.id}, at=now() + timedelta(seconds=45))
     await enqueue(db, "push.call", {"call_id": call.id})
     await db.commit()
@@ -231,6 +256,7 @@ async def join(call_id: uuid.UUID, me: Me, db: DB):
     if call.status == "RINGING" and call.initiated_by != me.id:
         call.status, call.answered_at = "ACTIVE", now()
         CALLS.labels("answered").inc()
+    await _as_chosen(db, me.id, call)
     await db.commit()
     await _broadcast(db, call)  # a newcomer without consent flips recording.active to false for everyone
     view = (await present(db, me.id, [call]))[0]

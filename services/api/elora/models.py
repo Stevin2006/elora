@@ -4,6 +4,7 @@ Neo4j holds a projection of `persons` and `relationship_claims`, synchronised th
 """
 import uuid
 from datetime import date, datetime
+from datetime import time as clock
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
@@ -20,6 +21,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    Time,
     UniqueConstraint,
     func,
     text,
@@ -417,6 +419,8 @@ class ConversationMember(Base):
     last_delivered_seq: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     # Author-level consent: April may read messages *I* send here. Off until I switch it on.
     ai_consent: Mapped[bool] = flag()
+    # My own side of calls here is written down for April. Never says anything about the other person's side.
+    call_consent: Mapped[bool] = flag()
     muted: Mapped[bool] = flag()
     joined_at: Mapped[datetime] = now_col()
     left_at: Mapped[datetime | None]
@@ -617,11 +621,12 @@ class Memory(Base):
     importance_score: Mapped[float] = mapped_column(Float, default=0.5, server_default="0.5")
     extraction_confidence: Mapped[float] = mapped_column(Float, default=1.0, server_default="1.0")
     event_date: Mapped[date | None]
+    event_time: Mapped[clock | None] = mapped_column(Time)  # only when an hour was actually said
     follow_up_date: Mapped[date | None]
     status: Mapped[str] = s(12, "ACTIVE")  # ACTIVE|RESOLVED|OUTDATED|DISPUTED|EXPIRED|DELETED
     visibility_scope: Mapped[str] = s(12, "OWNER")
     consent_id: Mapped[uuid.UUID | None] = fk("consent_records.id", null=True, on="SET NULL")
-    calendar_answered: Mapped[bool] = flag()  # its owner already said yes or no to adding it to the calendar
+    calendar_answered: Mapped[bool] = flag()  # taken off its owner's calendar, or shared as a family event
     created_at: Mapped[datetime] = now_col()
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
     expires_at: Mapped[datetime | None]

@@ -352,6 +352,7 @@ class VoiceCloner:
     async def create(self, audio: bytes, content_type: str, language: str) -> str: ...
     async def speak(self, voice_id: str, text: str, language: str) -> bytes: ...
     async def speak_like(self, sample: bytes, text: str, language: str) -> bytes: ...  # saves no voice
+    def stream_like(self, sample: bytes, text: str, language: str, *, codec: str, rate: int) -> AsyncIterator[bytes]: ...
     async def delete(self, voice_id: str) -> None: ...
 
 
@@ -379,6 +380,23 @@ class SarvamCloner(VoiceCloner):
                 "ref_audio": ("sample.wav", sample, "audio/wav"), "text": (None, text[:1000]),
                 "language_code": (None, language), "output_audio_codec": (None, "mp3")})
         return base64.b64decode(r.json()["audio_b64"])
+
+    async def stream_like(self, sample, text, language, *, codec, rate):
+        """As speak_like, but sound arrives while the rest is still being made."""
+        await reserve("clone_stream")
+        try:
+            async with self._c() as c, c.stream("POST", "/voices/clone/stream", files={
+                    "ref_audio": ("sample.wav", sample, "audio/wav"), "text": (None, text[:1000]),
+                    "language_code": (None, language), "output_audio_codec": (None, codec),
+                    "speech_sample_rate": (None, str(rate))}) as r:
+                if not r.is_success:
+                    await r.aread()
+                _check("clone_stream", r)
+                async for chunk in r.aiter_bytes():
+                    yield chunk
+        except httpx.HTTPError as exc:
+            AI_CALLS.labels("clone_stream", "network").inc()
+            raise unavailable("The AI copy of their voice is unavailable right now", "ai_failed") from exc
 
     async def delete(self, voice_id):
         async with self._c() as c:

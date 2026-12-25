@@ -360,3 +360,54 @@ async def test_an_answer_lost_to_thinking_is_asked_for_again_without_it(family, 
     stub.replies = ["", "She is fine."]
     assert (await a.post("/april/ask", {"text": "How is everyone?"}))["body"] == "She is fine."
     assert [c["model"] for c in stub.chats[-2:]] == ["sarvam-105b", "sarvam-105b-conversations"]
+
+
+# ---------------------------------------------------------------- working out what is wanted
+async def test_what_was_understood_becomes_a_card_only_the_person_can_confirm(family, stub):
+    _, (a, b) = await family("Asha", "Bala")
+    stub.plans = [{"want": "MESSAGE", "who": "Bala", "text": "சாப்பிட்டியா?"}]
+    r = await a.post("/april/ask", {"text": "அவங்களுக்கு ஒரு message எழுது"})
+    assert r["proposal"]["action"] == "SEND_MESSAGE" and r["proposal"]["text"] == "சாப்பிட்டியா?"
+    assert await sql("select count(*) from messages where sender_id=:a", a=a.id) == [(0,)]
+    stub.plans = [{"want": "REMIND", "text": "Call Bala", "when": "2020-01-01 09:00"}]
+    r = await a.post("/april/ask", {"text": "remember that for me"})
+    assert not r["proposal"] and "already past" in json.dumps(stub.chats[-1])  # asked again, never set for a wrong time
+
+
+async def test_working_it_out_sees_the_earlier_talk_but_opens_nothing(family, signup, stub):
+    _, (a, b) = await family("Asha", "Bala")
+    outsider = await signup("Zubin")
+    stub.plans = [{"want": "CHAT"}, {"want": "MESSAGE", "who": "Zubin", "person": 999, "text": "hi"}]
+    await a.post("/april/ask", {"text": "Bala looked tired"})
+    r = await a.post("/april/ask", {"text": "write to them", "session_id": (await a.get("/april/sessions"))[0]["id"]})
+    assert "Bala looked tired" in json.dumps(stub.planned[-1]) and not r["proposal"]
+    assert "Zubin" not in json.dumps(stub.planned[-1]["messages"][0]) and outsider.id not in json.dumps(stub.planned)
+
+
+def test_a_named_weekday_corrects_a_date_the_model_copied_wrongly():
+    from datetime import date
+
+    from elora.april.memory import named_day
+    friday, wrong = date(2026, 12, 25), date(2027, 1, 1)
+    for said in ("pay the hall on Monday night", "திங்கட்கிழமை ராத்திரி", "सोमवार को", "Thingakizhamai", "തിങ്കളാഴ്ച"):
+        assert named_day(said, friday, wrong) == date(2026, 12, 28), said
+    assert named_day("next Friday", friday, wrong) == wrong
+    assert named_day("Friday or Saturday", friday, wrong) == wrong  # two days named: nothing to correct by
+    assert named_day("tomorrow", friday, date(2026, 12, 26)) == date(2026, 12, 26)
+    assert named_day("on Monday", friday, None) is None
+
+
+async def test_what_is_coming_up_includes_my_own_plans_but_not_in_a_group(family, stub):
+    fam, (a, b) = await family("Asha", "Bala")
+    day = (datetime.now(UTC) + timedelta(days=3)).date()
+    await sql("insert into memories (id, owner_user_id, memory_type, content, event_date, event_time) "
+              "values (gen_random_uuid(), :a, 'EVENT', 'Lunch at the lake', :d, '13:00')", a=a.id, d=day)
+    stub.plans = [{"want": "CALENDAR"}, {"want": "CALENDAR"}]
+    await a.post("/april/ask", {"text": "what's coming up"})
+    assert "Lunch at the lake" in json.dumps(stub.chats[-1])
+    await b.post("/april/ask", {"text": "what's coming up"})
+    assert "Lunch at the lake" not in json.dumps(stub.chats[-1])
+    from elora import db
+    async with db.session() as s:
+        group = retrieval.Scope(uuid.UUID(a.id), uuid.uuid4())
+        assert await retrieval.upcoming_events(s, group) == []

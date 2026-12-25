@@ -21,7 +21,7 @@ flowchart LR
 | Post, comment | the author allows April to use posts (on by default) |
 | Message | the author turned April on for themselves in that chat (off by default) |
 | Story, event | nothing more |
-| Memory | it's yours |
+| Memory, including plans on your own calendar | it's yours; never used in a group chat |
 | Call transcript | you were on the call, and that speaker's AI-memory consent is still live |
 
 Messages from people who haven't consented are never indexed at all.

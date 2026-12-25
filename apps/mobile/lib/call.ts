@@ -39,7 +39,7 @@ const watchAlone = (room: Room) => {
   alone = setTimeout(() => { const { call } = get(); if (get().room === room && call?.status === "ACTIVE" && !room.remoteParticipants.size) { toast(`${call.title} lost their connection`); void hangUp(); } }, ALONE);
 };
 
-// Recording captures only this phone's own microphone, and only while everyone has agreed.
+// Recording captures only this phone's own microphone, and only while everyone has agreed or its owner switched it on in this chat.
 let recorder: { rec: AudioRecorder; offset_ms: number; call: string } | null = null, changing: Promise<void> = Promise.resolve();
 const serially = (f: () => Promise<void>) => (changing = changing.then(f, f));
 const record = (call: Call) => serially(async () => {
@@ -47,7 +47,7 @@ const record = (call: Call) => serially(async () => {
   const rec = new AudioModule.AudioRecorder(RecordingPresets.HIGH_QUALITY!);
   try {
     await rec.prepareToRecordAsync();
-    if (!get().call?.recording.active) return; // someone withdrew while this was starting
+    if (!get().call?.recording.mine) return; // someone withdrew while this was starting
     const offset_ms = Math.max(0, Date.now() - Date.parse(call.answered_at ?? new Date().toISOString()));
     rec.record(); recorder = { rec, offset_ms, call: call.id };
   } catch { problem("Your side couldn't be recorded on this phone"); }
@@ -119,7 +119,7 @@ export async function toggleSpeaker() {
   await AudioSession.selectAudioOutput(speaker ? "speaker" : has.includes("bluetooth") ? "bluetooth" : has.includes("headset") ? "headset" : "earpiece").catch(() => null); set({ speaker });
 }
 /** The server decides who is in the call and whether recording may run. This applies its latest answer. */
-export const applyCall = (call: Call) => { if (get().call?.id !== call.id) return; set({ call }); void (call.recording.active ? record(call) : stopRecording()); };
+export const applyCall = (call: Call) => { if (get().call?.id !== call.id) return; set({ call }); void (call.recording.mine ? record(call) : stopRecording()); };
 export async function syncCall(id: string, me: string) {
   const c = await ok(api.GET("/api/v1/calls/{call_id}", at(id))).catch(() => null), s = get();
   if (!c) return;
@@ -131,3 +131,8 @@ export async function syncCall(id: string, me: string) {
   } else if (open && mine?.status === "RINGING") { if (!s.call) set({ incoming: c }); }
   else if (s.incoming?.id === id) set({ incoming: null });
 }
+/** Said to everyone in the call, not only to the person who switched it on. */
+export const whoseSide = (call: Call, me: string) => {
+  const names = call.recording.by_choice.filter((u) => u !== me).map((u) => call.participants.find((p) => p.user.id === u)?.user.name.split(" ")[0] ?? "Someone"), mine = call.recording.by_choice.includes(me);
+  return !names.length && !mine ? "" : `April is writing down ${mine ? (names.length ? `your side and ${names.join(" and ")}'s` : "your side") : `${names.join(" and ")}'s side`}`;
+};

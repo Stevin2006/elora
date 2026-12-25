@@ -23,7 +23,8 @@ async def find_by_client_id(db: AsyncSession, sender: uuid.UUID, client_id: str)
 
 async def post_message(db: AsyncSession, conv: Conversation, sender: uuid.UUID | None, body: str, *,
                        kind: str = "TEXT", data: dict | None = None, media_ids: list[uuid.UUID] | None = None,
-                       reply_to: uuid.UUID | None = None, client_id: str | None = None) -> Message:
+                       reply_to: uuid.UUID | None = None, client_id: str | None = None,
+                       message_id: uuid.UUID | None = None) -> Message:
     from . import translation
     from .april import reconnect
     started = time.perf_counter()
@@ -51,7 +52,7 @@ async def post_message(db: AsyncSession, conv: Conversation, sender: uuid.UUID |
             seq = await db.scalar(update(Conversation).where(Conversation.id == conv.id).values(
                 last_seq=Conversation.last_seq + 1, last_message_at=now()).returning(Conversation.last_seq)
                 .execution_options(synchronize_session=False))
-            msg = Message(id=uuid.uuid4(), conversation_id=conv.id, seq=seq, sender_id=sender, kind=kind, body=body,
+            msg = Message(id=message_id or uuid.uuid4(), conversation_id=conv.id, seq=seq, sender_id=sender, kind=kind, body=body,
                           data=data or {}, reply_to_id=reply_to, client_id=client_id, created_at=now())
             db.add(msg)
     except IntegrityError:  # the same client id raced in from a second connection
@@ -64,16 +65,19 @@ async def post_message(db: AsyncSession, conv: Conversation, sender: uuid.UUID |
     for m in members:
         if m.user_id == sender:
             m.last_read_seq = m.last_delivered_seq = seq
-    if kind in ("TEXT", "MEDIA", "VOICE", "EVENT", "POLL"):
+    written = kind in ("TEXT", "MEDIA", "VOICE", "EVENT", "POLL")
+    if written:
         await enqueue(db, "index", {"type": "MESSAGE", "id": msg.id})
+    if written or kind == "REHEARSAL":
         name = await db.scalar(select(UserProfile.display_name).where(UserProfile.user_id == sender))
         await enqueue(db, "push.message", {
             "user_ids": [m.user_id for m in members if m.user_id != sender and not m.muted],
             "title": name if conv.type == "DIRECT" else f"{name} · {conv.title}", "conversation_id": conv.id})
+    if written:
         await translation.queue(db, msg)
         if conv.type != "DIRECT" and conv.april_enabled and sender and APRIL_MENTION.search(body):
             await enqueue(db, "april.group", {"message_id": msg.id})
-        if conv.type == "DIRECT" and kind == "TEXT" and await reconnect.wants_look(db, conv.id):
+        if sender and kind == "TEXT" and await reconnect.wants_look(db, conv.id):
             await enqueue(db, "chat.settled", {"conversation_id": conv.id}, at=now() + reconnect.QUIET)
     await db.commit()
     await publish([m.user_id for m in members], "message.new", {"conversation_id": conv.id, "message_id": msg.id,

@@ -51,7 +51,7 @@ If you've turned check-ins on, April may notice that a chat became tense. She te
 
 <details><summary><b>5. Practise the hard conversation first</b></summary><br>
 
-Every one-to-one chat has Rehearse. The partner is simulated and labelled on every line. Nothing reaches the real person.
+Every one-to-one chat has Rehearse. The partner is simulated and labelled on every line. What you say never reaches the real person. You can ask them, in the chat, to let you hear it in a copy of their voice; they agree by reading a sentence aloud, and can stop it any time.
 
 <img src="docs/screenshots/rehearsal.webp" alt="Practising how to tell Suresh about leaving a job, with a labelled simulated reply" width="820">
 </details>
@@ -193,8 +193,9 @@ flowchart TD
 - **Being related grants nothing.** It shows a name and a relationship, not posts or messages.
 - **Friends can call and write, nothing more.** Both sides agree first, and you can stop strangers finding you.
 - **These rules are in the database queries**, not in a prompt, so April can't be talked out of them.
-- **Recording needs everyone on the call.** One person withdrawing stops it and removes their part.
-- **April never speaks as a relative.** Voice cloning has a consent process but is switched off, because there's no reliable way yet to check who is speaking.
+- **Recording a whole call needs everyone.** You can also let April write down just your own side of calls in a chat. Everyone in the call sees that it's on.
+- **A copy of a voice needs that person's own spoken yes.** It names one person and one use, and is always labelled. Elora can't check who is speaking, so a saved voice for stories stays switched off.
+- **Plans April finds go on your own calendar.** The family sees them only if you share them.
 - **When someone describes harm**, April stops suggesting contact and shows helplines.
 - **Not end-to-end encrypted.** April reads what people allow her to on the server.
 

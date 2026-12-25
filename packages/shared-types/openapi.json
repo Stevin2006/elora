@@ -1,6 +1,26 @@
 {
  "components": {
   "schemas": {
+   "AcceptIn": {
+    "properties": {
+     "i_consent": {
+      "const": true,
+      "title": "I Consent",
+      "type": "boolean"
+     },
+     "media_id": {
+      "format": "uuid",
+      "title": "Media Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "media_id",
+     "i_consent"
+    ],
+    "title": "AcceptIn",
+    "type": "object"
+   },
    "AddRelative": {
     "properties": {
      "anchor_person_id": {
@@ -1035,6 +1055,10 @@
       "title": "My Ai Consent",
       "type": "boolean"
      },
+     "my_call_consent": {
+      "title": "My Call Consent",
+      "type": "boolean"
+     },
      "my_role": {
       "title": "My Role",
       "type": "string"
@@ -1065,6 +1089,7 @@
      "members",
      "my_role",
      "my_ai_consent",
+     "my_call_consent",
      "muted",
      "april_enabled",
      "unread",
@@ -1254,6 +1279,18 @@
      "text": {
       "title": "Text",
       "type": "string"
+     },
+     "time": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "HH:MM, when an hour was said",
+      "title": "Time"
      }
     },
     "required": [
@@ -3473,6 +3510,30 @@
     "title": "PersonPatch",
     "type": "object"
    },
+   "PhraseOut": {
+    "properties": {
+     "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+     },
+     "language": {
+      "title": "Language",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "language",
+     "expires_at"
+    ],
+    "title": "PhraseOut",
+    "type": "object"
+   },
    "Poll": {
     "properties": {
      "options": {
@@ -4279,6 +4340,20 @@
       "title": "Active",
       "type": "boolean"
      },
+     "by_choice": {
+      "description": "People whose own side is written down for April, because they switched that on in this chat",
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "title": "By Choice",
+      "type": "array"
+     },
+     "mine": {
+      "description": "Whether this device should capture its owner's microphone now",
+      "title": "Mine",
+      "type": "boolean"
+     },
      "purpose": {
       "anyOf": [
        {
@@ -4320,6 +4395,8 @@
      "purpose",
      "requested_by",
      "active",
+     "by_choice",
+     "mine",
      "waiting_for"
     ],
     "title": "RecordingState",
@@ -4852,6 +4929,17 @@
       ],
       "description": "Admins only: let members summon @April",
       "title": "April Enabled"
+     },
+     "call_consent": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Call Consent"
      },
      "muted": {
       "anyOf": [
@@ -6023,6 +6111,52 @@
     "title": "VoiceProfileView",
     "type": "object"
    },
+   "VoiceState": {
+    "properties": {
+     "conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The chat the request was sent in",
+      "title": "Conversation Id"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When the permission or the open request ends",
+      "title": "Expires At"
+     },
+     "state": {
+      "enum": [
+       "UNAVAILABLE",
+       "NONE",
+       "ASKED",
+       "DECLINED",
+       "READY"
+      ],
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "state"
+    ],
+    "title": "VoiceState",
+    "type": "object"
+   },
    "VoteIn": {
     "properties": {
      "option": {
@@ -6081,6 +6215,11 @@
       "title": "Ai Consent",
       "type": "boolean"
      },
+     "call_consent": {
+      "description": "This person's side of calls here is written down for April",
+      "title": "Call Consent",
+      "type": "boolean"
+     },
      "online": {
       "title": "Online",
       "type": "boolean"
@@ -6097,7 +6236,8 @@
      "user",
      "role",
      "online",
-     "ai_consent"
+     "ai_consent",
+     "call_consent"
     ],
     "title": "MemberView",
     "type": "object"
@@ -8987,7 +9127,7 @@
   },
   "/api/v1/events/suggestions": {
    "get": {
-    "description": "Plans April noted for this person, offered for the calendar. Nothing is added until they add it.",
+    "description": "Plans April put on this person's own calendar, from chats and calls she may use. Nobody else sees them:\nwhat was said in a private chat only reaches the family calendar if they share it.",
     "operationId": "suggestions_api_v1_events_suggestions_get",
     "responses": {
      "200": {
@@ -9018,6 +9158,7 @@
   },
   "/api/v1/events/suggestions/{memory_id}/answered": {
    "post": {
+    "description": "Takes a plan off my own calendar, because it was wrong or is now a family event.",
     "operationId": "answered_api_v1_events_suggestions__memory_id__answered_post",
     "parameters": [
      {
@@ -12340,6 +12481,305 @@
     "tags": [
      "users",
      "privacy"
+    ]
+   }
+  },
+  "/api/v1/rehearsal-voice/{consent_id}/accept": {
+   "post": {
+    "operationId": "accept_api_v1_rehearsal_voice__consent_id__accept_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "consent_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Consent Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AcceptIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Accept",
+    "tags": [
+     "simulations"
+    ]
+   }
+  },
+  "/api/v1/rehearsal-voice/{consent_id}/decline": {
+   "post": {
+    "operationId": "decline_api_v1_rehearsal_voice__consent_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "consent_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Consent Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Decline",
+    "tags": [
+     "simulations"
+    ]
+   }
+  },
+  "/api/v1/rehearsal-voice/{consent_id}/phrase": {
+   "post": {
+    "description": "The sentence that is the permission. A new one each time, so an earlier recording can't be used.",
+    "operationId": "phrase_api_v1_rehearsal_voice__consent_id__phrase_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "consent_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Consent Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhraseOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Phrase",
+    "tags": [
+     "simulations"
+    ]
+   }
+  },
+  "/api/v1/rehearsal-voice/{consent_id}/stop": {
+   "post": {
+    "description": "Taking it back. Works at once, and a job deletes the recording.",
+    "operationId": "stop_api_v1_rehearsal_voice__consent_id__stop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "consent_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Consent Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Stop",
+    "tags": [
+     "simulations"
+    ]
+   }
+  },
+  "/api/v1/rehearsal-voice/{person_id}": {
+   "get": {
+    "operationId": "voice_state_api_v1_rehearsal_voice__person_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Person Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VoiceState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Voice State",
+    "tags": [
+     "simulations"
+    ]
+   },
+   "post": {
+    "description": "Puts the question into my chat with them. It says nothing about what the rehearsal is about.",
+    "operationId": "ask_api_v1_rehearsal_voice__person_id__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Person Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VoiceState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Ask",
+    "tags": [
+     "simulations"
     ]
    }
   },

@@ -23,9 +23,13 @@ sequenceDiagram
 ## What the code does, not the model
 
 - **Permission.** The model only receives evidence that has passed the SQL rules. It has no way to ask for more.
-- **Choosing tools.** Rules in `orchestrator.py` and `retrieval.route` pick them. The model doesn't call tools.
+- **Choosing tools.** First the quick model fills in a small form: what you want (a chat, a fact, advice, a message, a reminder, a call, a rehearsal), about whom, words to search for, and any text or time. Code checks the form and picks the tools, which apply the same permission rules. The model never calls a tool. If the form is unusable, fixed English rules are used. Group chats skip this step.
 - **Kinship, dates, commitments.** Computed or read from the database.
 - **Actions.** Reminders, message drafts, calls and rehearsals come back as a card. Nothing happens until you confirm it.
+
+## Helping, not reporting
+
+April is told to work out what you're after and give an answer, an idea, the words to say or a small plan, and to read messages back only if you ask for that. For advice she gets what a briefing would say about the person, open promises and what is coming up. The last few lines of your talk go along, so "write that to him" works. This costs one more request to Sarvam per question, and took 0.5 to 1 second in trials.
 
 ## How she talks
 
@@ -52,6 +56,8 @@ Up to five items ranked by type, importance, age and nearness of dates: promises
 ## Memories
 
 With permission, April notes facts from a call or chat: plans, promises, things to follow up. The model sees numbered lines and answers with short plain notes that name a line; the code checks the line and works out the date. Arguments are left out. From a tense chat only promises and dated plans are kept. Each keeps the exact words it rests on and a confidence score; health facts need separate consent. You can correct or delete any of them. Deleting the source deletes memories that relied only on it.
+
+She looks at a chat a while after it goes quiet, in one-to-one chats and in groups, for each person who switched her on there. Meals, visits, trips and appointments with a date go on that person's own calendar, with the hour if one was said. See [Privacy](PRIVACY_MODEL.md#your-own-calendar).
 
 ## Tone
 

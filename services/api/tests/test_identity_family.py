@@ -208,18 +208,21 @@ async def test_only_the_people_involved_verify_a_relationship(family):
 async def test_account_deletion_and_export(family):
     fam, (a, b) = await family("Asha", "Bala")
     conv = await dm(b, a)
-    await say(b, conv, "a secret from Bala")
+    secret = await say(b, conv, "a secret from Bala")
     post = await b.post("/posts", {"body": "Bala's post", "audience": {"family_ids": [fam["id"]]}})
     data = await b.get("/privacy/export")
     assert data["posts"][0]["body"] == "Bala's post" and data["account"]["email"] == b.email
     await drain()
+    assert len(await sql("select 1 from search_documents where source_id = any(cast(:ids as uuid[]))",
+                         ids=[secret["id"], post["id"]])) == 1  # the post; April was never let into that chat
     await b.post("/users/me/delete", {"password": "nope"}, expect=403)
     await b.post("/users/me/delete", {"password": PASSWORD})
     await b.get("/users/me", expect=401)
     await drain()
     await a.get(f"/posts/{post['id']}", expect=404)
     assert all(m["deleted"] for m in (await a.get(f"/conversations/{conv}/messages"))["items"])
-    assert not await sql("select 1 from search_documents where content like '%Bala%'")
+    theirs = {"ids": [secret["id"], post["id"]]}  # by id: other tests in this database have a Bala too
+    assert not await sql("select 1 from search_documents where source_id = any(cast(:ids as uuid[]))", **theirs)
     assert not await sql("select 1 from users where id = :i", i=b.id)
 
 
