@@ -34,10 +34,23 @@ V
   echo "Made new secrets in .env. Keep a private copy: without DATA_ENCRYPTION_SECRET some data can't be read."
 fi
 [ "${1:-}" = keys ] || exit 0
+echo "Press Enter to keep what is already saved."
 read -rp "Gmail address that sends sign-up codes: " mail
 read -rsp "Its app password (nothing shows while you type): " pass; echo
-read -rsp "Sarvam API key (press Enter to leave April off): " key; echo
-put SMTP_HOST smtp.gmail.com; put SMTP_USERNAME "$mail"; put SMTP_FROM "$mail"; put SMTP_PASSWORD "${pass// /}"
-[ -z "$key" ] || put SARVAM_API_KEY "$key"
+read -rsp "Sarvam API key: " key; echo
+key=${key//[[:space:]]/}
+if [ -n "$key" ]; then
+  # An empty request costs nothing: Sarvam answers 400 to a good key and 401 or 403 to a wrong one. The key goes in through stdin, so it isn't in the process list.
+  code=$(printf 'header = "api-subscription-key: %s"\n' "$key" | curl -s -m 15 -o /dev/null -w '%{http_code}' -K - -H 'Content-Type: application/json' -d '{}' https://api.sarvam.ai/translate || true)
+  case $code in
+    401|403) echo "Sarvam doesn't accept that key, so nothing was changed. Copy it again from dashboard.sarvam.ai; it usually starts with sk_."; exit 1;;
+    400|422) echo "Sarvam accepts the key.";;
+    *) echo "Couldn't check the key with Sarvam just now (answer: $code). Saving it anyway.";;
+  esac
+  put SARVAM_API_KEY "$key"
+fi
+put SMTP_HOST smtp.gmail.com
+[ -z "$mail" ] || { put SMTP_USERNAME "$mail"; put SMTP_FROM "$mail"; }
+[ -z "$pass" ] || put SMTP_PASSWORD "${pass//[[:space:]]/}"
 docker compose up -d --no-build api worker
 echo "Saved, and Elora restarted."
