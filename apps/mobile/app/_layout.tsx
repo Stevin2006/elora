@@ -1,8 +1,8 @@
 import "@/lib/globals";
-import { AnekDevanagari_400Regular, AnekDevanagari_500Medium, AnekDevanagari_600SemiBold, AnekDevanagari_700Bold } from "@expo-google-fonts/anek-devanagari";
-import { AnekLatin_400Regular, AnekLatin_500Medium, AnekLatin_600SemiBold, AnekLatin_700Bold } from "@expo-google-fonts/anek-latin";
-import { AnekMalayalam_400Regular, AnekMalayalam_500Medium, AnekMalayalam_600SemiBold, AnekMalayalam_700Bold } from "@expo-google-fonts/anek-malayalam";
-import { AnekTamil_400Regular, AnekTamil_500Medium, AnekTamil_600SemiBold, AnekTamil_700Bold } from "@expo-google-fonts/anek-tamil";
+import { Arima_700Bold } from "@expo-google-fonts/arima";
+import { Manjari_400Regular, Manjari_700Bold } from "@expo-google-fonts/manjari";
+import { Mukta_400Regular, Mukta_500Medium, Mukta_600SemiBold, Mukta_700Bold } from "@expo-google-fonts/mukta";
+import { MuktaMalar_400Regular, MuktaMalar_500Medium, MuktaMalar_600SemiBold, MuktaMalar_700Bold } from "@expo-google-fonts/mukta-malar";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import { Stack, useRouter } from "expo-router";
@@ -24,7 +24,7 @@ import { restore, useSession } from "@/lib/session";
 
 void SplashScreen.preventAutoHideAsync();
 export default function Root() {
-  const [fonts, problem] = useFonts({ AnekLatin_400Regular, AnekLatin_500Medium, AnekLatin_600SemiBold, AnekLatin_700Bold, AnekTamil_400Regular, AnekTamil_500Medium, AnekTamil_600SemiBold, AnekTamil_700Bold, AnekMalayalam_400Regular, AnekMalayalam_500Medium, AnekMalayalam_600SemiBold, AnekMalayalam_700Bold, AnekDevanagari_400Regular, AnekDevanagari_500Medium, AnekDevanagari_600SemiBold, AnekDevanagari_700Bold });
+  const [fonts, problem] = useFonts({ Mukta_400Regular, Mukta_500Medium, Mukta_600SemiBold, Mukta_700Bold, MuktaMalar_400Regular, MuktaMalar_500Medium, MuktaMalar_600SemiBold, MuktaMalar_700Bold, Manjari_400Regular, Manjari_700Bold, Arima_700Bold });
   const state = useSession((s) => s.state), ready = (fonts || !!problem) && state !== "loading";
   useEffect(() => { void loadTheme().then(restore); }, []);
   useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);

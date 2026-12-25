@@ -48,19 +48,19 @@ function Incoming({ call }: { call: Call }) {
   const from = call.participants.find((p) => p.user.id === call.initiated_by)?.user;
   const [busy, setBusy] = useState(false);
   return (
-    <div role="alertdialog" aria-label={`${from?.name ?? call.title} is calling`} className="fixed inset-0 z-[60] grid place-content-center justify-items-center gap-3 bg-[#1b1030] p-6 text-center text-white">
+    <div role="alertdialog" aria-label={`${from?.name ?? call.title} is calling`} className="fixed inset-0 z-[60] grid place-content-center justify-items-center gap-3 bg-night p-6 text-center text-white">
       <Rings><Avatar id={from?.id ?? call.id} name={from?.name ?? call.title} url={from?.avatar_url} size={148} /></Rings>
       <h2 className="mt-8 text-[2.2rem]">{from?.name ?? call.title}</h2>
       <p className="text-lg text-white/75">{from?.relationship ? `Your ${from.relationship.label} · ` : ""}{call.kind === "VIDEO" ? "Video call" : "Voice call"}</p>
       <div className="mt-12 flex gap-16">
-        <Round label="Decline" icon={PhoneOff} className="bg-[#c81e1e]" onClick={() => declineCall(call.id)} big />
-        <Round label="Answer" icon={call.kind === "VIDEO" ? Video : Phone} className="bg-[#15803d]" disabled={busy} onClick={() => { setBusy(true); void joinCall(call.id); }} big autoFocus />
+        <Round label="Decline" icon={PhoneOff} className="bg-[#d92d20]" onClick={() => declineCall(call.id)} big />
+        <Round label="Answer" icon={call.kind === "VIDEO" ? Video : Phone} className="bg-[#1e7b4a]" disabled={busy} onClick={() => { setBusy(true); void joinCall(call.id); }} big autoFocus />
       </div>
     </div>
   );
 }
 const Rings = ({ children }: { children: React.ReactNode }) => (
-  <div className="relative grid place-items-center">{[0, 1].map((i) => <span key={i} aria-hidden className="absolute size-full rounded-full bg-violet/35 animate-ping" style={{ animationDuration: "2.6s", animationDelay: `${i * 0.9}s` }} />)}<div className="relative">{children}</div></div>
+  <div className="relative grid place-items-center">{[0, 1].map((i) => <span key={i} aria-hidden className="absolute size-full rounded-full bg-turmeric/30 animate-ping" style={{ animationDuration: "2.6s", animationDelay: `${i * 0.9}s` }} />)}<div className="relative">{children}</div></div>
 );
 function Round({ label, icon: Icon, big, className, ...p }: React.ComponentProps<"button"> & { label: string; icon: LucideIcon; big?: boolean }) {
   return (
@@ -82,15 +82,15 @@ const useStatus = (call: Call) => {
 function Pill({ call }: { call: Call }) {
   const status = useStatus(call);
   return (
-    <div className="fixed right-4 top-16 z-[55] flex items-center gap-1 rounded-full bg-[#1b1030] p-1.5 text-white shadow-lift lg:top-4">
+    <div className="fixed right-4 top-16 z-[55] flex items-center gap-1 rounded-full bg-night p-1.5 text-white shadow-lift lg:top-4">
       <button type="button" className="flex min-h-11 items-center gap-2 rounded-full px-4 font-semibold hover:bg-white/10" onClick={() => useCall.setState({ minimised: false })}>{call.title} <span className="tabular-nums text-white/70">{status}</span><span className="sr-only">Return to call</span></button>
-      <button type="button" aria-label="End call" onClick={hangUp} className="grid size-11 place-items-center rounded-full bg-[#c81e1e]"><PhoneOff className="size-5" aria-hidden /></button>
+      <button type="button" aria-label="End call" onClick={hangUp} className="grid size-11 place-items-center rounded-full bg-[#d92d20]"><PhoneOff className="size-5" aria-hidden /></button>
     </div>
   );
 }
 
 function InCall({ call, me }: { call: Call; me: Me }) {
-  const { room, mic, camera, problem, phase } = useCall();
+  const { room, mic, camera, phase } = useCall();
   useCall((s) => s.tick);
   const status = useStatus(call);
   const [asking, setAsking] = useState(false), [topics, setTopics] = useState(true);
@@ -101,11 +101,11 @@ function InCall({ call, me }: { call: Call; me: Me }) {
   const needsMe = rec.requested && rec.waiting_for.includes(me.id);
   const participant = (id: string): Participant | undefined => id === me.id ? room?.localParticipant : room?.remoteParticipants.get(id);
   return (
-    <div role="dialog" aria-label={`Call with ${call.title}`} className="fixed inset-0 z-[55] flex flex-col bg-[#15112a] text-white">
+    <div role="dialog" aria-label={`Call with ${call.title}`} className="fixed inset-0 z-[55] flex flex-col bg-night text-white">
       <header className="flex items-center gap-3 px-4 py-3">
         <button type="button" aria-label="Minimise call" onClick={() => useCall.setState({ minimised: true })} className="grid size-11 place-items-center rounded-full hover:bg-white/10"><Minimize2 className="size-5" aria-hidden /></button>
         <div className="min-w-0 flex-1"><p className="truncate font-semibold">{call.title}</p><p role="status" className="tabular-nums text-white/70">{status}</p></div>
-        {rec.requested && <span role="status" className={cn("flex items-center gap-2 rounded-full px-3 py-1.5 text-[0.95rem] font-medium", rec.active ? "bg-[#c81e1e]" : "bg-white/14")}><Circle className="size-3" fill="currentColor" aria-hidden />{rec.active ? "Recording" : "Waiting for everyone to agree"}</span>}
+        {rec.requested && <span role="status" className={cn("flex items-center gap-2 rounded-full px-3 py-1.5 text-[0.95rem] font-medium", rec.active ? "bg-[#d92d20]" : "bg-white/14")}><Circle className="size-3" fill="currentColor" aria-hidden />{rec.active ? "Recording" : "Waiting for everyone to agree"}</span>}
       </header>
       <div className={cn("grid min-h-0 flex-1 gap-3 p-3", others.length + (camera ? 1 : 0) > 1 ? "sm:grid-cols-2" : "")}>
         {others.map((p) => <Tile key={p.user.id} name={p.user.name} id={p.user.id} url={p.user.avatar_url} participant={participant(p.user.id)} note={p.status === "RINGING" ? "Ringing" : undefined} solo={others.length === 1 && !camera} />)}
@@ -116,14 +116,13 @@ function InCall({ call, me }: { call: Call; me: Me }) {
           <div className="flex items-center justify-between pl-2"><p className="font-semibold">Things to ask about</p><Button size="sm" tone="quiet" onClick={() => setTopics(false)}>Hide</Button></div><BriefingList b={brief.data} compact />
         </aside>
       )}
-      {problem && <p role="alert" className="mx-auto max-w-lg px-4 py-2 text-center text-[#ffb4b4]">{problem}</p>}
       <footer className="flex flex-wrap items-start justify-center gap-4 px-4 pb-8 pt-4 sm:gap-6">
-        <Round label={mic ? "Mute" : "Unmute"} aria-pressed={!mic} icon={mic ? Mic : MicOff} onClick={toggleMic} className={mic ? "" : "bg-white text-[#15112a] hover:bg-white/90"} />
-        {call.kind === "VIDEO" && <Round label={camera ? "Camera off" : "Camera on"} icon={camera ? Video : VideoOff} onClick={toggleCamera} className={camera ? "" : "bg-white text-[#15112a] hover:bg-white/90"} />}
+        <Round label={mic ? "Mute" : "Unmute"} aria-pressed={!mic} icon={mic ? Mic : MicOff} onClick={toggleMic} className={mic ? "" : "bg-white text-night hover:bg-white/90"} />
+        {call.kind === "VIDEO" && <Round label={camera ? "Camera off" : "Camera on"} icon={camera ? Video : VideoOff} onClick={toggleCamera} className={camera ? "" : "bg-white text-night hover:bg-white/90"} />}
         {direct && !topics && <Round label="Topics" icon={Lightbulb} onClick={() => setTopics(true)} />}
         {rec.requested ? <Round label="Stop recording" icon={Square} onClick={() => ok(api.DELETE("/api/v1/calls/{call_id}/recording", { params: { path: { call_id: call.id } } })).then(applyCall, failed)} />
           : <Round label="Record" icon={Circle} disabled={phase !== "live"} onClick={() => setAsking(true)} />}
-        <Round label="End" icon={PhoneOff} onClick={hangUp} className="bg-[#c81e1e] hover:bg-[#a81818]" />
+        <Round label="End" icon={PhoneOff} onClick={hangUp} className="bg-[#d92d20] hover:bg-[#b42318]" />
       </footer>
       <AskToRecord open={asking} onClose={() => setAsking(false)} call={call} />
       <ConsentDialog key={String(rec.requested)} call={call} open={needsMe} me={me.id} />
@@ -137,9 +136,9 @@ function Tile({ name, id, url, participant, note, mirror, solo }: { name: string
   useEffect(() => { const el = ref.current; if (!track || !el) return; track.attach(el); return () => { track.detach(el); }; }, [track]);
   const muted = participant && !participant.isMicrophoneEnabled;
   return (
-    <figure className={cn("relative grid min-h-0 place-items-center overflow-hidden rounded-card", !solo && "bg-white/6", participant?.isSpeaking && "ring-3 ring-violet")}>
+    <figure className={cn("relative grid min-h-0 place-items-center overflow-hidden rounded-card", !solo && "bg-white/6", participant?.isSpeaking && "ring-3 ring-turmeric")}>
       {track ? <video ref={ref} autoPlay playsInline muted={mirror} className={cn("size-full object-cover", mirror && "-scale-x-100")} />
-        : <div className={cn("rounded-full transition-shadow duration-300", participant?.isSpeaking && "shadow-[0_0_0_14px_rgb(139_92_246/.35)]")}><Avatar id={id} name={name} url={url} size={solo ? 168 : 104} /></div>}
+        : <div className={cn("rounded-full transition-shadow duration-300", participant?.isSpeaking && "shadow-[0_0_0_14px_rgb(223_160_19/.35)]")}><Avatar id={id} name={name} url={url} size={solo ? 168 : 104} /></div>}
       <figcaption className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1 text-[0.95rem]">{muted && <MicOff className="size-4" aria-label="Muted" />}{name}{note && ` · ${note}`}</figcaption>
     </figure>
   );

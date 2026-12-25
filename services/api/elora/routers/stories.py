@@ -4,14 +4,15 @@ from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import Field, model_validator
-from sqlalchemy import or_, select
+from sqlalchemy import and_, delete, or_, select
+from sqlalchemy.dialects.postgresql import insert
 
 from ..april import provider
 from ..authz import require_family, story_visible
 from ..deps import DB, Me
 from ..errors import forbidden, invalid, not_found
 from ..infra import enqueue
-from ..models import FamilyMembership, MediaAsset, Person, Story, StoryMedia, StoryTag
+from ..models import FamilyMembership, MediaAsset, Person, SavedStory, Story, StoryMedia, StoryTag
 from ..security import now
 from ..views import MediaView, Model, Ok, PersonCard, UserCard, kin_lookup, media_view, person_cards, user_cards
 
@@ -80,6 +81,7 @@ class StoryView(Model):
     tagged: list[PersonCard]
     created_by: UserCard | None
     mine: bool
+    saved: bool
     created_at: datetime
 
 
@@ -96,6 +98,7 @@ async def present(db: DB, me: uuid.UUID, rows: list[Story]) -> list[StoryView]:
     tags: dict[uuid.UUID, list[uuid.UUID]] = {}
     for sid, pid in await db.execute(select(StoryTag.story_id, StoryTag.person_id).where(StoryTag.story_id.in_(ids))):
         tags.setdefault(sid, []).append(pid)
+    saved = set(await db.scalars(select(SavedStory.story_id).where(SavedStory.user_id == me, SavedStory.story_id.in_(ids))))
     wanted = {p for ps in tags.values() for p in ps} | {s.narrator_person_id for s in rows if s.narrator_person_id}
     kin = await kin_lookup(db, me)
     cards = await person_cards(db, [kin.people[p] for p in wanted if p in kin.people], kin)
@@ -107,7 +110,7 @@ async def present(db: DB, me: uuid.UUID, rows: list[Story]) -> list[StoryView]:
         recording=next((v for r, v in media.get(s.id, []) if r == "ORIGINAL"), None),
         photos=[v for r, v in media.get(s.id, []) if r == "PHOTO"], narrator=cards.get(s.narrator_person_id),
         tagged=[cards[p] for p in tags.get(s.id, []) if p in cards], created_by=users.get(s.created_by),
-        mine=s.created_by == me, created_at=s.created_at) for s in rows]
+        mine=s.created_by == me, saved=s.id in saved, created_at=s.created_at) for s in rows]
 
 
 @router.get("/questions", response_model=list[str])
@@ -118,8 +121,10 @@ async def questions(me: Me, language: Language = "en-IN"):
 
 @router.get("", response_model=list[StoryView])
 async def list_stories(me: Me, db: DB, q: str = "", category: Category | None = None, family_id: uuid.UUID | None = None,
-                       order: Literal["recent", "timeline"] = "recent"):
+                       order: Literal["recent", "timeline"] = "recent", saved: bool = False):
     query = select(Story).where(story_visible(me.id))
+    if saved:
+        query = query.join(SavedStory, and_(SavedStory.story_id == Story.id, SavedStory.user_id == me.id))
     if q.strip():
         query = query.where(or_(*[c.icontains(q.strip(), autoescape=True) for c in (Story.title, Story.original_text)]))
     if category:
@@ -188,6 +193,17 @@ async def edit_story(story_id: uuid.UUID, body: StoryPatch, me: Me, db: DB):
     await enqueue(db, "story.process", {"story_id": s.id})
     await db.commit()
     return (await present(db, me.id, [s]))[0]
+
+
+@router.put("/{story_id}/saved", response_model=Ok)
+async def save_story(story_id: uuid.UUID, me: Me, db: DB, saved: bool = True):
+    await _story(db, me.id, story_id)
+    if saved:
+        await db.execute(insert(SavedStory).values(user_id=me.id, story_id=story_id).on_conflict_do_nothing())
+    else:
+        await db.execute(delete(SavedStory).where(SavedStory.user_id == me.id, SavedStory.story_id == story_id))
+    await db.commit()
+    return Ok()
 
 
 @router.post("/{story_id}/translate", response_model=StoryView)

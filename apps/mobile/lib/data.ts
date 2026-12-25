@@ -1,3 +1,4 @@
+import { problem } from "./problem";
 import { ApiFailure, ok } from "@elora/api-client";
 import { translate } from "@elora/core";
 import type { Conversation, Media } from "@elora/shared-types";
@@ -12,9 +13,10 @@ import { api } from "./session";
 
 export { api, ok };
 export const say = (e: unknown) => (e instanceof ApiFailure ? e.message : "Something went wrong. Try again.");
-export const useToast = create<{ text: string | null; bad: boolean; n: number }>(() => ({ text: null, bad: false, n: 0 }));
-export const toast = (text: string, bad = false) => useToast.setState((s) => ({ text, bad, n: s.n + 1 }));
-export const failed = (e: unknown) => toast(say(e), true);
+/** A short note that goes away by itself. Problems use the pop-up in `problem.ts` instead. */
+export const useToast = create<{ text: string | null; n: number }>(() => ({ text: null, n: 0 }));
+export const toast = (text: string) => useToast.setState((s) => ({ text, n: s.n + 1 }));
+export const failed = (e: unknown) => problem(say(e));
 export const queries = new QueryClient({ defaultOptions: { queries: { staleTime: 20_000, retry: (n, e) => n < 2 && !(e instanceof ApiFailure && e.status >= 400 && e.status < 500) } } });
 
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => ok(api.GET("/api/v1/users/me")), staleTime: 300_000 });
@@ -39,7 +41,7 @@ export async function pickMedia(video = true, limit = 10): Promise<Picked[]> {
   const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: video ? ["images", "videos"] : ["images"], allowsMultipleSelection: limit > 1, selectionLimit: limit, quality: 0.85 });
   if (r.canceled) return [];
   const all = r.assets.map((a) => ({ uri: a.uri, type: a.mimeType ?? (a.type === "video" ? "video/mp4" : "image/jpeg"), name: a.fileName ?? "photo" }));
-  return all.filter((a) => { const p = fileProblem(a.type, new File(a.uri).size ?? 0); if (p) toast(p, true); return !p; });
+  return all.filter((a) => { const p = fileProblem(a.type, new File(a.uri).size ?? 0); if (p) problem(p); return !p; });
 }
 export const upload = (p: Picked): Promise<Media> => api.upload({ data: new File(p.uri), type: p.type, name: p.name });
 

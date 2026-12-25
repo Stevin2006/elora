@@ -4664,6 +4664,10 @@
        }
       ]
      },
+     "saved": {
+      "title": "Saved",
+      "type": "boolean"
+     },
      "summary": {
       "anyOf": [
        {
@@ -4735,9 +4739,46 @@
      "tagged",
      "created_by",
      "mine",
+     "saved",
      "created_at"
     ],
     "title": "StoryView",
+    "type": "object"
+   },
+   "Suggestion": {
+    "properties": {
+     "item": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BriefItem"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "last_talked_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Talked At"
+     },
+     "person": {
+      "$ref": "#/components/schemas/PersonCard"
+     }
+    },
+    "required": [
+     "person",
+     "item",
+     "last_talked_at"
+    ],
+    "title": "Suggestion",
     "type": "object"
    },
    "TokenIn": {
@@ -5937,6 +5978,41 @@
     ]
    }
   },
+  "/api/v1/april/suggestion": {
+   "get": {
+    "description": "Who to call next, and one thing to ask about. Only ever shown to the caller.",
+    "operationId": "suggestion_api_v1_april_suggestion_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/Suggestion"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Suggestion Api V1 April Suggestion Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Suggestion",
+    "tags": [
+     "april"
+    ]
+   }
+  },
   "/api/v1/auth/code": {
    "post": {
     "description": "Always answers the same way, so it can't be used to test who has an account.",
@@ -6342,6 +6418,26 @@
        "default": false,
        "title": "Missed",
        "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "AUDIO",
+          "VIDEO"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
       }
      },
      {
@@ -8790,6 +8886,28 @@
         }
        ],
        "title": "Author Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "moments",
+          "announcements",
+          "memories",
+          "events"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
       }
      },
      {
@@ -11947,6 +12065,16 @@
        "title": "Order",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "saved",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Saved",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -12234,6 +12362,64 @@
      }
     ],
     "summary": "Edit Story",
+    "tags": [
+     "stories"
+    ]
+   }
+  },
+  "/api/v1/stories/{story_id}/saved": {
+   "put": {
+    "operationId": "save_story_api_v1_stories__story_id__saved_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "story_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Story Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "saved",
+      "required": false,
+      "schema": {
+       "default": true,
+       "title": "Saved",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Save Story",
     "tags": [
      "stories"
     ]

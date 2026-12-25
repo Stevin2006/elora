@@ -16,6 +16,9 @@ from ..observability import AI_CALLS, AI_LATENCY, AI_TOKENS
 
 log = logging.getLogger("elora.ai")
 TIMEOUT = httpx.Timeout(45, connect=5)
+# sarvam-105b thinks before it answers, and those tokens count towards max_tokens. Without room for them the
+# answer comes back empty. Callers give the length of the answer; this is added on top.
+THINKING_ROOM = 2500
 
 
 def require() -> None:
@@ -65,6 +68,11 @@ def _check(op: str, r: httpx.Response) -> None:
     raise unavailable("April couldn't reach its AI provider", "ai_failed")
 
 
+def _no_answer(op: str) -> ApiError:
+    AI_CALLS.labels(op, "empty").inc()
+    return unavailable("April couldn't find the words that time. Please ask again.", "ai_empty")
+
+
 async def _send(op: str, client: httpx.AsyncClient, method: str, url: str, **kw) -> httpx.Response:
     start = time.perf_counter()
     try:
@@ -81,7 +89,7 @@ async def _send(op: str, client: httpx.AsyncClient, method: str, url: str, **kw)
 async def chat(messages: list[dict], *, schema: dict | None = None, max_tokens: int = 1200,
                temperature: float = 0.3) -> str:
     st = get_settings()
-    body: dict = {"model": st.sarvam_llm_model, "messages": messages, "max_tokens": max_tokens,
+    body: dict = {"model": st.sarvam_llm_model, "messages": messages, "max_tokens": max_tokens + THINKING_ROOM,
                   "temperature": temperature, "reasoning_effort": "low"}
     if schema:
         body["response_format"] = {"type": "json_schema", "json_schema": {"name": "result", "schema": schema,
@@ -91,7 +99,10 @@ async def chat(messages: list[dict], *, schema: dict | None = None, max_tokens: 
     usage = data.get("usage") or {}
     for kind in ("prompt_tokens", "completion_tokens"):
         AI_TOKENS.labels(kind).inc(usage.get(kind) or 0)
-    return data["choices"][0]["message"].get("content") or ""
+    text = data["choices"][0]["message"].get("content") or ""
+    if not text.strip():
+        raise _no_answer("chat")
+    return text
 
 
 async def chat_json(messages: list[dict], schema: dict, **kw) -> dict:
@@ -109,7 +120,7 @@ async def chat_stream(messages: list[dict], *, model: str | None = None, max_tok
     body: dict = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature,
                   "stream": True, "stream_options": {"include_usage": True}}
     if model == "sarvam-105b":
-        body["reasoning_effort"] = "low"
+        body.update(reasoning_effort="low", max_tokens=max_tokens + THINKING_ROOM)
     start, first = time.perf_counter(), True
     try:
         async with _client() as c, c.stream("POST", "/v2/chat/completions", json=body) as r:
@@ -132,6 +143,8 @@ async def chat_stream(messages: list[dict], *, model: str | None = None, max_tok
                             AI_LATENCY.labels("first_token").observe(time.perf_counter() - start)
                             first = False
                         yield text
+        if first:
+            raise _no_answer("chat_stream")
     except httpx.HTTPError as exc:
         AI_CALLS.labels("chat_stream", "network").inc()
         raise unavailable("April lost its connection mid-answer. Please try again.", "ai_failed") from exc

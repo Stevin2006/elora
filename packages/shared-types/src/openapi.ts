@@ -164,6 +164,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/april/suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggestion
+         * @description Who to call next, and one thing to ask about. Only ever shown to the caller.
+         */
+        get: operations["suggestion_api_v1_april_suggestion_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/code": {
         parameters: {
             query?: never;
@@ -1937,6 +1957,23 @@ export interface paths {
         head?: never;
         /** Edit Story */
         patch: operations["edit_story_api_v1_stories__story_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/stories/{story_id}/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Story */
+        put: operations["save_story_api_v1_stories__story_id__saved_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/stories/{story_id}/translate": {
@@ -4119,6 +4156,8 @@ export interface components {
             /** Photos */
             photos: components["schemas"]["MediaView"][];
             recording: components["schemas"]["MediaView"] | null;
+            /** Saved */
+            saved: boolean;
             /**
              * Summary
              * @description AI generated
@@ -4146,6 +4185,13 @@ export interface components {
             };
             /** Visibility */
             visibility: string;
+        };
+        /** Suggestion */
+        Suggestion: {
+            item: components["schemas"]["BriefItem"] | null;
+            /** Last Talked At */
+            last_talked_at: string | null;
+            person: components["schemas"]["PersonCard"];
         };
         /** TokenIn */
         TokenIn: {
@@ -4636,6 +4682,26 @@ export interface operations {
             };
         };
     };
+    suggestion_api_v1_april_suggestion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggestion"] | null;
+                };
+            };
+        };
+    };
     request_code_api_v1_auth_code_post: {
         parameters: {
             query?: never;
@@ -4942,6 +5008,7 @@ export interface operations {
         parameters: {
             query?: {
                 cursor?: string | null;
+                kind?: ("AUDIO" | "VIDEO") | null;
                 limit?: number;
                 missed?: boolean;
             };
@@ -6414,6 +6481,7 @@ export interface operations {
                 author_id?: string | null;
                 cursor?: string | null;
                 family_id?: string | null;
+                kind?: ("moments" | "announcements" | "memories" | "events") | null;
                 limit?: number;
                 order?: "latest" | "meaningful";
                 saved?: boolean;
@@ -8354,6 +8422,7 @@ export interface operations {
                 family_id?: string | null;
                 order?: "recent" | "timeline";
                 q?: string;
+                saved?: boolean;
             };
             header?: never;
             path?: never;
@@ -8498,6 +8567,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoryView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_story_api_v1_stories__story_id__saved_put: {
+        parameters: {
+            query?: {
+                saved?: boolean;
+            };
+            header?: never;
+            path: {
+                story_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Validation Error */

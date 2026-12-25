@@ -141,6 +141,8 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **saved_posts**: `user_id` (key) → users, `post_id` (key) → posts, `created_at`
 
+**saved_stories**: `user_id` (key) → users, `story_id` (key) → stories, `created_at`
+
 **search_documents**: `id` (key), `source_type`, `source_id`, `content`, `content_hash`, `source_timestamp`, `tsv`, `embedding`, `embedding_model`
 
 **simulation_messages**: `id` (key), `session_id` → simulation_sessions, `role`, `body`, `created_at`

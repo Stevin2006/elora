@@ -2,7 +2,7 @@
 import { ApiFailure } from "@elora/api-client";
 import type { Language } from "@elora/shared-types";
 import { useQuery } from "@tanstack/react-query";
-import { AudioLines, Ellipsis, Eye, EyeOff, Pencil, Share2, Trash2 } from "lucide-react";
+import { AudioLines, Bookmark, Ellipsis, Eye, EyeOff, Pencil, Share2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -19,6 +19,7 @@ export default function StoryPage() {
   const [lang, setLang] = useState<string | null>(null), [edit, setEdit] = useState<{ title: string; text: string } | null>(null), [removing, setRemoving] = useState(false), [sharing, setSharing] = useState(false), [reading, setReading] = useState(false);
   const patch = useAct((body: { title?: string; text?: string; visibility?: "FAMILY" | "PRIVATE" }) => ok(api.PATCH("/api/v1/stories/{story_id}", { ...at, body })), { refresh, onDone: () => setEdit(null) });
   const translate = useAct((language: Language) => ok(api.POST("/api/v1/stories/{story_id}/translate", { ...at, body: { language } })), { refresh, onDone: (_, l) => setLang(l) });
+  const save = useAct((saved: boolean) => ok(api.PUT("/api/v1/stories/{story_id}/saved", { params: { ...at.params, query: { saved } } })), { refresh });
   const remove = useAct(() => ok(api.DELETE("/api/v1/stories/{story_id}", at)), { refresh: [["stories"]], done: "Story deleted", onDone: () => router.replace("/heritage") });
   const on = useRef(false);
   const stop = () => { on.current = false; stopAudio(); };
@@ -33,7 +34,7 @@ export default function StoryPage() {
     <Loaded query={q} loading={<Page title="Story" back="/heritage"><></></Page>}>{(s) => {
       const now = lang ?? s.language, text = now === s.language ? s.text : s.translations[now], legacy = shared?.some((v) => v.purpose === "VOICE_LEGACY" && v.owner.id === s.narrator?.user_id);
       return (
-        <Page title={s.title} back="/heritage" actions={s.mine && <Menu trigger={<IconButton label="Story options" icon={Ellipsis} />} items={[{ label: "Correct the words", icon: Pencil, onSelect: () => setEdit({ title: s.title, text: s.text }) }, { label: s.visibility === "PRIVATE" ? "Share with the family" : "Make it private", icon: s.visibility === "PRIVATE" ? Eye : EyeOff, onSelect: () => patch.mutate({ visibility: s.visibility === "PRIVATE" ? "FAMILY" : "PRIVATE" }) }, { label: "Delete", icon: Trash2, danger: true, onSelect: () => setRemoving(true) }]} />}>
+        <Page title={s.title} back="/heritage" actions={<Menu trigger={<IconButton label="Story options" icon={Ellipsis} />} items={[{ label: s.saved ? "Remove from saved" : "Save story", icon: Bookmark, onSelect: () => save.mutate(!s.saved) }, s.mine && { label: "Correct the words", icon: Pencil, onSelect: () => setEdit({ title: s.title, text: s.text }) }, s.mine && { label: s.visibility === "PRIVATE" ? "Share with the family" : "Make it private", icon: s.visibility === "PRIVATE" ? Eye : EyeOff, onSelect: () => patch.mutate({ visibility: s.visibility === "PRIVATE" ? "FAMILY" : "PRIVATE" }) }, s.mine && { label: "Delete", icon: Trash2, danger: true, onSelect: () => setRemoving(true) }]} />}>
           <div className="grid gap-6"><div className="flex flex-wrap items-center gap-3">{s.narrator && <Link href={`/people/${s.narrator.id}`} className="flex items-center gap-3 font-semibold"><Avatar id={s.narrator.id} name={s.narrator.name} url={s.narrator.avatar_url} faded={s.narrator.is_deceased} />Told by {s.narrator.name}</Link>}<Badge>{sentence(s.category)}</Badge>{s.era_year && <span className="text-muted">Around {s.era_year}</span>}{s.visibility === "PRIVATE" && <Badge>Only you</Badge>}</div>
             {s.recording?.url && <section aria-label="Original recording" className="rounded-card bg-tint p-4"><p className="mb-2 px-1 font-semibold text-on-tint">The original recording</p><audio src={s.recording.url} controls className="w-full" /></section>}
             {s.photos.length > 0 && <Gallery media={s.photos} />}

@@ -288,3 +288,16 @@ async def test_conflict_scan_is_opt_in_and_private(family):
     assert await b.get("/mediation/signals") == []
     await a.post(f"/mediation/signals/{found[0]['id']}/dismiss")
     assert await a.post("/mediation/signals/scan") == []
+
+
+async def test_saved_stories_are_private_to_each_person(family, signup):
+    fam, (a, b) = await family("Asha", "Bala")
+    outsider = await signup("Chitra")
+    s = await a.post("/stories", {"family_id": fam["id"], "title": "The well", "text": "It overflowed one night."})
+    await b.put(f"/stories/{s['id']}/saved")
+    await b.put(f"/stories/{s['id']}/saved")
+    assert [x["id"] for x in await b.get("/stories", saved=True)] == [s["id"]]
+    assert await a.get("/stories", saved=True) == [] and (await a.get(f"/stories/{s['id']}"))["saved"] is False
+    await outsider.put(f"/stories/{s['id']}/saved", expect=404)
+    await b.put(f"/stories/{s['id']}/saved", saved="false")
+    assert await b.get("/stories", saved=True) == []

@@ -200,10 +200,13 @@ async def start_call(body: CallIn, me: Me, db: DB):
 
 
 @router.get("", response_model=CallPage)
-async def history(me: Me, db: DB, missed: bool = False, cursor: str | None = None, limit: int = Query(30, ge=1, le=50)):
+async def history(me: Me, db: DB, missed: bool = False, kind: Literal["AUDIO", "VIDEO"] | None = None,
+                  cursor: str | None = None, limit: int = Query(30, ge=1, le=50)):
     q = select(Call).join(CallParticipant, CallParticipant.call_id == Call.id).where(CallParticipant.user_id == me.id)
     if missed:
         q = q.where(CallParticipant.status == "MISSED")
+    if kind:
+        q = q.where(Call.kind == kind)
     if cursor:
         q = q.where(tuple_(Call.started_at, Call.id) < decode_cursor(cursor))
     rows = list(await db.scalars(q.order_by(Call.started_at.desc(), Call.id.desc()).limit(limit + 1)))

@@ -7,10 +7,20 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..authz import event_visible, post_visible, require_person
+from ..authz import event_visible, person_visible, post_visible, require_person
 from ..infra import redis_client
 from ..kinship.labels import english
-from ..models import Call, CallParticipant, FamilyEvent, Memory, Message, PersonPreference, Post, PrivacySettings
+from ..models import (
+    Call,
+    CallParticipant,
+    FamilyEvent,
+    Memory,
+    Message,
+    Person,
+    PersonPreference,
+    Post,
+    PrivacySettings,
+)
 from ..observability import CACHE
 from ..security import now
 from . import retrieval
@@ -124,3 +134,30 @@ async def _last_talk(db: AsyncSession, me: uuid.UUID, other: uuid.UUID | None) -
         a.c.user_id == me, b.c.user_id == other, a.c.joined_at.is_not(None), b.c.joined_at.is_not(None))
         .order_by(Call.started_at.desc()).limit(1))
     return max((x for x in (msg, call) if x), default=None)
+
+
+async def suggest(db: AsyncSession, me: uuid.UUID) -> Briefing | None:
+    """The one relative it would be nicest to call now. Nobody, if the user turned suggestions off."""
+    from ..views import kin_lookup
+    own = await db.get(PrivacySettings, me)
+    if not own or not own.reminders_enabled:
+        return None
+    kin = await kin_lookup(db, me)
+    if not kin.me:
+        return None
+    muted = select(PersonPreference.person_id).where(
+        PersonPreference.user_id == me, (PersonPreference.nudges.is_(False)) | (PersonPreference.briefings.is_(False)))
+    near = []
+    for pid in await db.scalars(select(Person.id).where(
+            person_visible(me), Person.id.in_(list(kin.people)), Person.user_id.is_not(None), Person.user_id != me,
+            Person.is_deceased.is_(False), Person.id.not_in(muted))):
+        found = kin.graph.relationships(kin.me, pid, limit=1)
+        near.append((len(found[0].path) if found else 9, str(pid), pid))  # not placed on the tree yet: after closer kin
+    best: tuple[float, Briefing] | None = None
+    for steps, _, pid in sorted(near)[:8]:
+        b = await build(db, me, pid)
+        days = (now() - b.last_talked_at).total_seconds() / 86400 if b.last_talked_at else 30
+        score = (b.items[0].score if b.items else 0) + min(days / 30, 1) * 0.3 + 0.4 / steps - (0.6 if days < 0.5 else 0)
+        if best is None or score > best[0]:
+            best = (score, b)
+    return best[1] if best else None

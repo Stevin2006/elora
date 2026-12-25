@@ -3,6 +3,7 @@ import { renderRouter } from "expo-router/testing-library";
 import accounts from "../../../database/seeds/demo_accounts.json";
 import { api, ok, queries } from "@/lib/data";
 import { signIn, signOut } from "@/lib/session";
+import { closeProblem, problem } from "@/lib/problem";
 
 type Find = RegExp | string;
 const ids: Record<string, string> = {};
@@ -26,7 +27,7 @@ async function until<R>(look: () => R | Promise<R>): Promise<R> {
 const see = (text: Find) => until(() => expect(screen.getAllByText(text).length).toBeGreaterThan(0));
 
 const SCREENS: [string, Find][] = [
-  ["/", /Good (morning|afternoon|evening), Ananya/], ["/roots", "Kamala Raghavan"], ["/april", "What would you like to remember?"], ["/messages", "Messages"], ["/profile", "Your posts"],
+  ["/", /Good (morning|afternoon|evening), Ananya/], ["/roots", "Kamala Raghavan"], ["/april", "What would you like to remember?"], ["/messages", "Chats"], ["/profile", "Your posts"],
   ["/messages/:chat", /people/], ["/messages/:direct", /./], ["/posts/:post", "Comments"], ["/people/:person", "How you're related"], ["/families", "Families"], ["/families/:family", "Invite"], ["/calls", "Calls"], ["/calls/:call", "What was said"],
   ["/heritage", "Heritage"], ["/heritage/new", "Save story"], ["/heritage/:story", /Told by/], ["/events", "Events"], ["/notifications", "Notifications"], ["/search?q=kamala", "People"], ["/memories", "Memories"], ["/settings", "Where you're signed in"],
   ["/echo", "Your voice archive"], ["/echo/practice", "Start practising"], ["/reconnect", "Talk it through with April"], ["/april/voice", "Talk with April"], ["/join", "Open invitation"],
@@ -58,4 +59,16 @@ test("the API's tree links open the Roots tab, and other links are untouched", (
   expect(go("/tree?person=1")).toBe("/roots?person=1");
   expect(go("/tree")).toBe("/roots");
   expect(go("/posts/1")).toBe("/posts/1");
+});
+
+test("a problem stays in the pop-up until it's closed, and the same one isn't stacked", async () => {
+  await open("/welcome"); await see("Create your account");
+  await act(async () => { problem("No connection"); problem("No connection"); problem("Something else"); });
+  await see("No connection");
+  await act(async () => { jest.advanceTimersByTime(20_000); });
+  await act(async () => { fireEvent.press(screen.getByText("Close")); });
+  await see("Something else");
+  expect(screen.queryByText("No connection")).toBeNull();
+  await act(async () => { closeProblem(); });
+  expect(screen.queryByText("Close")).toBeNull();
 });

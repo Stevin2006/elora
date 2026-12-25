@@ -1,28 +1,42 @@
-import { clock, until } from "@elora/core";
+import { byCloseness, clock, until } from "@elora/core";
 import type { components } from "@elora/shared-types";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { Bell, ImagePlus, Search } from "lucide-react-native";
+import { Bell, CalendarDays, Image as ImageIcon, Mic, Phone, Search, type LucideIcon } from "lucide-react-native";
 import { useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, View } from "react-native";
-import { Kolam } from "@/components/kolam";
-import { go } from "@/components/parts";
-import { Composer, PostCard } from "@/components/post";
+import { April, Heart, Sparkle } from "@/components/marks";
+import { CallSheet, go } from "@/components/parts";
+import { Composer, PostCard, useDraft } from "@/components/post";
 import { Avatar, Button, Card, Chips, Empty, H, IconBtn, Loaded, Row, Screen, Skeleton, T, useC } from "@/components/ui";
-import { api, ok, useFamilies, useMe, useNotifications, useT } from "@/lib/data";
+import { api, ok, pickMedia, useFamilies, useMe, useNotifications, useT, useTree } from "@/lib/data";
 type Feed = components["schemas"]["FeedPage"];
 export default function Home() {
   const me = useMe().data, router = useRouter(), c = useC(), t = useT(), families = useFamilies().data ?? [], [tab, setTab] = useState("all"), [writing, setWriting] = useState(false), unread = useNotifications().data?.unread ?? 0;
   const q = useInfiniteQuery({ queryKey: ["feed", tab], initialPageParam: "", getNextPageParam: (p: Feed) => p.next_cursor ?? undefined, queryFn: ({ pageParam }): Promise<Feed> => ok(api.GET("/api/v1/feed", { params: { query: { cursor: pageParam || undefined, saved: tab === "saved" || undefined, family_id: ["all", "saved"].includes(tab) ? undefined : tab } } })) });
-  const events = useQuery({ queryKey: ["events"], queryFn: () => ok(api.GET("/api/v1/events")) }).data ?? [], posts = q.data?.pages.flatMap((p) => p.items) ?? [], hour = new Date().getHours();
-  const head = <View style={{ gap: 18, paddingBottom: 14 }}>
-    <T heading size={29} weight={700}>{hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}{me ? `, ${me.display_name.split(" ")[0]}` : ""}</T>
-    <Pressable accessibilityRole="button" onPress={() => router.push("/april")} style={{ backgroundColor: "#2A1160", borderRadius: 24, padding: 18, flexDirection: "row", gap: 14, alignItems: "center" }}><Kolam size={46} color="#fff" /><View style={{ flex: 1 }}><T size={19} weight={700} style={{ color: "#fff" }}>What did I miss this week?</T><T size={16} style={{ color: "#D6C8FF" }}>Ask April</T></View></Pressable>
+  const events = useQuery({ queryKey: ["events"], queryFn: () => ok(api.GET("/api/v1/events")) }).data ?? [], posts = q.data?.pages.flatMap((p) => p.items) ?? [], hour = new Date().getHours(), draft = useDraft();
+  const family = families.find((f) => f.id === tab), relatives = byCloseness(useTree(family?.id).data).filter((n) => n.user_id), act = { flex: 1, minHeight: 58, borderRadius: 12, backgroundColor: c.sunken, alignItems: "center", justifyContent: "center", gap: 3 } as const;
+  const quick: [string, LucideIcon, () => void][] = [["Photo", ImageIcon, async () => { const got = await pickMedia(true, 10 - draft.files.length); if (got.length) { draft.setFiles([...draft.files, ...got]); setWriting(true); } }], ["Voice", Mic, () => { draft.setSpeaking(true); setWriting(true); }], ["Event", CalendarDays, () => router.push("/events")]];
+  const head = <View style={{ gap: 16, paddingBottom: 14 }}>
+    <View><T heading size={29} weight={700}>{hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}{me ? `, ${me.display_name.split(" ")[0]}` : ""}</T><T color="muted">Stay connected with your family.</T></View>
+    {relatives.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 14, paddingHorizontal: 20 }}>{relatives.slice(0, 12).map((n) => <Pressable key={n.id} accessibilityRole="button" accessibilityLabel={`Open ${n.name}`} onPress={() => router.push(`/people/${n.id}`)} style={{ alignItems: "center", gap: 4, width: 64 }}><Avatar id={n.id} name={n.name} url={n.avatar_url} size={56} /><T size={14.5} lines={1}>{n.name.split(" ")[0]!}</T></Pressable>)}</ScrollView>}
+    <AprilCard />
+    <Card style={{ padding: 13, gap: 11 }}><Pressable accessibilityRole="button" accessibilityLabel={t("Share something")} onPress={() => setWriting(true)} style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>{me && <Avatar id={me.id} name={me.display_name} url={me.avatar_url} size={42} />}<View style={{ flex: 1, minHeight: 46, borderRadius: 12, backgroundColor: c.sunken, justifyContent: "center", paddingHorizontal: 14 }}><T color="muted">{t("Share something")}</T></View></Pressable>
+      <Row gap={8}>{quick.map(([n, I, on]) => <Pressable key={n} accessibilityRole="button" accessibilityLabel={n} onPress={on} style={({ pressed }) => [act, pressed && { backgroundColor: c.tint }]}><I size={20} color={c.primary} /><T size={15} weight={500}>{n}</T></Pressable>)}</Row></Card>
     {events.length > 0 && <View style={{ gap: 9 }}><H>{t("Coming up")}</H><ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>{events.slice(0, 5).map((e) => <Card key={e.id} onPress={() => router.push("/events")} style={{ width: 230, padding: 15, gap: 3 }}><T size={15} weight={600} color="primary">{until(e.starts_at)}{e.all_day ? "" : `, ${clock(e.starts_at)}`}</T><T weight={600} lines={2}>{e.title}</T></Card>)}</ScrollView></View>}
-    <Pressable accessibilityRole="button" accessibilityLabel={t("Share something")} onPress={() => setWriting(true)} style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: 24, padding: 12, paddingRight: 18 }}>{me && <Avatar id={me.id} name={me.display_name} url={me.avatar_url} size={40} />}<T color="muted" style={{ flex: 1 }}>{t("Share something")}</T><ImagePlus size={22} color={c.primary} /></Pressable>
     <Chips label="Which posts" value={tab} onChange={setTab} options={[["all", t("All families")], ...families.map((f) => [f.id, f.name] as const), ["saved", "Saved"]]} /></View>;
-  return <Screen bare><Row gap={2} style={{ paddingLeft: 20, paddingRight: 8, minHeight: 56 }}><Kolam size={30} weight={7} /><T size={22} weight={700} style={{ flex: 1, marginLeft: 6 }}>Elora</T><IconBtn label={t("Search")} icon={Search} onPress={() => router.push("/search")} /><View><IconBtn label={unread ? `${t("Notifications")}, ${unread} new` : t("Notifications")} icon={Bell} onPress={() => router.push("/notifications")} />{unread > 0 && <View style={{ position: "absolute", right: 12, top: 11, width: 11, height: 11, borderRadius: 6, backgroundColor: c.primary, borderWidth: 2, borderColor: c.bg }} />}</View></Row>
+  return <Screen bare><Row gap={2} style={{ paddingLeft: 20, paddingRight: 8, minHeight: 56 }}><Heart size={32} /><T size={22} weight={700} style={{ flex: 1, marginLeft: 6 }}>Elora</T><IconBtn label={t("Search")} icon={Search} onPress={() => router.push("/search")} /><View><IconBtn label={unread ? `${t("Notifications")}, ${unread} new` : t("Notifications")} icon={Bell} onPress={() => router.push("/notifications")} />{unread > 0 && <View style={{ position: "absolute", right: 12, top: 11, width: 11, height: 11, borderRadius: 6, backgroundColor: c.fill, borderWidth: 2, borderColor: c.bg }} />}</View></Row>
     <FlatList data={posts} keyExtractor={(p) => p.id} renderItem={({ item }) => <PostCard post={item} />} ListHeaderComponent={head} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 46 }} ItemSeparatorComponent={() => <View style={{ height: 16 }} />} onEndReached={() => { if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage(); }} onEndReachedThreshold={0.6} refreshControl={<RefreshControl refreshing={q.isRefetching && !q.isFetchingNextPage} onRefresh={() => void q.refetch()} colors={[c.primary]} progressBackgroundColor={c.surface} />}
       ListEmptyComponent={<Loaded query={q} loading={<View style={{ gap: 16 }}><Skeleton height={190} /><Skeleton height={190} /></View>}>{() => <Empty title={tab === "saved" ? "Nothing saved yet" : "Your family's moments go here"} action={tab !== "saved" && <Button title={t("Share something")} onPress={() => setWriting(true)} />}>{tab === "saved" ? "Save a post from its menu to find it again." : families.length ? "Share the first one." : "Create or join a family to get started."}</Empty>}</Loaded>} ListFooterComponent={q.isFetchingNextPage ? <Skeleton height={120} style={{ marginTop: 16 }} /> : undefined} />
-    <Composer open={writing} onClose={() => setWriting(false)} /></Screen>;
+    <Composer open={writing} onClose={() => setWriting(false)} draft={draft} /></Screen>;
+}
+function AprilCard() {
+  const router = useRouter(), c = useC(), s = useQuery({ queryKey: ["april", "suggestion"], staleTime: 120_000, queryFn: () => ok(api.GET("/api/v1/april/suggestion")) }).data, [calling, setCalling] = useState(false);
+  const first = s ? s.person.relationship?.native_label ?? s.person.name.split(" ")[0]! : "", inner = { backgroundColor: c.surface, borderRadius: 12, padding: 13, flexDirection: "row", gap: 11, alignItems: "center" } as const;
+  return <View style={{ backgroundColor: c.tint, borderRadius: 18, padding: 15, gap: 12 }}>
+    <Row gap={11}><April size={52} back={c.surface} /><View style={{ flex: 1 }}><T size={24} weight={700} color="onTint">April</T><T color="onTint">Your family's assistant</T></View></Row>
+    {s ? <Pressable accessibilityRole="button" onPress={() => router.push(s.item ? go(s.item.link) : `/people/${s.person.id}`)} style={inner}><Phone size={20} color={c.primary} /><View style={{ flex: 1 }}><T weight={600}>{`It's a good time to call ${first}`}</T><T size={16} color="muted" lines={3}>{s.item?.text ?? "Nothing in particular. Just to say hello."}</T></View></Pressable>
+      : <View style={inner}><T style={{ flex: 1 }}>Ask what you missed this week, or who is related to whom.</T></View>}
+    <Row gap={9}>{!!s?.person.user_id && <Button icon={Phone} title={`Call ${first}`} onPress={() => setCalling(true)} style={{ flex: 1 }} />}<Pressable accessibilityRole="button" onPress={() => router.push("/april")} style={{ flex: s ? undefined : 1, minHeight: 50, borderRadius: 12, backgroundColor: c.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 16 }}><Sparkle size={18} /><T weight={600}>Ask April</T></Pressable></Row>
+    {!!s?.person.user_id && <CallSheet open={calling} onClose={() => setCalling(false)} user={{ id: s.person.user_id, name: s.person.name, person_id: s.person.id }} />}</View>;
 }

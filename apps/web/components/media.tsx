@@ -11,7 +11,7 @@ export function Gallery({ media, className }: { media: Media[]; className?: stri
   const one = seen.length === 1 ? seen[0]! : null, now = at === null ? null : seen[at];
   return (
     <div className={cn("grid gap-2", className)}>
-      {seen.length > 0 && <div className={cn("grid gap-1 overflow-hidden rounded-[18px]", seen.length > 1 && "grid-cols-2")}>
+      {seen.length > 0 && <div className={cn("grid gap-1 overflow-hidden rounded-card", seen.length > 1 && "grid-cols-2")}>
         {seen.slice(0, 4).map((m, i) => m.url && m.status === "READY" ? (m.kind === "VIDEO" ? <video key={m.id} src={m.url} poster={m.thumb_url ?? undefined} controls preload="metadata" className="max-h-[70vh] w-full bg-black" />
           : <button key={m.id} type="button" onClick={() => setAt(i)} aria-label={m.description || "Open photo"} className={cn("relative block w-full overflow-hidden bg-sunken", !one && "aspect-square", seen.length === 3 && i === 0 && "col-span-2 aspect-[2/1]")} style={one?.width && one.height ? { aspectRatio: Math.max(0.8, Math.min(1.9, one.width / one.height)) } : undefined}>
               <img src={(one ? m.url : m.thumb_url ?? m.url)!} alt={m.description} loading="lazy" className="size-full object-cover" />

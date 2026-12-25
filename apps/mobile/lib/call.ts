@@ -1,3 +1,4 @@
+import { problem } from "./problem";
 import { ApiFailure } from "@elora/api-client";
 import type { Call, JoinInfo } from "@elora/shared-types";
 import { AndroidAudioTypePresets, AudioSession } from "@livekit/react-native";
@@ -11,8 +12,8 @@ import { api, ok, say, toast, upload } from "./data";
 import { keepLiveWhile } from "./live";
 
 export type Phase = "connecting" | "ringing" | "live" | "reconnecting";
-interface S { call: Call | null; phase: Phase; room: Room | null; incoming: Call | null; minimised: boolean; mic: boolean; camera: boolean; speaker: boolean; tick: number; problem: string | null }
-const idle = { call: null, phase: "connecting" as Phase, room: null, minimised: false, mic: true, camera: false, speaker: false, problem: null };
+interface S { call: Call | null; phase: Phase; room: Room | null; incoming: Call | null; minimised: boolean; mic: boolean; camera: boolean; speaker: boolean; tick: number }
+const idle = { call: null, phase: "connecting" as Phase, room: null, minimised: false, mic: true, camera: false, speaker: false };
 export const useCall = create<S>(() => ({ ...idle, incoming: null, tick: 0 }));
 const set = useCall.setState, get = useCall.getState, bump = () => set((s) => ({ tick: s.tick + 1 }));
 const at = (call_id: string) => ({ params: { path: { call_id } } });
@@ -49,7 +50,7 @@ const record = (call: Call) => serially(async () => {
     if (!get().call?.recording.active) return; // someone withdrew while this was starting
     const offset_ms = Math.max(0, Date.now() - Date.parse(call.answered_at ?? new Date().toISOString()));
     rec.record(); recorder = { rec, offset_ms, call: call.id };
-  } catch { toast("Your side couldn't be recorded on this phone", true); }
+  } catch { problem("Your side couldn't be recorded on this phone"); }
 });
 const stopRecording = () => serially(async () => {
   if (!recorder) return;
@@ -59,7 +60,7 @@ const stopRecording = () => serially(async () => {
     if (!rec.uri) return;
     const media = await upload({ uri: rec.uri, type: "audio/mp4", name: "call-audio" });
     await ok(api.POST("/api/v1/calls/{call_id}/tracks", { ...at(call), body: { media_id: media.id, offset_ms } }));
-  } catch (e) { toast(`Your side of the recording couldn't be saved. ${say(e)}`, true); }
+  } catch (e) { problem(`Your side of the recording couldn't be saved. ${say(e)}`); }
 });
 
 /** Keeps the microphone working when the app is left, with a notice to return by. */
@@ -79,13 +80,13 @@ async function connect(info: JoinInfo) {
     await room.connect(info.url, info.token);
     if (get().room !== room) return void room.disconnect();
     set({ phase: get().call?.status === "ACTIVE" ? "live" : "ringing" });
-  } catch { toast("The call couldn't connect. Check your connection and try again.", true); return hangUp(); }
+  } catch { problem("The call couldn't connect. Check your connection and try again."); return hangUp(); }
   if ((await requestRecordingPermissionsAsync()).granted) {
     if (get().room !== room) return;
     stayOn(info.call);
     await room.localParticipant.setMicrophoneEnabled(true).catch(() => set({ mic: false }));
   }
-  else set({ mic: false, problem: "Elora can't use your microphone. Allow it in your phone's settings for Elora." });
+  else { set({ mic: false }); problem("Elora can't use your microphone. Allow it in your phone's settings for Elora."); }
   if (video) await room.localParticipant.setCameraEnabled(true).catch(() => set({ camera: false }));
   bump();
   // Android hides the "still on" notice until notifications are allowed. Asked once the call is already running.
@@ -95,11 +96,11 @@ async function connect(info: JoinInfo) {
 export async function startCall(conversation_id: string, kind: "AUDIO" | "VIDEO") {
   if (get().call) return toast("You're already in a call");
   try { await connect(await ok(api.POST("/api/v1/calls", { body: { conversation_id, kind } }))); }
-  catch (e) { if (e instanceof ApiFailure && e.code === "call_in_progress") return joinCall(String(e.details.call_id)); toast(say(e), true); }
+  catch (e) { if (e instanceof ApiFailure && e.code === "call_in_progress") return joinCall(String(e.details.call_id)); problem(say(e)); }
 }
 export async function joinCall(id: string) {
   if (get().call?.id === id) return;
-  try { await connect(await ok(api.POST("/api/v1/calls/{call_id}/join", at(id)))); } catch (e) { set({ incoming: null }); toast(say(e), true); }
+  try { await connect(await ok(api.POST("/api/v1/calls/{call_id}/join", at(id)))); } catch (e) { set({ incoming: null }); problem(say(e)); }
 }
 export async function declineCall(id: string) { set({ incoming: null }); await ok(api.POST("/api/v1/calls/{call_id}/decline", at(id))).catch(() => null); }
 export async function hangUp() {
@@ -110,8 +111,8 @@ export async function hangUp() {
   void ok(api.POST("/api/v1/calls/{call_id}/leave", at(call.id))).catch(() => null);
   await room?.disconnect(); await AudioSession.stopAudioSession(); await saving;
 }
-export async function toggleMic() { const { room, mic } = get(); try { await room?.localParticipant.setMicrophoneEnabled(!mic); set({ mic: !mic, problem: null }); } catch { set({ problem: "Elora can't use your microphone. Check your phone's settings." }); } }
-export async function toggleCamera() { const { room, camera } = get(); try { await room?.localParticipant.setCameraEnabled(!camera); set({ camera: !camera }); } catch { toast("Elora can't use your camera. Check your phone's settings.", true); } }
+export async function toggleMic() { const { room, mic } = get(); try { await room?.localParticipant.setMicrophoneEnabled(!mic); set({ mic: !mic }); } catch { problem("Elora can't use your microphone. Check your phone's settings."); } }
+export async function toggleCamera() { const { room, camera } = get(); try { await room?.localParticipant.setCameraEnabled(!camera); set({ camera: !camera }); } catch { problem("Elora can't use your camera. Check your phone's settings."); } }
 export async function toggleSpeaker() {
   const speaker = !get().speaker, has = await AudioSession.getAudioOutputs().catch(() => [] as string[]);
   // Turning the speaker off goes back to a connected headset, if there is one.

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { api, ok, useAct } from "@/lib/data";
 import { clock } from "@/lib/format";
-import { Kolam } from "./kolam";
+import { Sparkle } from "./marks";
 import { Gallery } from "./media";
 import { ReactionPicker } from "./reactions";
 import { SourceList } from "./sources";
@@ -23,10 +23,10 @@ export function Bubble({ m, group, first, canPin, lit, onReply, onEdit, onReport
   const photo = m.media.some((x) => x.kind === "IMAGE" || x.kind === "VIDEO"), total = m.poll?.votes.reduce((a, b) => a + b, 0) ?? 0;
   return (
     <div id={`m${m.seq}`} className={cn("group flex items-end gap-2 rounded-2xl transition-colors duration-700", m.mine && "flex-row-reverse", first ? "mt-3" : "mt-0.5", lit && "bg-turmeric/25")}>
-      {!m.mine && (group || april) && <span className="w-9 shrink-0 self-start">{first && (april ? <span className="grid size-9 place-items-center rounded-full bg-tint"><Kolam size={24} weight={7} /></span> : m.sender && <Avatar id={m.sender.id} name={m.sender.name} url={m.sender.avatar_url} size={36} />)}</span>}
+      {!m.mine && (group || april) && <span className="w-9 shrink-0 self-start">{first && (april ? <span className="grid size-9 place-items-center rounded-full bg-tint"><Sparkle size={24} /></span> : m.sender && <Avatar id={m.sender.id} name={m.sender.name} url={m.sender.avatar_url} size={36} />)}</span>}
       <div className={cn("grid max-w-[min(80%,34rem)]", m.mine ? "justify-items-end" : "justify-items-start")}>
         {first && !m.mine && (group || april) && <p className="mb-0.5 px-3 text-[0.93rem] font-semibold text-muted">{april ? "April" : m.sender?.name}</p>}
-        <div className={cn("min-w-0 max-w-full rounded-[20px] px-4 py-2.5", m.mine ? "rounded-br-md bg-primary text-on-primary" : april ? "rounded-bl-md bg-tint text-on-tint" : "rounded-bl-md bg-sunken", photo && "p-1.5", m.deleted && "bg-transparent text-muted ring-1 ring-line")}>
+        <div className={cn("min-w-0 max-w-full rounded-2xl px-4 py-2.5", m.mine ? "rounded-br-md bg-fill text-on-primary" : april ? "rounded-bl-md bg-tint text-on-tint" : "rounded-bl-md bg-sunken", photo && "p-1.5", m.deleted && "bg-transparent text-muted ring-1 ring-line")}>
           {m.reply_to && <button type="button" onClick={() => { const r = find(m.reply_to!.id); if (r) onJump(r.seq); }} className="mb-1.5 block w-full rounded-xl border-l-3 border-current bg-black/8 px-3 py-1.5 text-left text-[0.95rem] dark:bg-white/10"><span className="block font-semibold">{m.reply_to.sender_name}</span><span className="line-clamp-2 opacity-85">{m.reply_to.body}</span></button>}
           {m.deleted ? <p className="italic">Message deleted</p> : <>
             {m.media.length > 0 && <Gallery media={m.media} className={photo ? "min-w-52" : "min-w-60"} />}
@@ -34,7 +34,7 @@ export function Bubble({ m, group, first, canPin, lit, onReply, onEdit, onReport
               : m.body && <p className={cn("whitespace-pre-wrap break-words", photo && "px-2.5 pb-1 pt-2")}>{m.body}</p>}
             {april && <SourceList sources={((m.data as { sources?: Source[] }).sources ?? [])} />}</>}
         </div>
-        {m.reactions.length > 0 && <div className="-mt-2 flex gap-1 px-2">{m.reactions.map((r) => <button key={r.emoji} type="button" aria-label={`${r.emoji} ${r.count}`} onClick={() => react.mutate(m.my_reaction === r.emoji ? null : (r.emoji as Emoji))} className={cn("rounded-full px-2 text-[0.95rem] shadow-lift ring-1", m.my_reaction === r.emoji ? "bg-tint ring-violet" : "bg-surface ring-line")}>{r.emoji}{r.count > 1 && ` ${r.count}`}</button>)}</div>}
+        {m.reactions.length > 0 && <div className="-mt-2 flex gap-1 px-2">{m.reactions.map((r) => <button key={r.emoji} type="button" aria-label={`${r.emoji} ${r.count}`} onClick={() => react.mutate(m.my_reaction === r.emoji ? null : (r.emoji as Emoji))} className={cn("rounded-full px-2 text-[0.95rem] shadow-lift ring-1", m.my_reaction === r.emoji ? "bg-tint ring-turmeric" : "bg-surface ring-line")}>{r.emoji}{r.count > 1 && ` ${r.count}`}</button>)}</div>}
         <p className="flex items-center gap-1 px-2 text-[0.85rem] text-muted">{m.pinned && <Pin className="size-3.5" aria-label="Pinned" />}{m.edited && "Edited · "}<time dateTime={m.created_at}>{clock(m.created_at)}</time>{m.status && (m.status === "sent" ? <Check className="size-4" aria-label="Sent" /> : <CheckCheck className={cn("size-4", m.status === "read" && "text-primary")} aria-label={m.status === "read" ? "Read" : "Delivered"} />)}</p>
       </div>
       {!m.deleted && <div className="flex self-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 max-lg:opacity-60"><span className="max-lg:hidden"><ReactionPicker mine={m.my_reaction} onPick={(e) => react.mutate(e)} /></span>

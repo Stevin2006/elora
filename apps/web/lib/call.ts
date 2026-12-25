@@ -3,15 +3,16 @@ import { ApiFailure } from "@elora/api-client";
 import type { Call, JoinInfo } from "@elora/shared-types";
 import { Room, RoomEvent, Track } from "livekit-client";
 import { toast } from "sonner";
+import { problem } from "./problem";
 import { create } from "zustand";
 import { api, ok, say } from "./data";
 
 export type Phase = "connecting" | "ringing" | "live" | "reconnecting";
 interface CallState {
   call: Call | null; phase: Phase; room: Room | null; incoming: Call | null; minimised: boolean;
-  mic: boolean; camera: boolean; tick: number; problem: string | null;
+  mic: boolean; camera: boolean; tick: number;
 }
-const idle = { call: null, phase: "connecting" as Phase, room: null, minimised: false, mic: true, camera: false, problem: null };
+const idle = { call: null, phase: "connecting" as Phase, room: null, minimised: false, mic: true, camera: false };
 export const useCall = create<CallState>(() => ({ ...idle, incoming: null, tick: 0 }));
 const set = useCall.setState, get = useCall.getState;
 const bump = () => set((s) => ({ tick: s.tick + 1 }));
@@ -41,7 +42,7 @@ function record(call: Call) {
         const media = await api.upload({ data, type: data.type, name: "call-audio" });
         await ok(api.POST("/api/v1/calls/{call_id}/tracks", { ...path(call.id), body: { media_id: media.id, offset_ms } }));
       } catch (e) {
-        toast.error("Your side of the recording couldn't be saved", { description: say(e) });
+        problem(say(e), { title: "Your side of the recording couldn't be saved" });
       }
     },
   };
@@ -64,13 +65,13 @@ async function connect(info: JoinInfo) {
     if (get().room !== room) return void room.disconnect();
     set({ phase: get().call?.status === "ACTIVE" ? "live" : "ringing" });
   } catch {
-    toast.error("The call couldn't connect. Check your connection and try again.");
+    problem("The call couldn't connect. Check your connection and try again.");
     return hangUp();
   }
   try {
     await room.localParticipant.setMicrophoneEnabled(true);
   } catch {
-    set({ mic: false, problem: "Elora can't use your microphone. Allow it in your browser's site settings, then turn the microphone on." });
+    set({ mic: false }); problem("Elora can't use your microphone. Allow it in your browser's site settings, then turn the microphone on.");
   }
   if (info.call.kind === "VIDEO") await room.localParticipant.setCameraEnabled(true).catch(() => set({ camera: false }));
   bump();
@@ -81,13 +82,13 @@ export async function startCall(conversation_id: string, kind: "AUDIO" | "VIDEO"
     await connect(await ok(api.POST("/api/v1/calls", { body: { conversation_id, kind } })));
   } catch (e) {
     if (e instanceof ApiFailure && e.code === "call_in_progress") return joinCall(String(e.details.call_id));
-    toast.error(say(e));
+    problem(say(e));
   }
 }
 export async function joinCall(id: string) {
   try {
     await connect(await ok(api.POST("/api/v1/calls/{call_id}/join", path(id))));
-  } catch (e) { set({ incoming: null }); toast.error(say(e)); }
+  } catch (e) { set({ incoming: null }); problem(say(e)); }
 }
 export async function declineCall(id: string) {
   set({ incoming: null });
@@ -104,11 +105,11 @@ export async function hangUp() {
 }
 export async function toggleMic() {
   const { room, mic } = get();
-  try { await room?.localParticipant.setMicrophoneEnabled(!mic); set({ mic: !mic, problem: null }); } catch { set({ problem: "Elora still can't use your microphone. Check your browser's site settings." }); }
+  try { await room?.localParticipant.setMicrophoneEnabled(!mic); set({ mic: !mic }); } catch { problem("Elora still can't use your microphone. Check your browser's site settings."); }
 }
 export async function toggleCamera() {
   const { room, camera } = get();
-  try { await room?.localParticipant.setCameraEnabled(!camera); set({ camera: !camera }); } catch { toast.error("Elora can't use your camera. Check your browser's site settings."); }
+  try { await room?.localParticipant.setCameraEnabled(!camera); set({ camera: !camera }); } catch { problem("Elora can't use your camera. Check your browser's site settings."); }
 }
 
 /** The server decides who is in the call and whether recording may run. This applies its latest answer. */

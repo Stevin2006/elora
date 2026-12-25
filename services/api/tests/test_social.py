@@ -363,3 +363,10 @@ async def test_person_preferences_are_remembered(family):
     await a.put(f"/people/{b.person}/preferences", {"nudges": False, "briefings": True})
     assert (await a.get(f"/people/{b.person}/preferences"))["nudges"] is False
     assert (await b.get(f"/people/{a.person}/preferences"))["nudges"] is True
+
+
+async def test_call_history_filters_by_kind(family):
+    _, (a, b) = await family("Asha", "Bala")
+    video = (await a.post("/calls", {"conversation_id": await dm(a, b), "kind": "VIDEO"}))["call"]
+    assert [c["id"] for c in (await a.get("/calls", kind="VIDEO"))["items"]] == [video["id"]]
+    assert (await a.get("/calls", kind="AUDIO"))["items"] == []

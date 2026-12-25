@@ -8,7 +8,7 @@ Last updated 25 December 2026.
 |---|---|
 | Backend, web app, container stack | Built and tested on this machine |
 | Android app | Release build runs on an Android 16 emulator: sign-in, chat, April, voice and video calls, consented recording. On a real phone (Nothing A059, Android 17): sign-in, voice and video calls both ways |
-| April with Sarvam | Built to the published documentation and tested against a stand-in. **Never run against the real service** |
+| April with Sarvam | Built to the published documentation and tested against a stand-in. A few written questions in English answered correctly by the real service, with sources. **Speech and the other languages never run against it** |
 | Voice cloning | Consent protocol built; **switched off**, because there's no speaker verification |
 | Production | Configuration written and validated. **Never deployed** |
 
@@ -16,11 +16,11 @@ Last updated 25 December 2026.
 
 | Check | Result |
 |---|---|
-| Backend tests | 101 passed |
+| Backend tests | 106 passed |
 | Security boundary tests on the running stack | 28 passed |
-| Browser: all screens on two sizes, and five journeys | 12 passed |
-| Android screens drawn from the live API | 30 passed |
-| Shared package tests | 27 passed |
+| Browser: all screens and sub-sections on two sizes, five journeys, the sidebar, reminders, saved stories, the home page and the error pop-up | 18 passed |
+| Android screens drawn from the live API, and the error pop-up | 31 passed |
+| Shared package tests | 28 passed |
 | Type checks, web lint, Python lint | Clean |
 | Android release build, installed on an emulator | Works; 16 main screens opened with no errors |
 | Calls on a real phone, same Wi-Fi | Microphone, echo removal, earpiece and speaker, video up to 720p at 30 fps, leaving and returning: work. No packets lost |
@@ -72,7 +72,7 @@ This isn't a load test.
 - Recording during a call uses a second recorder alongside LiveKit. It worked on the emulator but may not on every phone, so test it first.
 - With a physical keyboard attached, April's question box is partly hidden.
 - Installable builds are signed with a test key, so they can't be published.
-- April Voice is tap-to-interrupt. Adding a story from an existing audio file is web only.
+- April Voice is tap-to-interrupt. Adding a story from an existing audio file is web only. So are the reminders screen, the events calendar, the story timeline, saved stories, and the list of voice and text rehearsals by kind.
 
 **Everywhere**
 - Tamil, Malayalam and Hindi text, including kinship terms, needs native speakers to review it.

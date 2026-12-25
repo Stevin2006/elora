@@ -151,7 +151,8 @@ def test_guessing_a_password_is_slowed_down():
 
 
 def test_april_does_not_find_what_the_reader_cannot_open(insider, outsider):
-    for text, secret in (("When is the housewarming?", "Lake View"), ("What did Kamala say about her knee?", "knee")):
+    # The secrets are words the question doesn't contain, since a model may repeat the question.
+    for text, secret in (("When is the housewarming?", "Lake View"), ("What did Kamala say about her knee?", "ten minutes")):
         known = {s["id"] for s in insider.post("/april/ask", json={"text": text}).json()["sources"]}
         r = outsider.post("/april/ask", json={"text": text}).json()
         assert known and not known & {s["id"] for s in r["sources"]}

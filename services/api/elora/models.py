@@ -349,6 +349,13 @@ class Reaction(Base):
     )
 
 
+class SavedStory(Base):
+    __tablename__ = "saved_stories"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    story_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stories.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = now_col()
+
+
 class SavedPost(Base):
     __tablename__ = "saved_posts"
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)

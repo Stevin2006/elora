@@ -23,7 +23,7 @@ export default function Join() {
       catch (e) { sessionStorage.removeItem("elora-invite"); setError(say(e)); }
     })();
   }, []);
-  if (error) return <div className="grid gap-4"><h1 className="text-[2.2rem]">We couldn't open this invitation</h1><Notice tone="error">{error}</Notice><Link href="/" className={buttonClass("soft")}>Go to Elora</Link></div>;
+  if (error) return <div className="grid gap-4"><h1 className="text-[2.2rem]">We couldn't open this invitation</h1><p className="text-muted">{error}</p><Link href="/" className={buttonClass("soft")}>Go to Elora</Link></div>;
   if (signedOut) return (
     <div className="grid gap-5"><h1 className="text-[2.4rem]">Someone in your family invited you</h1><p className="text-lg text-muted">Sign in or create an account to see who, and to join them.</p>
       <Link href="/signup" className={buttonClass()}>Create your account</Link><Link href="/signin" className={buttonClass("soft")}>I already have one</Link></div>

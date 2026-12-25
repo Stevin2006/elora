@@ -6,23 +6,31 @@
 
 @theme inline {
   --color-bg: var(--bg); --color-surface: var(--surface); --color-sunken: var(--sunken); --color-line: var(--line);
-  --color-text: var(--text); --color-muted: var(--muted); --color-primary: var(--primary); --color-on-primary: var(--on-primary);
+  --color-text: var(--text); --color-muted: var(--muted); --color-primary: var(--primary); --color-on-primary: var(--on-primary); --color-fill: var(--fill);
   --color-tint: var(--tint); --color-on-tint: var(--on-tint); --color-success: var(--success); --color-error: var(--error);
-  --color-turmeric: var(--turmeric); --color-violet: #8b5cf6;
-  /* One family drawn across four scripts, so a Tamil comment under an English post still looks like it belongs. */
-  --font-sans: var(--font-latin), var(--font-tamil), var(--font-malayalam), var(--font-devanagari), sans-serif;
-  --radius-card: 24px; --radius-control: 14px;
-  --shadow-lift: 0 1px 2px rgb(40 20 90 / 0.05), 0 12px 32px -16px rgb(40 20 90 / 0.18);
+  --color-turmeric: var(--turmeric); --color-deep: var(--deep); --color-night: var(--night);
+  /* Mukta and its Tamil sister for reading. Arima, drawn for Tamil, Malayalam and Latin together, for the name and page titles. */
+  --font-sans: var(--font-mukta), var(--font-tamil), var(--font-malayalam), sans-serif;
+  --font-title: var(--font-arima), var(--font-mukta), sans-serif;
+  --radius-card: 18px; --radius-control: 12px;
+  --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px -12px rgb(0 0 0 / 0.25);
+  --shadow-dock: 0 12px 36px -10px rgb(28 16 51 / 0.35);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* The bar at the top, and the space the floating dock needs at the bottom of a phone. */
+/* A laptop window with little height: the sidebar packs tighter. */
+@custom-variant short (@media (max-height: 46rem));
+:root { --top: 3.75rem; --dock: 6rem; }
+@media (min-width: 64rem) { :root { --dock: 0rem; } }
 @layer base {
   html { background: var(--bg); color: var(--text); -webkit-text-size-adjust: 100%; }
-  body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.5; font-stretch: 96%; text-wrap: pretty; }
-  h1, h2, h3, .display { font-stretch: 118%; font-weight: 650; letter-spacing: -0.015em; line-height: 1.14; text-wrap: balance; }
+  body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.5; text-wrap: pretty; }
+  h1, h2, h3, .display { font-weight: 700; line-height: 1.2; text-wrap: balance; }
+  h1, .display { font-family: var(--font-title); }
   button, [role="button"], a, summary, label:has(input) { -webkit-tap-highlight-color: transparent; }
   button:not(:disabled), summary { cursor: pointer; }
-  :focus-visible { outline: 2.5px solid var(--color-violet); outline-offset: 2px; }
+  :focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; }
   ::selection { background: var(--tint); color: var(--on-tint); }
   input, textarea, select { font: inherit; color: inherit; }
   * { scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
@@ -32,17 +40,20 @@
 @utility rise { animation: rise 0.42s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms); }
 
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+.popup { animation: popup 0.16s ease-out; }
+.popup-shade { animation: shade 0.16s ease-out; }
+@keyframes popup { from { opacity: 0; scale: 1.06; } }
+@keyframes shade { from { opacity: 0; } }
 @keyframes shimmer { to { background-position: -200% 0; } }
 .skeleton { background: linear-gradient(90deg, var(--sunken) 25%, var(--line) 50%, var(--sunken) 75%) 0 0 / 200% 100%; animation: shimmer 1.6s linear infinite; }
 
-/* April's kolam: the line is drawn once at rest, and keeps travelling while she works. */
-.kolam-line { stroke-dasharray: 1; animation: draw 1.5s var(--ease-out) both; }
-.kolam[data-state="thinking"] .kolam-line { stroke-dasharray: 0.62 0.38; animation: travel 2.4s linear infinite; }
-.kolam[data-state="listening"] .kolam-line, .kolam[data-state="speaking"] .kolam-line { animation: none; stroke-dasharray: none; }
-.kolam[data-state="listening"] .kolam-dots, .kolam[data-state="speaking"] .kolam-dots { animation: breathe 1.5s ease-in-out infinite; transform-origin: 50px 50px; }
-@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes travel { to { stroke-dashoffset: -1; } }
-@keyframes breathe { 50% { transform: scale(1.09); } }
+/* Elora's heart beats while something opens. April's ring turns while she thinks; she breathes while listening or speaking. */
+.beat { animation: beat 1.1s ease-in-out infinite; }
+@keyframes beat { 30% { transform: scale(1.1); } 60% { transform: scale(0.98); } }
+.april[data-state="thinking"]::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2.5px solid var(--primary); border-right-color: transparent; border-bottom-color: transparent; animation: turn 0.9s linear infinite; }
+.april[data-state="listening"], .april[data-state="speaking"] { animation: breathe 1.5s ease-in-out infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+@keyframes breathe { 50% { transform: scale(1.05); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

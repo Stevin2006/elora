@@ -12,7 +12,7 @@ test.each([["light", light, lightCss], ["dark", dark, darkCss]] as const)("%s CS
 
 test.each([["light", light], ["dark", dark]] as const)("%s text pairs meet WCAG AA", (_n, t) => {
   for (const [fg, bg] of [["text", "bg"], ["text", "surface"], ["muted", "bg"], ["muted", "surface"], ["muted", "sunken"],
-    ["onPrimary", "primary"], ["onTint", "tint"], ["primary", "surface"], ["success", "surface"], ["error", "surface"], ["error", "bg"]] as const)
+    ["onPrimary", "fill"], ["onTint", "tint"], ["primary", "surface"], ["success", "surface"], ["error", "surface"], ["error", "bg"]] as const)
     expect(contrast(t[fg], t[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
 });
 

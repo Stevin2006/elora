@@ -7,7 +7,7 @@ import { useState } from "react";
 import { api, failed, ok, useAprilStatus } from "@/lib/data";
 import { ago, sentence } from "@/lib/format";
 import { playBlob } from "@/lib/audio";
-import { Kolam } from "./kolam";
+import { April } from "./marks";
 import { Button, Loaded, Skeleton } from "./ui";
 
 export const useBriefing = (person?: string | null) => useQuery({
@@ -37,7 +37,7 @@ export function BriefingCard({ person }: { person: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <section aria-label="Before you call" className="rounded-card bg-tint/55 p-4">
-      <header className="mb-2 flex items-center gap-2.5 px-2"><Kolam size={24} weight={7} state={q.isLoading ? "thinking" : "idle"} />
+      <header className="mb-2 flex items-center gap-2.5 px-2"><April size={28} state={q.isLoading ? "thinking" : "idle"} />
         <h3 className="flex-1 text-[1.1rem]">Before you call</h3>
         {voice && q.data?.items.length ? <Button size="sm" tone="quiet" icon={Volume2} busy={busy} onClick={async () => { setBusy(true); try { await playBlob(await api.audio(`/api/v1/april/briefing/${person}/speak`)); } catch (e) { failed(e); } finally { setBusy(false); } }}>Listen</Button> : null}
       </header>

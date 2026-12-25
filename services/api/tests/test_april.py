@@ -6,6 +6,7 @@ from elora.april import orchestrator, retrieval
 from elora.april.retrieval import route
 
 from .conftest import dm, drain, say, sql
+from .sarvam_stub import state
 from .test_social import extraction, recorded_call
 
 
@@ -198,6 +199,26 @@ async def test_briefing_ranks_caches_and_refreshes(family):
     assert not (await a.get(f"/april/briefing/{b.person}"))["enabled"]
 
 
+async def test_suggestion_picks_a_relative_and_respects_limits(family):
+    fam, (a, b, c) = await family("Asha", "Bala", "Chitra")
+    await a.post("/memories", {"memory_type": "COMMITMENT", "content": "Send Bala the documents", "person_ids": [b.person]})
+    s = await a.get("/april/suggestion")
+    assert s["person"]["id"] == b.person and s["item"]["text"] == "Send Bala the documents"
+    assert "documents" not in str(await c.get("/april/suggestion"))  # someone else's note never shows
+    await a.put(f"/people/{b.person}/preferences", {"nudges": False})
+    assert (await a.get("/april/suggestion"))["person"]["id"] == c.person
+
+
+async def test_feed_filters_by_kind(family):
+    fam, (a, b, _) = await family("Asha", "Bala", "Chitra")
+    aud = {"family_ids": [fam["id"]]}
+    await a.post("/posts", {"body": "Lunch", "audience": aud})
+    await a.post("/posts", {"body": "New job", "type": "ANNOUNCEMENT", "audience": aud})
+    assert [p["body"] for p in (await b.get("/feed", kind="announcements"))["items"]] == ["New job"]
+    assert [p["body"] for p in (await b.get("/feed", kind="moments"))["items"]] == ["Lunch"]
+    assert (await b.get("/feed", kind="memories"))["items"] == []
+
+
 async def test_memories_are_private_editable_and_deletable(family, stub):
     _, (a, b) = await family("Asha", "Bala")
     m = await a.post("/memories", {"content": "Bala likes filter coffee"})
@@ -239,3 +260,12 @@ def test_routing_time_and_segmentation():
     assert until - since == timedelta(days=1)
     due = orchestrator.parse_when("in 3 days", "Asia/Kolkata")
     assert 2.9 < (due - datetime.now(UTC)).total_seconds() / 86400 < 3.1
+
+
+async def test_an_empty_model_answer_is_an_error_not_a_blank_reply(family):
+    _, (a, _) = await family("Asha", "Bala")
+    state.replies = [""]
+    raw = (await a.post("/april/ask/stream", {"text": "hello"})).decode()
+    assert "event: error" in raw and "ai_empty" in raw and "event: done" not in raw
+    raw = (await a.post("/april/ask/stream", {"text": "hello"})).decode()
+    assert "event: done" in raw

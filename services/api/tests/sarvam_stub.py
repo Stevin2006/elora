@@ -69,6 +69,8 @@ async def chat(body: dict):
         text = json.dumps(state.json_replies.pop(0))
     else:
         text = state.replies.pop(0) if state.replies else "Here is what I found. [S1] [S99]"
+    if body["model"] == "sarvam-105b" and body["max_tokens"] < 2500:
+        text = ""  # as the real one does: thinking uses up a small budget and nothing is left for the answer
     if not body.get("stream"):
         return {"choices": [{"index": 0, "message": {"content": text}, "finish_reason": "stop"}],
                 "usage": {"prompt_tokens": 10, "completion_tokens": 5}}

@@ -1,17 +1,21 @@
 "use client";
+import { ApiFailure } from "@elora/api-client";
 import { avatarColours } from "@elora/design-tokens";
 import { ChevronLeft, Loader2, X, type LucideIcon } from "lucide-react";
 import { Dialog as D, DropdownMenu as M, Switch as S, ToggleGroup as G } from "radix-ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { useSubs } from "@/lib/nav";
+import { SubNav } from "../sub-nav";
 import { initials } from "@/lib/format";
-import { Kolam } from "../kolam";
+import { problem } from "@/lib/problem";
+import { Heart } from "../marks";
 
 type Tone = "primary" | "soft" | "quiet" | "danger";
 const tones: Record<Tone, string> = {
-  primary: "bg-primary text-on-primary hover:brightness-110",
+  primary: "bg-fill text-on-primary hover:brightness-110",
   soft: "bg-tint text-on-tint hover:brightness-97 dark:hover:brightness-125",
   quiet: "text-text hover:bg-sunken",
   danger: "bg-error/10 text-error hover:bg-error/18",
@@ -35,7 +39,7 @@ export function IconButton({ label, icon: Icon, className, filled, ...p }: Compo
   );
 }
 
-const control = "w-full rounded-control border border-line bg-surface px-4 py-2.5 outline-none transition-[border-color,box-shadow] placeholder:text-muted focus:border-violet focus:ring-4 focus:ring-violet/15 aria-invalid:border-error";
+const control = "w-full rounded-control border border-line bg-surface px-4 py-2.5 outline-none transition-[border-color,box-shadow] placeholder:text-muted focus:border-primary focus:ring-1 focus:ring-primary aria-invalid:border-error";
 export const Input = ({ className, ...p }: ComponentProps<"input">) => <input {...p} className={cn(control, "min-h-11", className)} />;
 export const Textarea = ({ className, ...p }: ComponentProps<"textarea">) => <textarea rows={3} {...p} className={cn(control, "resize-none [field-sizing:content] max-h-72", className)} />;
 export const Select = ({ className, ...p }: ComponentProps<"select">) => <select {...p} className={cn(control, "min-h-11 pr-8", className)} />;
@@ -69,7 +73,7 @@ export function Dialog({ open, onClose, title, description, children, wide }: { 
   return (
     <D.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 bg-[#11101a]/55 backdrop-blur-[2px] data-[state=open]:animate-[rise_.2s]" />
+        <D.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-[rise_.2s]" />
         <D.Content {...(description ? {} : { "aria-describedby": undefined })} className={cn("rise fixed z-50 flex max-h-[92dvh] flex-col bg-surface shadow-lift outline-none max-sm:inset-x-0 max-sm:bottom-0 max-sm:rounded-t-card sm:left-1/2 sm:top-1/2 sm:w-[calc(100%-3rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-card", wide ? "sm:max-w-2xl" : "sm:max-w-lg")}>
           <header className="flex items-start gap-4 px-6 pb-3 pt-5">
             <div className="min-w-0 flex-1"><D.Title className="text-[1.35rem]">{title}</D.Title>{description && <D.Description className="mt-1 text-muted">{description}</D.Description>}</div>
@@ -87,7 +91,7 @@ export function Menu({ trigger, items }: { trigger: ReactNode; items: ({ label: 
     <M.Root>
       <M.Trigger asChild>{trigger}</M.Trigger>
       <M.Portal>
-        <M.Content align="end" sideOffset={6} collisionPadding={10} className="rise z-50 min-w-52 rounded-[18px] bg-surface p-1.5 shadow-lift ring-1 ring-line">
+        <M.Content align="end" sideOffset={6} collisionPadding={10} className="rise z-50 min-w-52 rounded-card bg-surface p-1.5 shadow-lift ring-1 ring-line">
           {items.map((i) => i && (
             <M.Item key={i.label} onSelect={i.onSelect} className={cn("flex min-h-10 cursor-pointer items-center gap-3 rounded-xl px-3 outline-none data-[highlighted]:bg-sunken", i.danger && "text-error")}>
               {i.icon && <i.icon className="size-[1.15rem]" aria-hidden />}{i.label}
@@ -104,7 +108,7 @@ export function Toggle({ label, hint, checked, onChange, disabled }: { label: st
   return (
     <div className="flex items-start gap-4 py-3">
       <div className="min-w-0 flex-1"><label htmlFor={id} className="font-semibold">{label}</label>{hint && <p id={`${id}-h`} className="text-[0.95rem] text-muted">{hint}</p>}</div>
-      <S.Root id={id} checked={checked} onCheckedChange={onChange} disabled={disabled} aria-describedby={hint ? `${id}-h` : undefined} className="relative mt-0.5 h-7 w-12 shrink-0 rounded-full bg-muted/45 transition-colors disabled:opacity-50 data-[state=checked]:bg-primary">
+      <S.Root id={id} checked={checked} onCheckedChange={onChange} disabled={disabled} aria-describedby={hint ? `${id}-h` : undefined} className="relative mt-0.5 h-7 w-12 shrink-0 rounded-full bg-muted/45 transition-colors disabled:opacity-50 data-[state=checked]:bg-fill">
         <S.Thumb className="block size-5.5 translate-x-[3px] rounded-full bg-white shadow transition-transform duration-200 data-[state=checked]:translate-x-[23px]" />
       </S.Root>
     </div>
@@ -115,7 +119,7 @@ export function Toggle({ label, hint, checked, onChange, disabled }: { label: st
 export function Tabs<V extends string>({ value, onChange, options, label }: { value: V; onChange: (v: V) => void; options: readonly (readonly [V, string])[]; label: string }) {
   return (
     <G.Root type="single" value={value} onValueChange={(v) => v && onChange(v as V)} aria-label={label} className="flex gap-1.5 overflow-x-auto p-0.5 pb-1 [scrollbar-width:none]">
-      {options.map(([v, text]) => <G.Item key={v} value={v} className="min-h-10 shrink-0 rounded-full px-4 font-semibold text-muted transition-colors hover:text-text data-[state=on]:bg-tint data-[state=on]:text-on-tint">{text}</G.Item>)}
+      {options.map(([v, text]) => <G.Item key={v} value={v} className="min-h-10 shrink-0 rounded-control px-3.5 font-semibold text-muted transition-colors hover:text-text data-[state=on]:bg-tint data-[state=on]:text-on-tint">{text}</G.Item>)}
     </G.Root>
   );
 }
@@ -127,7 +131,7 @@ export const SkeletonList = ({ n = 5, className }: { n?: number; className?: str
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="rise mx-auto grid max-w-sm justify-items-center gap-3 px-4 py-14 text-center">
-      <Kolam size={64} weight={3.5} className="opacity-80" /><h2 className="mt-2 text-xl">{title}</h2>
+      <Heart size={64} className="opacity-80" /><h2 className="mt-2 text-xl">{title}</h2>
       {children && <p className="text-muted">{children}</p>}{action && <div className="mt-2">{action}</div>}
     </div>
   );
@@ -135,26 +139,35 @@ export function Empty({ title, children, action }: { title: string; children?: R
 export function Notice({ children, tone = "info", title }: { children: ReactNode; tone?: "info" | "error"; title?: string }) {
   return <div role={tone === "error" ? "alert" : "note"} className={cn("rounded-control px-4 py-3", tone === "error" ? "bg-error/10 text-error" : "bg-tint text-on-tint")}>{title && <p className="font-semibold">{title}</p>}{children}</div>;
 }
-export const Badge = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cn("inline-flex items-center gap-1 rounded-full bg-tint px-2.5 py-0.5 text-[0.9rem] font-semibold text-on-tint", className)}>{children}</span>;
+export const Badge = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cn("inline-flex items-center gap-1 rounded-md bg-tint px-2 py-0.5 text-[0.9rem] font-semibold text-on-tint", className)}>{children}</span>;
 
 export function Page({ title, back, actions, children, wide, intro }: { title: string; back?: boolean | string; actions?: ReactNode; children: ReactNode; wide?: boolean; intro?: ReactNode }) {
-  const router = useRouter();
+  const router = useRouter(), top = !!useSubs().now;
   return (
-    <div className={cn("mx-auto w-full px-4 pb-10 pt-5 sm:px-8 sm:pt-8", wide ? "max-w-5xl" : "max-w-3xl")}>
+    <div className={cn("mx-auto w-full px-4 pb-10 pt-5 sm:px-6 lg:mx-0 lg:pt-4", wide ? "max-w-5xl" : "max-w-3xl")}>
       <header className="mb-6 flex items-start gap-2">
-        {back && (typeof back === "string" ? <Link href={back} aria-label="Back" className="-ml-2 -mt-1 grid size-11 place-items-center rounded-full text-muted hover:bg-sunken"><ChevronLeft aria-hidden /></Link>
+        {back && (typeof back === "string" ? <Link href={back} aria-label="Back" className={cn("-ml-2 -mt-1 grid size-11 place-items-center rounded-full text-muted hover:bg-sunken", top && "lg:hidden")}><ChevronLeft aria-hidden /></Link>
           : <IconButton label="Back" icon={ChevronLeft} className="-ml-2 -mt-1" onClick={() => router.back()} />)}
         <div className="min-w-0 flex-1"><h1 className="text-[1.9rem] [overflow-wrap:anywhere] sm:text-[2.2rem]">{title}</h1>{intro && <p className="mt-1.5 max-w-[60ch] text-muted">{intro}</p>}</div>
         {actions}
       </header>
+      <SubNav className="-mt-2 mb-6" />
       {children}
     </div>
   );
 }
+/** Says why in the pop-up, and leaves a quiet way to try again where the content would have been. */
+export function LoadFailed({ error, retry, children }: { error: Error; retry?: () => void; children?: ReactNode }) {
+  const again = useRef(retry);
+  useEffect(() => { again.current = retry; }, [retry]);
+  // A 401 means the session ended, and the sign-in page takes over.
+  useEffect(() => { if (!(error instanceof ApiFailure && error.status === 401)) problem(error.message, { title: "This couldn't be loaded", action: again.current && { label: "Try again", run: () => again.current?.() } }); }, [error]);
+  return <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-muted"><p>This couldn't be loaded.</p>{retry && <Button tone="soft" size="sm" onClick={retry}>Try again</Button>}{children}</div>;
+}
 /** One place for the three states every list shares. */
 export function Loaded<Q>({ query, children, loading }: { query: { data: Q | undefined; error: Error | null; refetch: () => unknown }; children: (d: Q) => ReactNode; loading?: ReactNode }) {
   if (query.data !== undefined) return <>{children(query.data)}</>;
-  if (query.error) return <Notice tone="error"><p>{query.error.message}</p><Button tone="danger" size="sm" className="mt-2" onClick={() => query.refetch()}>Try again</Button></Notice>;
+  if (query.error) return <LoadFailed error={query.error} retry={() => void query.refetch()} />;
   return <>{loading ?? <SkeletonList />}</>;
 }
 export function DateChip({ at }: { at: number }) {

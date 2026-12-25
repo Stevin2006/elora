@@ -1,16 +1,18 @@
 /** Brand tokens. `tokens.css` holds the same values for the web, and a test keeps the two in step. */
-export const brand = { violet: "#8B5CF6", deepViolet: "#6D28D9", lavender: "#EDE9FE", turmeric: "#E8A317", success: "#16A34A", error: "#DC2626" };
+/** One vivid purple on black, white and plain grey, with turmeric for small marks. `deep` and `night` stay the same in both themes. */
+export const brand = { violet: "#7C3AED", turmeric: "#DFA013", deep: "#21104A", night: "#0A090C", hangUp: "#D92D20", answer: "#1E7B4A" };
 
+/** `primary` colours text and lines; `fill` goes behind white text on buttons and your own messages. */
 export const light = {
-  bg: "#FAF9FC", surface: "#FFFFFF", sunken: "#F2F0F7", line: "#E6E1F0", text: "#171717", muted: "#666070",
-  primary: "#6D28D9", onPrimary: "#FFFFFF", tint: "#EDE9FE", onTint: "#5B21B6", success: "#15803D", error: "#C81E1E",
+  bg: "#F8F5FD", surface: "#FFFFFF", sunken: "#F0ECF8", line: "#E4DEF0", text: "#1C1033", muted: "#5F5D66",
+  primary: "#6D28D9", fill: "#7C3AED", onPrimary: "#FFFFFF", tint: "#EAE3FC", onTint: "#4C1D95", success: "#6D28D9", error: "#C2262E",
 };
 export type Palette = typeof light;
 export const dark: Palette = {
-  bg: "#11101A", surface: "#1A1826", sunken: "#0C0B13", line: "#2D2A3D", text: "#F4F2FA", muted: "#A8A2BA",
-  primary: "#A78BFA", onPrimary: "#1B1030", tint: "#2A2145", onTint: "#D6C8FF", success: "#4ADE80", error: "#F87171",
+  bg: "#000000", surface: "#100F13", sunken: "#1E1D21", line: "#2B2931", text: "#FFFFFF", muted: "#A5A3AC",
+  primary: "#A78BFA", fill: "#7C3AED", onPrimary: "#FFFFFF", tint: "#25174A", onTint: "#D9CCFF", success: "#A78BFA", error: "#FF8A8A",
 };
-export const radius = { control: 14, card: 24, bubble: 22 };
+export const radius = { control: 12, card: 18, bubble: 18 };
 
 /** WCAG contrast ratio of two hex colours. */
 export function contrast(a: string, b: string): number {
@@ -26,18 +28,17 @@ export function contrast(a: string, b: string): number {
 }
 
 /** A stable, readable avatar colour pair for someone without a photo. */
-const PAIRS = [["#DDD6FE", "#4C1D95"], ["#FBE3B0", "#6B4300"], ["#FBD0DC", "#7F1D3F"], ["#CBE9DC", "#14532D"], ["#CFE3FA", "#1E3A6E"], ["#F5D5C0", "#6E2C0B"]] as const;
+const PAIRS = [["#F3CFDD", "#74183F"], ["#F3DDA6", "#5E3F00"], ["#DCD2FA", "#45208F"], ["#F2D0BF", "#6E2C0B"], ["#CBDDE3", "#1D4350"], ["#DCDCE2", "#3B3A45"]] as const;
 export function avatarColours(id: string): readonly [string, string] {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return PAIRS[h % PAIRS.length]!;
 }
 
-/**
- * April's mark: a kolam. One unbroken line looped around separate dots, in a 100 x 100 box.
- * Shared so web and Android draw exactly the same figure.
- */
-export const kolam = {
-  path: "M50 35L65 50C76 61 93 64 93 50C93 36 76 39 65 50L50 65C39 76 36 93 50 93C64 93 61 76 50 65L35 50C24 39 7 36 7 50C7 64 24 61 35 50L50 35C61 24 64 7 50 7C36 7 39 24 50 35Z",
-  dots: [[50, 20], [80, 50], [50, 80], [20, 50], [50, 50]] as const,
+/** Elora's mark, two relatives inside a heart, and April's sparkle. Both in a 100 x 100 box, shared by web and Android. */
+export const heart = {
+  outline: "M50 95C44 93 6 70 4 37C3 18 16 6 30 6C39 6 46 10 50 17C54 10 61 6 70 6C84 6 97 18 96 37C94 70 56 93 50 95Z",
+  heads: [[33, 32, 9.5], [68, 31, 7.5]] as const,
+  bodies: ["M21 48C25 42 34 42 39 47C43 51 47 55 47 60L49 78C40 73 27 64 21 48Z", "M79 45C75 40 67 41 62 46C57 50 53 54 52 60L51 78C62 72 75 62 79 45Z"] as const,
 };
+export const sparkle = "M50 9C54 32 68 46 91 50C68 54 54 68 50 91C46 68 32 54 9 50C32 46 46 32 50 9Z";

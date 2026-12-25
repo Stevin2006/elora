@@ -1,3 +1,5 @@
+import { brand } from "@elora/design-tokens";
+import { ApiFailure } from "@elora/api-client";
 import { avatarColours, dark, light, radius, type Palette } from "@elora/design-tokens";
 import { initials } from "@elora/core";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -5,13 +7,14 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { ArrowLeft, Check, ChevronDown, X, type LucideIcon } from "lucide-react-native";
-import { useEffect, useState, type ComponentRef, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from "react";
 import { ActivityIndicator, Animated, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useAnimatedValue, useColorScheme, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
 import { say, useToast } from "@/lib/data";
-import { Kolam } from "./kolam";
+import { closeProblem, problem, useProblems } from "@/lib/problem";
+import { Heart } from "./marks";
 
 // ---- theme
 export type ThemeChoice = "system" | "light" | "dark";
@@ -24,15 +27,17 @@ export function useC(): Palette & { isDark: boolean } {
   return { ...(isDark ? dark : light), isDark };
 }
 
-// ---- text: each script has its own Anek face, so Tamil, Malayalam and Hindi match the Latin letters
+// ---- text: Mukta and its Tamil sister for reading; Arima for large titles. Manjari (Malayalam) has two weights, Arima has no Devanagari.
 const WEIGHT = { 400: "400Regular", 500: "500Medium", 600: "600SemiBold", 700: "700Bold" } as const;
 export type Weight = keyof typeof WEIGHT;
-export const face = (s: string, w: Weight = 400) => `Anek${/[\u0B80-\u0BFF]/.test(s) ? "Tamil" : /[\u0D00-\u0D7F]/.test(s) ? "Malayalam" : /[\u0900-\u097F]/.test(s) ? "Devanagari" : "Latin"}_${WEIGHT[w]}`;
+const script = (s: string) => (/[\u0B80-\u0BFF]/.test(s) ? "Tamil" : /[\u0D00-\u0D7F]/.test(s) ? "Malayalam" : /[\u0900-\u097F]/.test(s) ? "Devanagari" : "Latin");
+export const face = (s: string, w: Weight = 400) => { const x = script(s); return x === "Malayalam" ? `Manjari_${w >= 600 ? "700Bold" : "400Regular"}` : `${x === "Tamil" ? "MuktaMalar" : "Mukta"}_${WEIGHT[w]}`; };
+const titleFace = (s: string) => (script(s) === "Devanagari" ? "Mukta_700Bold" : "Arima_700Bold");
 const flat = (n: ReactNode): string => (typeof n === "string" || typeof n === "number" ? String(n) : Array.isArray(n) ? n.map(flat).join("") : "");
 export interface TProps { children: ReactNode; size?: number; weight?: Weight; color?: keyof Palette; lines?: number; style?: StyleProp<TextStyle>; heading?: boolean; onPress?: () => void; selectable?: boolean; live?: boolean }
 export function T({ children, size = 17, weight = 400, color = "text", lines, style, heading, onPress, selectable, live }: TProps) {
   const c = useC();
-  return <Text accessibilityRole={heading ? "header" : onPress ? "link" : undefined} accessibilityLiveRegion={live ? "polite" : undefined} onPress={onPress} selectable={selectable} numberOfLines={lines} maxFontSizeMultiplier={1.8} style={[{ fontFamily: face(flat(children), weight), fontSize: size, lineHeight: Math.round(size * (size > 22 ? 1.22 : 1.42)), color: c[color] }, style]}>{children}</Text>;
+  return <Text accessibilityRole={heading ? "header" : onPress ? "link" : undefined} accessibilityLiveRegion={live ? "polite" : undefined} onPress={onPress} selectable={selectable} numberOfLines={lines} maxFontSizeMultiplier={1.8} style={[{ fontFamily: weight === 700 && size >= 22 ? titleFace(flat(children)) : face(flat(children), weight), fontSize: size, lineHeight: Math.round(size * (size > 22 ? 1.22 : 1.42)), color: c[color] }, style]}>{children}</Text>;
 }
 export const H = (p: TProps) => <T size={21} weight={700} heading {...p} />;
 
@@ -59,7 +64,7 @@ export function Screen({ title, intro, back, actions, children, onRefresh, bare,
 type Tone = "solid" | "soft" | "quiet" | "danger";
 export function Button({ title, icon: Icon, onPress, tone = "solid", busy, disabled, small, style }: { title: string; icon?: LucideIcon; onPress?: () => void; tone?: Tone; busy?: boolean; disabled?: boolean; small?: boolean; style?: StyleProp<ViewStyle> }) {
   const c = useC(), off = disabled || busy;
-  const [bg, fg] = { solid: [c.primary, c.onPrimary], soft: [c.tint, c.onTint], quiet: ["transparent", c.primary], danger: [c.isDark ? "#3A1A20" : "#FBE9E9", c.error] }[tone] as [string, string];
+  const [bg, fg] = { solid: [c.fill, c.onPrimary], soft: [c.tint, c.onTint], quiet: ["transparent", c.primary], danger: [c.isDark ? "#36161A" : "#FBE8E8", c.error] }[tone] as [string, string];
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress} hitSlop={small ? 4 : 0}
       style={({ pressed }) => [{ minHeight: small ? 42 : 50, borderRadius: radius.control, backgroundColor: bg, paddingHorizontal: small ? 14 : 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, opacity: off ? 0.5 : pressed ? 0.8 : 1 }, style]}>
@@ -70,7 +75,7 @@ export function Button({ title, icon: Icon, onPress, tone = "solid", busy, disab
 }
 export function IconBtn({ label, icon: Icon, onPress, disabled, tone, size = 23, fill }: { label: string; icon: LucideIcon; onPress?: () => void; disabled?: boolean; tone?: "solid" | "soft"; size?: number; fill?: boolean }) {
   const c = useC(), fg = tone === "solid" ? c.onPrimary : tone === "soft" ? c.onTint : c.muted;
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: tone === "solid" ? c.primary : tone === "soft" ? c.tint : pressed ? c.sunken : "transparent", opacity: disabled ? 0.45 : 1 })}><Icon size={size} color={fg} fill={fill ? fg : "none"} /></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: tone === "solid" ? c.fill : tone === "soft" ? c.tint : pressed ? c.sunken : "transparent", opacity: disabled ? 0.45 : 1 })}><Icon size={size} color={fg} fill={fill ? fg : "none"} /></Pressable>;
 }
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string | null; children: ReactNode }) {
   return <View style={{ gap: 6 }}><T weight={600}>{label}</T>{children}{error ? <T size={15} color="error" live>{error}</T> : !!hint && <T size={15} color="muted">{hint}</T>}</View>;
@@ -87,13 +92,13 @@ export function Pick<V extends string>({ label, value, options, onChange }: { la
 }
 export function Chips<V extends string>({ value, options, onChange, label }: { value: V; options: readonly (readonly [V, string])[]; onChange: (v: V) => void; label: string }) {
   const c = useC();
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} style={{ flexGrow: 0, marginHorizontal: -20 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 20 }}>{options.map(([v, n]) => <Pressable key={v} accessibilityRole="radio" accessibilityState={{ checked: v === value }} onPress={() => onChange(v)} hitSlop={3} style={{ minHeight: 42, borderRadius: 21, paddingHorizontal: 16, justifyContent: "center", backgroundColor: v === value ? c.tint : "transparent" }}><T size={16} weight={600} color={v === value ? "onTint" : "muted"}>{n}</T></Pressable>)}</ScrollView>;
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} style={{ flexGrow: 0, marginHorizontal: -20 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 20 }}>{options.map(([v, n]) => <Pressable key={v} accessibilityRole="radio" accessibilityState={{ checked: v === value }} onPress={() => onChange(v)} hitSlop={3} style={{ minHeight: 42, borderRadius: radius.control, paddingHorizontal: 14, justifyContent: "center", backgroundColor: v === value ? c.tint : "transparent" }}><T size={16} weight={600} color={v === value ? "onTint" : "muted"}>{n}</T></Pressable>)}</ScrollView>;
 }
 export function Toggle({ label, hint, value, onChange, disabled }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   const c = useC();
   return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ checked: value, disabled: !!disabled }} disabled={disabled} onPress={() => onChange(!value)} style={{ flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 11, opacity: disabled ? 0.55 : 1 }}>
     <View style={{ flex: 1 }}><T weight={600}>{label}</T>{!!hint && <T size={15.5} color="muted">{hint}</T>}</View>
-    <View style={{ width: 52, height: 30, borderRadius: 15, padding: 3, backgroundColor: value ? c.primary : c.isDark ? "#56506B" : "#B6B0C2", alignItems: value ? "flex-end" : "flex-start" }}><View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: "#fff" }} /></View></Pressable>;
+    <View style={{ width: 52, height: 30, borderRadius: 15, padding: 3, backgroundColor: value ? c.fill : c.isDark ? "#504E57" : "#B3B1BA", alignItems: value ? "flex-end" : "flex-start" }}><View style={{ width: 24, height: 24, borderRadius: 18, backgroundColor: "#fff" }} /></View></Pressable>;
 }
 export function DateField({ label, value, onChange, time, max }: { label: string; value: Date | null; onChange: (d: Date) => void; time?: boolean; max?: Date }) {
   const c = useC(), [mode, setMode] = useState<"date" | "time" | null>(null);
@@ -108,28 +113,36 @@ export function Avatar({ id, name, url, size = 44, faded }: { id: string; name: 
   const [bg, fg] = avatarColours(id), shape = { width: size, height: size, borderRadius: size / 2, opacity: faded ? 0.6 : 1 }, i = initials(name);
   return url ? <Image source={{ uri: url, cacheKey: url.split("?")[0] }} style={shape} accessible={false} transition={150} /> : <View accessible={false} importantForAccessibility="no-hide-descendants" style={[shape, { backgroundColor: bg, alignItems: "center", justifyContent: "center" }]}><Text allowFontScaling={false} style={{ fontFamily: face(i, 600), fontSize: size * 0.36, color: fg }}>{i}</Text></View>;
 }
-export const Badge = ({ children }: { children: string }) => { const c = useC(); return <View style={{ backgroundColor: c.tint, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 2, alignSelf: "flex-start" }}><T size={14.5} weight={600} color="onTint">{children}</T></View>; };
+export const Badge = ({ children }: { children: string }) => { const c = useC(); return <View style={{ backgroundColor: c.tint, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2, alignSelf: "flex-start" }}><T size={14.5} weight={600} color="onTint">{children}</T></View>; };
 export function Notice({ title, children, error }: { title?: string; children?: ReactNode; error?: boolean }) {
   const c = useC();
-  return <View accessibilityRole={error ? "alert" : undefined} style={{ backgroundColor: error ? (c.isDark ? "#3A1A20" : "#FBE9E9") : c.tint, borderRadius: 18, padding: 15, gap: 3 }}>{!!title && <T weight={600} color={error ? "error" : "onTint"}>{title}</T>}{typeof children === "string" || Array.isArray(children) ? <T size={16} color={error ? "error" : "onTint"}>{children}</T> : children}</View>;
+  return <View accessibilityRole={error ? "alert" : undefined} style={{ backgroundColor: error ? (c.isDark ? "#36161A" : "#FBE8E8") : c.tint, borderRadius: radius.card, padding: 15, gap: 3 }}>{!!title && <T weight={600} color={error ? "error" : "onTint"}>{title}</T>}{typeof children === "string" || Array.isArray(children) ? <T size={16} color={error ? "error" : "onTint"}>{children}</T> : children}</View>;
 }
-export const Empty = ({ title, children, action }: { title: string; children?: string; action?: ReactNode }) => <View style={{ alignItems: "center", gap: 12, paddingVertical: 48, paddingHorizontal: 20 }}><Kolam size={72} /><H style={{ textAlign: "center" }}>{title}</H>{!!children && <T color="muted" style={{ textAlign: "center" }}>{children}</T>}{action}</View>;
+export const Empty = ({ title, children, action }: { title: string; children?: string; action?: ReactNode }) => <View style={{ alignItems: "center", gap: 12, paddingVertical: 48, paddingHorizontal: 20 }}><Heart size={72} /><H style={{ textAlign: "center" }}>{title}</H>{!!children && <T color="muted" style={{ textAlign: "center" }}>{children}</T>}{action}</View>;
 export function Skeleton({ height = 90, style }: { height?: number; style?: StyleProp<ViewStyle> }) {
   const c = useC(), v = useAnimatedValue(0.5);
   useEffect(() => { const a = Animated.loop(Animated.sequence([Animated.timing(v, { toValue: 1, duration: 750, useNativeDriver: true }), Animated.timing(v, { toValue: 0.5, duration: 750, useNativeDriver: true })])); a.start(); return () => a.stop(); }, [v]);
   return <Animated.View accessibilityLabel="Loading" style={[{ height, borderRadius: radius.card, backgroundColor: c.line, opacity: v }, style]} />;
 }
+/** Says why in the pop-up, and leaves a quiet way to try again where the content would have been. */
+function LoadFailed({ error, retry }: { error: unknown; retry: () => void }) {
+  const again = useRef(retry);
+  useEffect(() => { again.current = retry; }, [retry]);
+  // A 401 means the session ended, and the sign-in screen takes over.
+  useEffect(() => { if (!(error instanceof ApiFailure && error.status === 401)) problem(say(error), { title: "This couldn't be loaded", action: { label: "Try again", run: () => again.current() } }); }, [error]);
+  return <Row style={{ paddingVertical: 10 }}><T color="muted" style={{ flex: 1 }}>This couldn't be loaded.</T><Button small tone="soft" title="Try again" onPress={retry} /></Row>;
+}
 interface Q<D> { data?: D; error: unknown; refetch: () => unknown }
 export function Loaded<D>({ query, children, loading }: { query: Q<D>; children: (d: D) => ReactNode; loading?: ReactNode }) {
   if (query.data !== undefined) return <>{children(query.data)}</>;
-  if (query.error) return <Notice error title={say(query.error)}><Button small tone="danger" title="Try again" onPress={() => void query.refetch()} style={{ alignSelf: "flex-start", marginTop: 6 }} /></Notice>;
+  if (query.error) return <LoadFailed error={query.error} retry={() => void query.refetch()} />;
   return <>{loading ?? <View style={{ gap: 12 }}><Skeleton /><Skeleton /><Skeleton /></View>}</>;
 }
 export function Sheet({ open, onClose, title, intro, children }: { open: boolean; onClose: () => void; title: string; intro?: string; children: ReactNode }) {
   const c = useC(), edge = useSafeAreaInsets();
   return <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-    <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1, minHeight: edge.top + 40, backgroundColor: "rgba(17,16,26,.5)" }} />
-    <View accessibilityViewIsModal style={{ maxHeight: "88%", backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, marginTop: -28 }}>
+    <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1, minHeight: edge.top + 40, backgroundColor: "rgba(0,0,0,.5)" }} />
+    <View accessibilityViewIsModal style={{ maxHeight: "88%", backgroundColor: c.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, marginTop: -16 }}>
       <Row style={{ paddingLeft: 22, paddingRight: 10, paddingTop: 12 }}><H style={{ flex: 1 }} lines={2}>{title}</H><IconBtn label="Close" icon={X} onPress={onClose} /></Row>
       <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: edge.bottom + 22, paddingTop: 6, gap: 15 }}>{!!intro && <T color="muted">{intro}</T>}{children}</KeyboardAwareScrollView></View></Modal>;
 }
@@ -139,8 +152,17 @@ export function Actions({ open, onClose, title, items }: { open: boolean; onClos
   return <Sheet open={open} onClose={onClose} title={title}><View>{items.map((a) => a && <Pressable key={a.label} accessibilityRole="button" onPress={() => { onClose(); setTimeout(a.onPress, 250); }} style={{ minHeight: 54, flexDirection: "row", alignItems: "center", gap: 14 }}>{a.icon && <a.icon size={22} color={a.danger ? c.error : c.muted} />}<T weight={500} color={a.danger ? "error" : "text"}>{a.label}</T></Pressable>)}</View></Sheet>;
 }
 export const Confirm = ({ open, onClose, title, text, action, busy, onYes }: { open: boolean; onClose: () => void; title: string; text: string; action: string; busy?: boolean; onYes: () => void }) => <Sheet open={open} onClose={onClose} title={title}><T>{text}</T><Button title={action} tone="danger" busy={busy} onPress={onYes} /><Button title="Cancel" tone="soft" onPress={onClose} /></Sheet>;
+/** Short notes at the bottom, and the one place problems are shown: a small box over the screen that stays until it's closed. */
 export function Toaster() {
-  const { text, bad, n } = useToast(), edge = useSafeAreaInsets(), c = useC();
-  useEffect(() => { if (!text) return; const t = setTimeout(() => useToast.setState({ text: null }), bad ? 5000 : 2800); return () => clearTimeout(t); }, [text, bad, n]);
-  return text ? <View pointerEvents="none" style={{ position: "absolute", left: 20, right: 20, bottom: edge.bottom + 96, alignItems: "center" }}><View style={{ backgroundColor: c.isDark ? "#F4F2FA" : "#1B1030", borderRadius: 18, paddingHorizontal: 18, paddingVertical: 12 }}><Text accessibilityLiveRegion="assertive" style={{ fontFamily: face(text, 500), fontSize: 16.5, color: c.isDark ? "#171717" : "#fff" }}>{text}</Text></View></View> : null;
+  const { text, n } = useToast(), edge = useSafeAreaInsets(), c = useC();
+  useEffect(() => { if (!text) return; const t = setTimeout(() => useToast.setState({ text: null }), 2800); return () => clearTimeout(t); }, [text, n]);
+  return <>{!!text && <View pointerEvents="none" style={{ position: "absolute", left: 20, right: 20, bottom: edge.bottom + 96, alignItems: "center" }}><View style={{ backgroundColor: c.text, borderRadius: radius.control, paddingHorizontal: 16, paddingVertical: 11 }}><Text accessibilityLiveRegion="polite" style={{ fontFamily: face(text, 500), fontSize: 16.5, color: c.bg }}>{text}</Text></View></View>}<ProblemPopup /></>;
+}
+function ProblemPopup() {
+  const c = useC(), p = useProblems((s) => s.list[0]);
+  const row = (label: string, onPress: () => void, main: boolean) => <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ minHeight: 50, alignItems: "center", justifyContent: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, backgroundColor: pressed ? c.sunken : "transparent" })}><T weight={main ? 700 : 400} color={main && p?.action ? "primary" : "text"}>{label}</T></Pressable>;
+  return <Modal visible={!!p} transparent animationType="fade" onRequestClose={closeProblem} statusBarTranslucent navigationBarTranslucent>
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: "rgba(0,0,0,.55)" }}>{p && <View accessibilityViewIsModal accessibilityRole="alert" style={{ width: "100%", maxWidth: 340, borderRadius: 16, overflow: "hidden", backgroundColor: c.surface }}>
+      <View style={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 20, gap: 6 }}><T heading live size={20} weight={700} style={{ textAlign: "center" }}>{p.title ?? "That didn't work"}</T><T color="muted" style={{ textAlign: "center" }}>{p.text}</T></View>
+      {p.action && row(p.action.label, () => { const { run } = p.action!; closeProblem(); run(); }, true)}{row("Close", closeProblem, !p.action)}</View>}</View></Modal>;
 }

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { problem } from "./problem";
 
 let playing: HTMLAudioElement | null = null;
 export function stopAudio() { playing?.pause(); playing = null; }
@@ -18,14 +19,13 @@ const MIME = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
 /** Records the microphone. `level` is 0 to 1, for a live meter. */
 export function useRecorder(maxSeconds = 600) {
   const [state, setState] = useState<"idle" | "recording">("idle");
-  const [seconds, setSeconds] = useState(0), [level, setLevel] = useState(0), [problem, setProblem] = useState<string | null>(null);
+  const [seconds, setSeconds] = useState(0), [level, setLevel] = useState(0);
   const live = useRef<{ finish: (keep: boolean) => Promise<Blob | null> } | null>(null);
   const stop = useCallback((keep = true) => live.current?.finish(keep) ?? Promise.resolve(null), []);
   const start = useCallback(async () => {
-    setProblem(null);
     let stream: MediaStream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-    catch { setProblem("Elora can't use your microphone. Allow it in your browser's site settings and try again."); return false; }
+    catch { problem("Elora can't use your microphone. Allow it in your browser's site settings and try again."); return false; }
     const type = MIME.find((t) => MediaRecorder.isTypeSupported(t))!;
     const rec = new MediaRecorder(stream, { mimeType: type }), parts: Blob[] = [];
     rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
@@ -46,5 +46,5 @@ export function useRecorder(maxSeconds = 600) {
     return true;
   }, [maxSeconds]);
   useEffect(() => () => { void live.current?.finish(false); }, []);
-  return { state, seconds, level, problem, start, stop };
+  return { state, seconds, level, start, stop };
 }

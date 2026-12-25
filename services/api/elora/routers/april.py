@@ -11,13 +11,14 @@ from pydantic import Field
 from sqlalchemy import select
 
 from ..april import briefing, orchestrator, provider, tools
+from ..authz import require_person
 from ..db import session
 from ..deps import DB, Me
 from ..errors import ApiError, not_found
 from ..infra import rate_limit
 from ..models import AprilMessage, AprilSession, UserProfile
 from ..security import now
-from ..views import Model, Ok
+from ..views import Model, Ok, PersonCard, kin_lookup, person_cards
 
 router = APIRouter(prefix="/april", tags=["april"])
 log = logging.getLogger("elora.april")
@@ -182,6 +183,22 @@ async def _tts(db: DB, me: uuid.UUID, text: str) -> Response:
     lang = await db.scalar(select(UserProfile.preferred_language).where(UserProfile.user_id == me))
     audio = b"".join([c async for c in provider.speak_stream(text, lang, codec="mp3")])
     return Response(audio, media_type="audio/mpeg", headers={"x-elora-synthetic": "true"})
+
+
+class Suggestion(Model):
+    person: PersonCard
+    item: briefing.BriefItem | None
+    last_talked_at: datetime | None
+
+
+@router.get("/suggestion", response_model=Suggestion | None)
+async def suggestion(me: Me, db: DB):
+    """Who to call next, and one thing to ask about. Only ever shown to the caller."""
+    b = await briefing.suggest(db, me.id)
+    if not b:
+        return None
+    card = (await person_cards(db, [await require_person(db, me.id, b.person_id)], await kin_lookup(db, me.id)))[b.person_id]
+    return Suggestion(person=card, item=b.items[0] if b.items else None, last_talked_at=b.last_talked_at)
 
 
 @router.get("/briefing/{person_id}", response_model=briefing.Briefing)

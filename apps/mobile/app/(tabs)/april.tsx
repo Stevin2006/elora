@@ -1,3 +1,4 @@
+import { problem } from "@/lib/problem";
 import { ago } from "@elora/core";
 import type { AprilLine, Proposal } from "@elora/shared-types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,7 +7,7 @@ import { AudioLines, ChevronRight, History, Plus, Send, Square, Trash2, Volume2 
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import { Kolam } from "@/components/kolam";
+import { April } from "@/components/marks";
 import { AprilText, go, ProposalCard, Sources } from "@/components/parts";
 import { Button, IconBtn, Input, Loaded, Notice, Row, Screen, Sheet, Skeleton, T, useC } from "@/components/ui";
 import { api, failed, ok, playAudio, say, useAct, useAprilStatus, useT } from "@/lib/data";
@@ -14,38 +15,41 @@ import { randomId } from "@/lib/id";
 const STARTERS = ["What happened in the family this week?", "What did I promise recently?", "Whose birthday is coming up?", "Which stories has my grandmother shared?"];
 type Line = Pick<AprilLine, "id" | "role" | "body" | "sources"> & { proposal: Proposal | null };
 const mine = (body: string): Line => ({ id: randomId(), role: "USER", body, sources: [], proposal: null });
-export default function April() {
-  const t = useT(), c = useC(), router = useRouter(), qc = useQueryClient(), status = useAprilStatus().data, [sid, setSid] = useState<string | null>(null), [lines, setLines] = useState<Line[]>([]), [draft, setDraft] = useState<string | null>(null), [text, setText] = useState(""), [error, setError] = useState<{ message: string; ask: string } | null>(null), [past, setPast] = useState(false), [opening, setOpening] = useState(false);
+export default function AprilScreen() {
+  const t = useT(), c = useC(), router = useRouter(), qc = useQueryClient(), status = useAprilStatus().data, [sid, setSid] = useState<string | null>(null), [lines, setLines] = useState<Line[]>([]), [draft, setDraft] = useState<string | null>(null), [text, setText] = useState(""), [past, setPast] = useState(false), [opening, setOpening] = useState(false);
   const abort = useRef<AbortController | null>(null), box = useRef<ComponentRef<typeof ScrollView>>(null), busy = draft !== null;
   useEffect(() => () => abort.current?.abort(), []);
+  const again = useRef<((q: string) => void) | null>(null);
   const ask = async (q: string) => {
     if (!q.trim() || abort.current) return;
     const ctl = (abort.current = new AbortController()); let got = "";
-    setError(null); setText(""); setDraft(""); setLines((l) => [...l, mine(q)]);
+    // The question goes back in the box, so nothing typed is lost if the pop-up is closed.
+    const lost = (why: string) => { setLines((l) => l.slice(0, -1)); setText((t) => t || q); problem(why, { title: "April couldn't answer", action: { label: "Ask again", run: () => again.current?.(q) } }); };
+    setText(""); setDraft(""); setLines((l) => [...l, mine(q)]);
     try {
       await api.stream("/api/v1/april/ask/stream", { text: q, session_id: sid }, (event, data) => {
         if (event === "start") setSid(data.session_id);
         else if (event === "delta") { got += data.text; setDraft(got); }
         else if (event === "done") setLines((l) => [...l, data]);
-        else if (event === "error") setError({ message: data.message, ask: q });
+        else if (event === "error") lost(data.message);
       }, ctl.signal);
     } catch (e) {
-      if (!ctl.signal.aborted) setError({ message: say(e), ask: q });
+      if (!ctl.signal.aborted) lost(say(e));
       else if (got) setLines((l) => [...l, { ...mine(got.replace(/\s*\[S\d+\]/g, "")), role: "ASSISTANT" }]);
     } finally { abort.current = null; setDraft(null); void qc.invalidateQueries({ queryKey: ["april", "sessions"] }); }
   };
-  const open = async (session_id: string) => { setPast(false); setOpening(true); try { setLines(await ok(api.GET("/api/v1/april/sessions/{session_id}", { params: { path: { session_id } } }))); setSid(session_id); setError(null); } catch (e) { failed(e); } finally { setOpening(false); } };
-  const fresh = () => { abort.current?.abort(); setSid(null); setLines([]); setError(null); };
+  useEffect(() => { again.current = (q) => void ask(q); });
+  const open = async (session_id: string) => { setPast(false); setOpening(true); try { setLines(await ok(api.GET("/api/v1/april/sessions/{session_id}", { params: { path: { session_id } } }))); setSid(session_id); } catch (e) { failed(e); } finally { setOpening(false); } };
+  const fresh = () => { abort.current?.abort(); setSid(null); setLines([]); };
   return <Screen bare title={t("April")} actions={<>{lines.length > 0 && <IconBtn label="New conversation" icon={Plus} onPress={fresh} />}<IconBtn label="Earlier conversations" icon={History} onPress={() => setPast(true)} /><IconBtn tone="soft" label="Talk with April" icon={AudioLines} onPress={() => router.push(go("/april/voice"))} /></>}>
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}><ScrollView ref={box} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 20, flexGrow: 1 }} onContentSizeChange={() => lines.length && box.current?.scrollToEnd({ animated: !busy })}>
-      {opening ? <Skeleton height={180} /> : !lines.length ? <><Kolam size={84} weight={4} /><T heading size={27} weight={700}>What would you like to remember?</T><T color="muted">I look through what your family has shared with you, and show where each answer comes from. I can't see private chats unless the people in them allow it.</T>
+      {opening ? <Skeleton height={180} /> : !lines.length ? <><April size={84} /><T heading size={27} weight={700}>What would you like to remember?</T><T color="muted">I look through what your family has shared with you, and show where each answer comes from. I can't see private chats unless the people in them allow it.</T>
         {status?.mode === "extractive" && <Notice title="April is running without a language model">This server has no Sarvam key, so she finds and lists the right moments but doesn't write or speak yet.</Notice>}
-        <View style={{ gap: 9 }}>{STARTERS.map((s) => <Pressable key={s} accessibilityRole="button" onPress={() => ask(s)} style={{ backgroundColor: c.tint, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 14 }}><T weight={500} color="onTint">{s}</T></Pressable>)}</View>
+        <View style={{ gap: 9 }}>{STARTERS.map((s) => <Pressable key={s} accessibilityRole="button" onPress={() => ask(s)} style={{ backgroundColor: c.tint, borderRadius: 18, paddingHorizontal: 18, paddingVertical: 14 }}><T weight={500} color="onTint">{s}</T></Pressable>)}</View>
         <View>{([["/memories", "What April remembers"], ["/echo/practice", "Practise a conversation"], ["/reconnect", "Talk through a disagreement"]] as const).map(([to, name]) => <Pressable key={to} accessibilityRole="link" onPress={() => router.push(go(to))} style={{ minHeight: 52, flexDirection: "row", alignItems: "center" }}><T weight={600} style={{ flex: 1 }}>{name}</T><ChevronRight size={20} color={c.muted} /></Pressable>)}</View></>
-        : <>{lines.map((l) => l.role === "USER" ? <View key={l.id} style={{ alignSelf: "flex-end", maxWidth: "86%", backgroundColor: c.primary, borderRadius: 22, borderBottomRightRadius: 6, paddingHorizontal: 16, paddingVertical: 11 }}><T color="onPrimary">{l.body}</T></View> : <View key={l.id} style={{ flexDirection: "row", gap: 10 }}><Kolam size={30} weight={7} /><View style={{ flex: 1, gap: 10 }}><AprilText text={l.body} sources={l.sources} /><Sources sources={l.sources} />{l.proposal && <ProposalCard p={l.proposal} />}{status?.voice && <Listen id={l.id} />}</View></View>)}
-          {busy && <View style={{ flexDirection: "row", gap: 10 }}><Kolam size={30} weight={7} thinking /><View style={{ flex: 1 }}>{draft ? <AprilText text={draft.replace(/\s*\[S?\d*,?\s*S?\d*\]?$/, "")} /> : <T color="muted" live>Looking through what's been shared with you</T>}</View></View>}
-          {error && <Notice error title={error.message}><Button small tone="danger" title="Ask again" style={{ alignSelf: "flex-start", marginTop: 6 }} onPress={() => { setLines((l) => l.slice(0, -1)); void ask(error.ask); }} /></Notice>}</>}</ScrollView>
-      <Row gap={8} style={{ paddingHorizontal: 14, paddingVertical: 10, alignItems: "flex-end" }}><Input accessibilityLabel="Ask April" placeholder={t("Ask April anything about your family")} multiline value={text} onChangeText={setText} maxLength={2000} style={{ flex: 1, minHeight: 50, maxHeight: 130, borderRadius: 25, textAlignVertical: "center" }} />{busy ? <IconBtn tone="soft" label="Stop" icon={Square} onPress={() => abort.current?.abort()} /> : <IconBtn tone="solid" label="Ask" icon={Send} disabled={!text.trim()} onPress={() => ask(text)} />}</Row></KeyboardAvoidingView>
+        : <>{lines.map((l) => l.role === "USER" ? <View key={l.id} style={{ alignSelf: "flex-end", maxWidth: "86%", backgroundColor: c.fill, borderRadius: 16, borderBottomRightRadius: 5, paddingHorizontal: 16, paddingVertical: 11 }}><T color="onPrimary">{l.body}</T></View> : <View key={l.id} style={{ flexDirection: "row", gap: 10 }}><April size={30} /><View style={{ flex: 1, gap: 10 }}><AprilText text={l.body} sources={l.sources} /><Sources sources={l.sources} />{l.proposal && <ProposalCard p={l.proposal} />}{status?.voice && <Listen id={l.id} />}</View></View>)}
+          {busy && <View style={{ flexDirection: "row", gap: 10 }}><April size={30} thinking /><View style={{ flex: 1 }}>{draft ? <AprilText text={draft.replace(/\s*\[S?\d*,?\s*S?\d*\]?$/, "")} /> : <T color="muted" live>Looking through what's been shared with you</T>}</View></View>}</>}</ScrollView>
+      <Row gap={8} style={{ paddingHorizontal: 14, paddingVertical: 10, alignItems: "flex-end" }}><Input accessibilityLabel="Ask April" placeholder={t("Ask April anything about your family")} multiline value={text} onChangeText={setText} maxLength={2000} style={{ flex: 1, minHeight: 50, maxHeight: 130, borderRadius: 18, textAlignVertical: "center" }} />{busy ? <IconBtn tone="soft" label="Stop" icon={Square} onPress={() => abort.current?.abort()} /> : <IconBtn tone="solid" label="Ask" icon={Send} disabled={!text.trim()} onPress={() => ask(text)} />}</Row></KeyboardAvoidingView>
     {past && <Past onClose={() => setPast(false)} onOpen={open} onDeleted={(id) => { if (id === sid) fresh(); }} />}</Screen>;
 }
 function Listen({ id }: { id: string }) {

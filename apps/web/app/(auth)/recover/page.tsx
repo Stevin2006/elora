@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { CodeForm, type Sent } from "@/components/code-form";
 import { Button, Field, Input } from "@/components/ui";
-import { say } from "@/lib/data";
+import { failed } from "@/lib/data";
 import { anonymous, signIn } from "@/lib/session";
 export default function Recover() {
   const router = useRouter();
@@ -13,7 +13,7 @@ export default function Recover() {
     e.preventDefault();
     const p = identifierProblem(id); setError(p); if (p) return;
     setBusy(true);
-    try { setSent(await anonymous<Sent>("/auth/code", { identifier: id, purpose: "RECOVER" })); } catch (x) { setError(say(x)); } finally { setBusy(false); }
+    try { setSent(await anonymous<Sent>("/auth/code", { identifier: id, purpose: "RECOVER" })); } catch (x) { failed(x); } finally { setBusy(false); }
   };
   if (sent) return <CodeForm sent={sent} purpose="RECOVER" action="Save and sign in" extra={<Field label="New password" hint="At least 10 characters. Other devices will be signed out.">{(p) => <Input {...p} type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />}</Field>}
     submit={async (code) => { const p = passwordProblem(pw); if (p) throw new (await import("@elora/api-client")).ApiFailure(422, "password", p); await signIn("recover", { identifier: sent.identifier, code, new_password: pw }); router.replace("/"); }} />;

@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { API, expect, problems, settle, signedIn, test } from "../fixtures";
 const SHOTS = process.env.E2E_SHOTS;
-const FIXED = ["/", "/tree", "/families", "/search", "/messages", "/calls", "/april", "/april/voice", "/memories", "/heritage", "/heritage/new", "/echo", "/echo/practice", "/reconnect", "/events", "/notifications", "/profile", "/settings"];
+const FIXED = ["/", "/tree", "/families", "/search", "/messages", "/calls", "/april", "/april/voice", "/memories", "/heritage", "/heritage/new", "/echo", "/echo/practice", "/reconnect", "/events", "/notifications", "/profile", "/settings", "/saved", "/tree/discover", "/april/reminders", ...["families?view=invitations", "tree?view=members", "echo/practice?view=text", "echo/practice?view=voice", "echo/practice?view=history", "reconnect?view=rehearsal", "reconnect?view=mediation", "heritage?view=timeline", "echo?view=profiles", "echo?view=consent", "events?view=calendar", "settings?view=privacy", "settings?view=security", "settings?view=consent", "settings?view=language", "settings?view=notifications"].map((p) => `/${p}`)];
 async function details(page: Page): Promise<string[]> {
   const res = page.waitForResponse((r) => r.url().includes("/session/refresh") && r.ok());
   await page.goto("/"); const { access_token } = await (await res).json();
@@ -27,7 +27,7 @@ for (const [name, who, part] of PARTS) test(`screens open cleanly on ${name}, pa
     errors.forEach((e) => bad.push(`${path}: ${e}`));
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).exclude("nextjs-portal").analyze();
     axe.violations.forEach((v) => bad.push(`${path}: ${v.id} (${v.nodes.length}) ${v.nodes[0]!.target.join(" ")} ${v.nodes[0]!.failureSummary?.split("\n")[1] ?? ""}`));
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}${path.replace(/\?.*/, "-open").replace(/[a-f0-9-]{36}/, "id").replaceAll("/", "_")}.png` });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}${path.replace(/\?person=.*/, "-open").replace("?view=", "-").replace(/[a-f0-9-]{36}/, "id").replaceAll("/", "_")}.png` });
   }
   await ctx.close();
   expect(bad).toEqual([]);

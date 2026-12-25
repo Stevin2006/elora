@@ -1,31 +1,36 @@
 :root {
   color-scheme: light;
-  --bg: #FAF9FC;
+  --bg: #F8F5FD;
   --surface: #FFFFFF;
-  --sunken: #F2F0F7;
-  --line: #E6E1F0;
-  --text: #171717;
-  --muted: #666070;
+  --sunken: #F0ECF8;
+  --line: #E4DEF0;
+  --text: #1C1033;
+  --muted: #5F5D66;
   --primary: #6D28D9;
+  --fill: #7C3AED;
   --on-primary: #FFFFFF;
-  --tint: #EDE9FE;
-  --on-tint: #5B21B6;
-  --success: #15803D;
-  --error: #C81E1E;
-  --turmeric: #E8A317;
+  --tint: #EAE3FC;
+  --on-tint: #4C1D95;
+  --success: #6D28D9;
+  --error: #C2262E;
+  --turmeric: #DFA013;
+  /* The same in both themes: the welcome panel and April's card, and the call screen. */
+  --deep: #21104A;
+  --night: #0A090C;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #11101A;
-  --surface: #1A1826;
-  --sunken: #0C0B13;
-  --line: #2D2A3D;
-  --text: #F4F2FA;
-  --muted: #A8A2BA;
+  --bg: #000000;
+  --surface: #100F13;
+  --sunken: #1E1D21;
+  --line: #2B2931;
+  --text: #FFFFFF;
+  --muted: #A5A3AC;
   --primary: #A78BFA;
-  --on-primary: #1B1030;
-  --tint: #2A2145;
-  --on-tint: #D6C8FF;
-  --success: #4ADE80;
-  --error: #F87171;
+  --fill: #7C3AED;
+  --on-primary: #FFFFFF;
+  --tint: #25174A;
+  --on-tint: #D9CCFF;
+  --success: #A78BFA;
+  --error: #FF8A8A;
 }

@@ -3,11 +3,12 @@ import { ApiFailure, ok } from "@elora/api-client";
 import type { Conversation } from "@elora/shared-types";
 import { QueryClient, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { problem } from "./problem";
 import { api } from "./session";
 
 export { ok, api };
 export const say = (e: unknown) => (e instanceof ApiFailure ? e.message : "Something went wrong. Try again.");
-export const failed = (e: unknown) => { toast.error(say(e)); };
+export const failed = (e: unknown) => { problem(say(e)); };
 
 export const makeQueryClient = () => new QueryClient({
   defaultOptions: { queries: { staleTime: 20_000, retry: (n, e) => n < 2 && !(e instanceof ApiFailure && e.status >= 400 && e.status < 500) } },

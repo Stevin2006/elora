@@ -38,8 +38,12 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - `apps/mobile/android` is generated. Change `app.config`/plugins instead.
 - API `link` fields use web paths. On Android open them with `go()` from `components/parts.tsx`, which maps `/tree` to `/roots`.
 - Expo replaces `fetch` in Jest; `test/before.js` and `test/setup.ts` put Node's back. expo-router's test kit fakes the clock, so use the `until` helper instead of `waitFor`.
+- With `SARVAM_API_KEY` in `.env`, browser and Android tests make real, paid calls. Start the API with an empty key for tests.
+- `sarvam-105b` thinks before answering and that counts towards `max_tokens`; `provider.py` adds `THINKING_ROOM`.
 - Playwright needs `E2E_CHANNEL=chrome` to use an installed Chrome.
 
 ## Design
 
-Violet `#8B5CF6`/`#6D28D9`, turmeric `#E8A317` used sparingly, Anek typeface, and a kolam line as April's mark. Tokens are in `packages/design-tokens`. Plain words, no guilt, no exclamation marks.
+One vivid purple `#7C3AED` on black (dark) or white (light) with plain greys, and turmeric `#DFA013` for small marks. The user chose this from a picture and doesn't want green; only the Answer button is green. Corners are 12 (controls) and 18 (cards). Arima for page titles, Mukta for everything else. Elora's mark is the heart with two relatives; April's is the four-pointed sparkle. The user doesn't want an avatar or face for April. On a computer navigation is a fixed left sidebar (`components/sidebar.tsx`), with April most prominent and Simulations and Reconnect folded under her; the top bar holds only search, notifications and the avatar. The user cares about alignment: sidebar rows share one three-column grid (`ROW` in `sidebar.tsx`) so marks and names each sit on one line, and on a computer search, page titles and sub-section tabs share one left edge. Phones keep the five-tab floating dock (`components/dock.tsx`), where Messages is called Chats. Every place and its sub-sections come from one list, `apps/web/lib/nav.ts`; sub-sections live in the address as `?view=` and `Page` draws the row. Full-height pages subtract `--top` and `--dock` (zero on a computer). Tokens are in `packages/design-tokens`: `primary` colours text and lines, `fill` goes behind white text. The user asked for a look that doesn't seem AI-made: no gradients, glows or pill buttons. Plain words, no guilt, no exclamation marks.
+
+Problems always go through `problem()` or `failed()`, which show one pop-up with a Close button (`lib/problem.ts` on web and Android). Don't put error boxes in the page or use toasts for them. Only a hint about one form field stays beside that field.

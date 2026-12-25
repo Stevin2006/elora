@@ -19,7 +19,7 @@ export function ProposalCard({ p }: { p: Proposal }) {
   }, { refresh: [["reminders"], ["conversations"], ["messages"]], onDone: setDone });
   if (done) return <p role="status" className="mt-3 flex items-center gap-2 font-semibold text-success"><Check className="size-5" aria-hidden />{done}</p>;
   return (
-    <section aria-label={p.title} className="mt-3 grid gap-3 rounded-[18px] bg-surface p-4 text-text ring-1 ring-line">
+    <section aria-label={p.title} className="mt-3 grid gap-3 rounded-card bg-surface p-4 text-text ring-1 ring-line">
       <h3 className="text-[1.08rem]">{p.title}</h3>
       {p.action === "CREATE_REMINDER" && <><Input aria-label="Reminder" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} /><Input aria-label="When" type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} /><Button icon={AlarmClock} busy={go.isPending} disabled={!text.trim() || !due} onClick={() => go.mutate()}>Set reminder</Button></>}
       {p.action === "SEND_MESSAGE" && (p.user_id ? <><Textarea aria-label="Message" value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} /><Button icon={Send} busy={go.isPending} disabled={!text.trim()} onClick={() => go.mutate()}>Send{who && ` to ${who}`}</Button></> : <p className="text-muted">They aren't on Elora yet, so there's no one to send this to.</p>)}

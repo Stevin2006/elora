@@ -1,3 +1,5 @@
+import { brand } from "@elora/design-tokens";
+import { problem } from "@/lib/problem";
 import { ago, duration, sentence } from "@elora/core";
 import type { Emoji, Media, PersonCard, Proposal, Relationship, Source } from "@elora/shared-types";
 import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
@@ -10,7 +12,7 @@ import { Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions,
 import { api, ok, openDirect, toast, useAct, useBriefing, useMe, useTree, type Picked } from "@/lib/data";
 import { randomId } from "@/lib/id";
 import { startCall } from "@/lib/call";
-import { Kolam } from "./kolam";
+import { Sparkle } from "./marks";
 import { Avatar, Button, Card, DateField, Field, H, IconBtn, Input, Loaded, Row, Sheet, Skeleton, T, useC } from "./ui";
 import { Video as VideoIcon } from "lucide-react-native";
 
@@ -48,12 +50,12 @@ export function Clip({ url, ms, onDark }: { url: string; ms?: number | null; onD
   return <Row gap={10} style={{ minWidth: 190 }}><Pressable accessibilityRole="button" accessibilityLabel={s.playing ? "Pause" : "Play"} onPress={press} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: onDark ? "rgba(255,255,255,.2)" : c.tint, alignItems: "center", justifyContent: "center" }}>{s.playing ? <Pause size={21} color={fg} /> : <Play size={21} color={fg} />}</Pressable>
     <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: onDark ? "rgba(255,255,255,.3)" : c.line }}><View style={{ height: 4, borderRadius: 2, width: `${total ? Math.min(100, (s.currentTime / total) * 100) : 0}%`, backgroundColor: fg }} /></View><T size={15} color={onDark ? "onPrimary" : "muted"}>{duration(s.playing || s.currentTime ? s.currentTime : total)}</T></Row>;
 }
-function Movie({ url, height }: { url: string; height: number }) { const p = useVideoPlayer(url); return <VideoView player={p} style={{ width: "100%", height, borderRadius: 18, backgroundColor: "#000" }} nativeControls contentFit="contain" />; }
+function Movie({ url, height }: { url: string; height: number }) { const p = useVideoPlayer(url); return <VideoView player={p} style={{ width: "100%", height, borderRadius: 10, backgroundColor: "#000" }} nativeControls contentFit="contain" />; }
 export function Gallery({ media, onDark, wide }: { media: Media[]; onDark?: boolean; wide?: number }) {
   const [open, setOpen] = useState<number | null>(null), win = useWindowDimensions(), c = useC(), w = wide ?? win.width - 76;
   const photos = media.filter((m) => m.kind === "IMAGE"), one = photos.length === 1;
   return <View style={{ gap: 8 }}>
-    {photos.length > 0 && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>{photos.map((m, i) => { const pw = one ? w : (w - 5) / 2, h = one ? Math.min(w * 1.15, w * ((m.height ?? 3) / (m.width ?? 4))) : pw; return <Pressable key={m.id} accessibilityRole="imagebutton" accessibilityLabel={m.description || "Photo. Open full size"} onPress={() => setOpen(i)}>{m.url ? <Image source={{ uri: one ? m.url : (m.thumb_url ?? m.url), cacheKey: `${m.id}${one}` }} style={{ width: pw, height: h, borderRadius: 18, backgroundColor: c.sunken }} contentFit="cover" transition={200} /> : <Skeleton height={h} style={{ width: pw }} />}</Pressable>; })}</View>}
+    {photos.length > 0 && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>{photos.map((m, i) => { const pw = one ? w : (w - 5) / 2, h = one ? Math.min(w * 1.15, w * ((m.height ?? 3) / (m.width ?? 4))) : pw; return <Pressable key={m.id} accessibilityRole="imagebutton" accessibilityLabel={m.description || "Photo. Open full size"} onPress={() => setOpen(i)}>{m.url ? <Image source={{ uri: one ? m.url : (m.thumb_url ?? m.url), cacheKey: `${m.id}${one}` }} style={{ width: pw, height: h, borderRadius: 10, backgroundColor: c.sunken }} contentFit="cover" transition={200} /> : <Skeleton height={h} style={{ width: pw }} />}</Pressable>; })}</View>}
     {media.map((m) => m.kind === "IMAGE" ? null : !m.url ? <T key={m.id} size={15} color={onDark ? "onPrimary" : "muted"}>{m.status === "FAILED" ? "This file couldn't be opened" : "Getting this ready"}</T> : m.kind === "VIDEO" ? <Movie key={m.id} url={m.url} height={w * 0.6} /> : m.kind === "AUDIO" ? <Clip key={m.id} url={m.url} ms={m.duration_ms} onDark={onDark} /> : <Pressable key={m.id} accessibilityRole="link" onPress={() => Linking.openURL(m.url!)}><Row gap={9} style={{ minHeight: 44 }}><FileText size={22} color={onDark ? c.onPrimary : c.primary} /><T weight={600} color={onDark ? "onPrimary" : "text"} style={{ flexShrink: 1 }}>{m.file_name || "Document"}</T></Row></Pressable>)}
     <Modal visible={open !== null} transparent animationType="fade" onRequestClose={() => setOpen(null)} statusBarTranslucent><View style={{ flex: 1, backgroundColor: "#000" }}><ScrollView horizontal pagingEnabled contentOffset={{ x: (open ?? 0) * win.width, y: 0 }}>{photos.map((m) => <Pressable key={m.id} accessibilityLabel={`${m.description || "Photo"}. Tap to close`} onPress={() => setOpen(null)} style={{ width: win.width, justifyContent: "center" }}><Image source={{ uri: m.url ?? undefined }} style={{ width: win.width, height: win.height }} contentFit="contain" /></Pressable>)}</ScrollView></View></Modal></View>;
 }
@@ -62,7 +64,7 @@ export function Gallery({ media, onDark, wide }: { media: Media[]; onDark?: bool
 export function useMic(max = 1800) {
   const rec = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY!, isMeteringEnabled: true }), s = useAudioRecorderState(rec, 200);
   const start = async () => {
-    if (!(await requestRecordingPermissionsAsync()).granted) return toast("Elora can't use your microphone. Allow it in your phone's settings.", true);
+    if (!(await requestRecordingPermissionsAsync()).granted) return problem("Elora can't use your microphone. Allow it in your phone's settings.");
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); await rec.prepareToRecordAsync(); rec.record({ forDuration: max });
   };
   const stop = async (): Promise<Picked | null> => { const long = s.durationMillis > 700; if (s.isRecording) await rec.stop(); await setAudioModeAsync({ allowsRecording: false }); return long && rec.uri ? { uri: rec.uri, type: "audio/mp4", name: "Voice message.m4a" } : null; };
@@ -71,7 +73,7 @@ export function useMic(max = 1800) {
 export function Recorder({ value, onChange, max }: { value: Picked | null; onChange: (p: Picked | null) => void; max?: number }) {
   const m = useMic(max), c = useC();
   if (value) return <Card tone="sunken"><Clip url={value.uri} /><Button small tone="soft" icon={RotateCcw} title="Redo" onPress={() => onChange(null)} style={{ alignSelf: "flex-start" }} /></Card>;
-  return m.recording ? <Row style={{ backgroundColor: c.sunken, borderRadius: 24, padding: 12 }}><View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.error, transform: [{ scale: 1 + m.level * 0.8 }], marginLeft: 8 }} /><T style={{ flex: 1 }}>{duration(m.seconds)}</T><Button small icon={Square} title="Stop" onPress={async () => onChange(await m.stop())} /></Row> : <Button tone="soft" icon={Mic} title="Record" onPress={m.start} />;
+  return m.recording ? <Row style={{ backgroundColor: c.sunken, borderRadius: 18, padding: 12 }}><View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.error, transform: [{ scale: 1 + m.level * 0.8 }], marginLeft: 8 }} /><T style={{ flex: 1 }}>{duration(m.seconds)}</T><Button small icon={Square} title="Stop" onPress={async () => onChange(await m.stop())} /></Row> : <Button tone="soft" icon={Mic} title="Record" onPress={m.start} />;
 }
 
 /** How two people connect, step by step, so the label can be checked rather than trusted. */
@@ -83,13 +85,13 @@ export function Path({ r }: { r: Relationship }) {
 
 export function BriefItems({ person, compact }: { person?: string | null; compact?: boolean }) {
   const q = useBriefing(person), c = useC(), router = useRouter();
-  return <Loaded query={q} loading={<Skeleton height={60} />}>{(b) => !b.enabled ? <T color="muted">Briefings are off for {b.person_name}.</T> : !b.items.length ? <T color="muted">Nothing particular to bring up. Just say hello.</T> : <View style={{ gap: 9 }}>{b.items.slice(0, compact ? 3 : 5).map((i) => <Pressable key={i.source_id + i.kind} accessibilityRole="link" onPress={compact ? undefined : () => router.push(go(i.link))}><Row gap={10} style={{ alignItems: "flex-start" }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#E8A317", marginTop: 9 }} /><View style={{ flex: 1 }}><T>{i.text}</T>{!compact && <T size={15} color="muted">{["EVENT", "BIRTHDAY"].includes(i.kind) ? "Coming up" : `${sentence(i.kind)}${i.when ? ` · ${ago(i.when)}` : ""}`}{i.inferred ? " · April noted this from a call" : ""}</T>}</View></Row></Pressable>)}</View>}</Loaded>;
+  return <Loaded query={q} loading={<Skeleton height={60} />}>{(b) => !b.enabled ? <T color="muted">Briefings are off for {b.person_name}.</T> : !b.items.length ? <T color="muted">Nothing particular to bring up. Just say hello.</T> : <View style={{ gap: 9 }}>{b.items.slice(0, compact ? 3 : 5).map((i) => <Pressable key={i.source_id + i.kind} accessibilityRole="link" onPress={compact ? undefined : () => router.push(go(i.link))}><Row gap={10} style={{ alignItems: "flex-start" }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: brand.turmeric, marginTop: 9 }} /><View style={{ flex: 1 }}><T>{i.text}</T>{!compact && <T size={15} color="muted">{["EVENT", "BIRTHDAY"].includes(i.kind) ? "Coming up" : `${sentence(i.kind)}${i.when ? ` · ${ago(i.when)}` : ""}`}{i.inferred ? " · April noted this from a call" : ""}</T>}</View></Row></Pressable>)}</View>}</Loaded>;
 }
 /** Opens the private briefing first; calling is always one tap away. */
 export function CallSheet({ open, onClose, user, conversation, title }: { open: boolean; onClose: () => void; user?: { id: string; name: string; person_id?: string | null }; conversation?: string; title?: string }) {
   const [busy, setBusy] = useState(false);
-  const call = async (kind: "AUDIO" | "VIDEO") => { setBusy(true); try { const id = conversation ?? (await openDirect(user!.id)).id; onClose(); await startCall(id, kind); } catch { toast("The call couldn't start. Try again.", true); } finally { setBusy(false); } };
-  return <Sheet open={open} onClose={onClose} title={`Call ${user?.name ?? title}`}>{open && user?.person_id && <Card tone="tint"><Row gap={9}><Kolam size={26} weight={7} /><H size={18}>Before you call</H></Row><BriefItems person={user.person_id} /><T size={15} color="muted">Only you can see this.</T></Card>}<Button icon={Phone} title="Voice call" busy={busy} onPress={() => call("AUDIO")} /><Button icon={VideoIcon} tone="soft" title="Video call" disabled={busy} onPress={() => call("VIDEO")} /></Sheet>;
+  const call = async (kind: "AUDIO" | "VIDEO") => { setBusy(true); try { const id = conversation ?? (await openDirect(user!.id)).id; onClose(); await startCall(id, kind); } catch { problem("The call couldn't start. Try again."); } finally { setBusy(false); } };
+  return <Sheet open={open} onClose={onClose} title={`Call ${user?.name ?? title}`}>{open && user?.person_id && <Card tone="tint"><Row gap={9}><Sparkle size={26} /><H size={18}>Before you call</H></Row><BriefItems person={user.person_id} /><T size={15} color="muted">Only you can see this.</T></Card>}<Button icon={Phone} title="Voice call" busy={busy} onPress={() => call("AUDIO")} /><Button icon={VideoIcon} tone="soft" title="Video call" disabled={busy} onPress={() => call("VIDEO")} /></Sheet>;
 }
 export function PersonActions({ person }: { person: PersonCard }) {
   const me = useMe().data, router = useRouter(), [calling, setCalling] = useState(false), chat = useAct(() => openDirect(person.user_id!), { refresh: [["conversations"]], onDone: (c) => router.push(go(`/messages/${c.id}`)) });

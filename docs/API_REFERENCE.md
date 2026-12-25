@@ -17,6 +17,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `POST` | `/api/v1/april/ask` | Ask | `Ask` | `AprilLine` |
 | `POST` | `/api/v1/april/ask/stream` | Server-sent events: `start` {session_id, route}, `delta` {text}, `done` AprilLine, or `error`. | `Ask` |  |
 | `POST` | `/api/v1/april/speak` | April's own synthetic voice, reading one of her replies back. | `SpeakIn` |  |
+| `GET` | `/api/v1/april/suggestion` | Who to call next, and one thing to ask about. Only ever shown to the caller. |  |  |
 | `GET` | `/api/v1/april/briefing/{person_id}` | Get Briefing |  | `Briefing` |
 | `POST` | `/api/v1/april/briefing/{person_id}/speak` | Speak Briefing |  |  |
 | `GET` | `/api/v1/april/commitments` | Commitments |  | list of `Source` |
@@ -213,6 +214,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `GET` | `/api/v1/stories/{story_id}` | Get Story |  | `StoryView` |
 | `PATCH` | `/api/v1/stories/{story_id}` | Edit Story | `StoryPatch` | `StoryView` |
 | `DELETE` | `/api/v1/stories/{story_id}` | Delete Story |  | `Ok` |
+| `PUT` | `/api/v1/stories/{story_id}/saved` | Save Story |  | `Ok` |
 | `POST` | `/api/v1/stories/{story_id}/translate` | Translate | `TranslateIn` | `StoryView` |
 
 ## System

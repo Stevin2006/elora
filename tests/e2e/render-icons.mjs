@@ -1,14 +1,17 @@
-// Draws the Android app's icons from the kolam mark. Run: node tests/e2e/render-icons.mjs
+// Draws the Android app's icons and the web icon from Elora's heart. Run: node tests/e2e/render-icons.mjs
 import { chromium } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 const root = new URL("../../", import.meta.url), src = readFileSync(new URL("packages/design-tokens/src/index.ts", root), "utf8");
-const block = src.slice(src.indexOf("kolam")), path = /path:\s*"([^"]+)"/.exec(block)[1], dots = JSON.parse(/dots:\s*(\[\[[\s\S]*?\]\])/.exec(block)[1]);
-const mark = (size, line, dot, weight = 5.5) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100">${dots.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${weight * 0.75}" fill="${dot}"/>`).join("")}<path d="${path}" fill="none" stroke="${line}" stroke-width="${weight}" stroke-linecap="round"/></svg>`;
-const jobs = [["icon", 1024, 640, "#fff", "#E8A317", "#2A1160"], ["adaptive", 1024, 540, "#fff", "#E8A317", null], ["splash", 720, 640, "#8B5CF6", "#E8A317", null], ["notification", 96, 88, "#fff", "#fff", null, 9]];
+const block = src.slice(src.indexOf("export const heart")), outline = /outline:\s*"([^"]+)"/.exec(block)[1], heads = JSON.parse(/heads:\s*(\[\[.*?\]\])/.exec(block)[1]), bodies = JSON.parse(/bodies:\s*(\[.*?\])/.exec(block)[1]);
+const people = `${heads.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join("")}${bodies.map((d) => `<path d="${d}"/>`).join("")}`;
+/** The two people are cut out, so whatever is behind shows through. */
+const mark = (size, colour) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100"><mask id="m"><path d="${outline}" fill="#fff"/><g fill="#000">${people}</g></mask><rect width="100" height="100" fill="${colour}" mask="url(#m)"/></svg>`;
+writeFileSync(new URL("apps/web/app/icon.svg", root), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="${outline}" fill="#7C3AED"/><g fill="#fff">${people}</g></svg>\n`);
+const jobs = [["icon", 1024, 660, "#fff", "#7C3AED"], ["adaptive", 1024, 520, "#fff", null], ["splash", 720, 600, "#7C3AED", null], ["notification", 96, 90, "#fff", null]];
 const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL || undefined });
-for (const [name, size, inner, line, dot, bg, weight] of jobs) {
+for (const [name, size, inner, colour, bg] of jobs) {
   const page = await browser.newPage({ viewport: { width: size, height: size } });
-  await page.setContent(`<body style="margin:0;width:${size}px;height:${size}px;display:grid;place-items:center;background:${bg ?? "transparent"}">${mark(inner, line, dot, weight)}</body>`);
+  await page.setContent(`<body style="margin:0;width:${size}px;height:${size}px;display:grid;place-items:center;background:${bg ?? "transparent"}">${mark(inner, colour)}</body>`);
   await page.screenshot({ path: new URL(`apps/mobile/assets/${name}.png`, root).pathname.replaceAll("%20", " "), omitBackground: !bg });
   await page.close();
 }

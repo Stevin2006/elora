@@ -39,6 +39,9 @@ from ..views import (
 )
 
 router = APIRouter(tags=["feed"])
+# What the home page's filters mean.
+KINDS = {"moments": ["UPDATE", "MILESTONE"], "announcements": ["ANNOUNCEMENT"], "memories": ["STORY"],
+         "events": ["BIRTHDAY", "ANNIVERSARY"]}
 Emoji = Literal["❤️", "😂", "😮", "😢", "🙏", "🎉", "👍"]
 PostType = Literal["UPDATE", "ANNOUNCEMENT", "MILESTONE", "BIRTHDAY", "ANNIVERSARY", "STORY"]
 
@@ -175,12 +178,15 @@ async def present(db: DB, me: uuid.UUID, posts: list[Post]) -> list[PostView]:
 
 @router.get("/feed", response_model=FeedPage)
 async def feed(me: Me, db: DB, family_id: uuid.UUID | None = None, author_id: uuid.UUID | None = None,
+               kind: Literal["moments", "announcements", "memories", "events"] | None = None,
                saved: bool = False, order: Literal["latest", "meaningful"] = "latest", cursor: str | None = None,
                limit: int = Query(20, ge=1, le=50)):
     q = select(Post).where(post_visible(me.id))
     if family_id:
         await require_family(db, me.id, family_id)
         q = q.where(Post.id.in_(select(PostAudience.post_id).where(PostAudience.family_network_id == family_id)))
+    if kind:
+        q = q.where(Post.type.in_(KINDS[kind]))
     if author_id:
         q = q.where(Post.author_id == author_id)
     if saved:

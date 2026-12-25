@@ -1,18 +1,18 @@
 "use client";
 import type { Message, components } from "@elora/shared-types";
+import { problem } from "@/lib/problem";
 import { fileProblem } from "@elora/validation";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, ChevronDown, ChevronLeft, Info, Mic, Paperclip, Phone, Send, Square, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import { CallSheet } from "@/components/call";
 import { ChatDetails } from "@/components/chat-details";
-import { Kolam } from "@/components/kolam";
+import { Sparkle } from "@/components/marks";
 import { Bubble } from "@/components/message";
 import { ReportDialog } from "@/components/report";
-import { Avatar, Button, Dialog, Empty, Field, IconButton, Input, Loaded, Notice, SkeletonList, Textarea } from "@/components/ui";
+import { Avatar, Button, Dialog, Empty, Field, IconButton, Input, Loaded, LoadFailed, SkeletonList, Textarea } from "@/components/ui";
 import { useRecorder } from "@/lib/audio";
 import { cn } from "@/lib/cn";
 import { api, failed, ok, useAct, useMe } from "@/lib/data";
@@ -60,9 +60,9 @@ function Chat({ id, focus }: { id: string; focus: number | null }) {
   useEffect(() => { if (!typing) return; const a = setTimeout(() => setNow(Date.now()), 0), b = setTimeout(() => setNow(Date.now()), 4200); return () => { clearTimeout(a); clearTimeout(b); }; }, [typing]);
   const typers = Object.entries(typing ?? {}).filter(([, t]) => now > 0 && now - t < 4000).map(([u]) => c?.members.find((m) => m.user.id === u)?.user.name.split(" ")[0]).filter(Boolean);
   const other = c?.type === "DIRECT" ? c.members.find((m) => m.user.id !== me.id) : null;
-  if (conv.error && !c) return <div className="p-6"><Notice tone="error"><p>{conv.error.message}</p><Link href="/messages" className="font-semibold underline">Back to messages</Link></Notice></div>;
+  if (conv.error && !c) return <div className="p-6"><LoadFailed error={conv.error} retry={() => void conv.refetch()}><Link href="/messages" className="font-semibold underline">Back to messages</Link></LoadFailed></div>;
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="flex h-dvh flex-col lg:h-[calc(100dvh-var(--top)-var(--dock))]">
       <header className="flex items-center gap-2 border-b border-line px-3 py-2 sm:px-5">
         <Link href="/messages" aria-label="Back to messages" className="-ml-1 grid size-11 place-items-center rounded-full text-muted hover:bg-sunken lg:hidden"><ChevronLeft aria-hidden /></Link>
         <button type="button" onClick={() => setDetails(true)} className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1 text-left">{other && <Avatar id={other.user.id} name={other.user.name} url={other.user.avatar_url} online={other.online} size={42} />}<span className="min-w-0"><span className="block truncate text-[1.12rem] font-semibold leading-tight">{c?.title}</span><span aria-live="polite" className="block truncate text-[0.93rem] leading-tight text-muted">{typers.length ? `${typers.join(", ")} ${typers.length > 1 ? "are" : "is"} typing` : other ? (other.online ? "Online" : other.user.relationship?.label ?? "") : c ? `${c.members.length} people` : ""}</span></span></button>
@@ -74,7 +74,7 @@ function Chat({ id, focus }: { id: string; focus: number | null }) {
           {!list.length && !pending.length && <Empty title={`Say hello${other ? ` to ${other.user.name.split(" ")[0]}` : ""}`}>Messages are private to the people in this chat. April can't use them unless you say so.</Empty>}
           {list.map((m, i) => { const prev = list[i - 1], day = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString(); return <div key={m.id}>{day && <p className="mx-auto my-4 w-fit rounded-full bg-sunken px-3.5 py-0.5 text-[0.93rem] text-muted">{dayLabel(m.created_at)}</p>}
             <Bubble m={m} group={c?.type !== "DIRECT"} first={day || prev?.sender?.id !== m.sender?.id || prev?.kind !== m.kind} canPin={c?.type === "DIRECT" || c?.my_role === "ADMIN"} lit={lit === m.seq} onReply={(x) => { setEdit(null); setReply(x); }} onEdit={(x) => { setReply(null); setEdit(x); }} onReport={(x) => setReport(x.id)} onJump={jump} find={(x) => list.find((y) => y.id === x)} /></div>; })}
-          {pending.map((p) => <div key={p.client_id} className="mt-1 grid justify-items-end"><div className={cn("max-w-[80%] whitespace-pre-wrap break-words rounded-[20px] rounded-br-md bg-primary px-4 py-2.5 text-on-primary", !p.error && "opacity-70")}>{p.body || (p.voice ? "Voice message" : "Attachment")}</div>{p.waiting ? <p className="text-[0.95rem] text-muted">Waiting for a connection</p> : p.error ? <p role="alert" className="flex items-center text-[0.95rem] text-error">Not sent. {p.error}<Button size="sm" tone="quiet" className="text-error" onClick={() => deliver(p, landed)}>Try again</Button><Button size="sm" tone="quiet" onClick={() => discard(p.client_id)}>Discard</Button></p> : <p className="px-2 text-[0.85rem] text-muted">Sending… {clock(p.at)}</p>}</div>)}
+          {pending.map((p) => <div key={p.client_id} className="mt-1 grid justify-items-end"><div className={cn("max-w-[80%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-fill px-4 py-2.5 text-on-primary", !p.error && "opacity-70")}>{p.body || (p.voice ? "Voice message" : "Attachment")}</div>{p.waiting ? <p className="text-[0.95rem] text-muted">Waiting for a connection</p> : p.error ? <p role="alert" className="flex items-center text-[0.95rem] text-error">Not sent. {p.error}<Button size="sm" tone="quiet" className="text-error" onClick={() => deliver(p, landed)}>Try again</Button><Button size="sm" tone="quiet" onClick={() => discard(p.client_id)}>Discard</Button></p> : <p className="px-2 text-[0.85rem] text-muted">Sending… {clock(p.at)}</p>}</div>)}
         </>}</Loaded>
       </div>
       {(away || behind) && list.length > 0 && <button type="button" onClick={() => { if (behind) return router.replace(`/messages/${id}`); stuck.current = true; box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: "smooth" }); }} className="absolute bottom-24 right-5 z-10 flex min-h-11 items-center gap-1.5 rounded-full bg-surface px-4 font-semibold shadow-lift ring-1 ring-line"><ChevronDown className="size-5" aria-hidden />Latest</button>}
@@ -103,14 +103,13 @@ function Compose({ conversation, april, reply, edit, clear, landed, onSent }: { 
     <div className="border-t border-line px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 sm:px-5">
       {(reply || edit) && <div className="mb-1.5 flex items-center gap-3 rounded-control bg-sunken py-1 pl-4"><p className="min-w-0 flex-1 truncate"><span className="font-semibold">{edit ? "Editing" : `Replying to ${reply!.sender?.name ?? "April"}`}</span> <span className="text-muted">{(edit ?? reply)!.body}</span></p><IconButton label="Cancel" icon={X} onClick={clear} /></div>}
       {files.length > 0 && <ul className="mb-2 flex flex-wrap gap-2">{files.map((f, i) => <li key={i} className="flex max-w-52 items-center gap-1 rounded-full bg-tint pl-4 text-on-tint"><span className="truncate">{f.name}</span><IconButton label={`Remove ${f.name}`} icon={X} className="size-9" onClick={() => setFiles(files.filter((_, j) => j !== i))} /></li>)}</ul>}
-      {rec.problem && <Notice tone="error">{rec.problem}</Notice>}
-      {rec.state === "recording" ? <div className="flex items-center gap-3 rounded-[26px] bg-sunken p-1.5"><IconButton label="Discard recording" icon={Trash2} onClick={() => rec.stop(false)} /><span className="size-3 rounded-full bg-error" style={{ transform: `scale(${1 + rec.level})` }} aria-hidden /><span role="timer" className="flex-1 tabular-nums">{duration(rec.seconds)}</span><IconButton label="Send voice message" icon={Send} className="bg-primary text-on-primary hover:bg-primary hover:text-on-primary" onClick={async () => { const b = await rec.stop(); if (b) await post("", [new File([b], "Voice message", { type: b.type })], true); }} /></div>
-        : <form className="flex items-end gap-1 rounded-[26px] bg-sunken p-1.5" onSubmit={(e) => { e.preventDefault(); go(); }}>
-          {!edit && <><label className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted hover:text-text focus-within:outline-2 focus-within:outline-violet"><Paperclip className="size-[1.35rem]" aria-hidden /><span className="sr-only">Attach files</span><input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/webm,audio/wav,application/pdf" className="sr-only" onChange={(e) => { for (const f of e.target.files ?? []) { const p = fileProblem(f.type, f.size); if (p) toast.error(p); else setFiles((x) => [...x, f].slice(0, 10)); } e.target.value = ""; }} /></label>
+      {rec.state === "recording" ? <div className="flex items-center gap-3 rounded-card bg-sunken p-1.5"><IconButton label="Discard recording" icon={Trash2} onClick={() => rec.stop(false)} /><span className="size-3 rounded-full bg-error" style={{ transform: `scale(${1 + rec.level})` }} aria-hidden /><span role="timer" className="flex-1 tabular-nums">{duration(rec.seconds)}</span><IconButton label="Send voice message" icon={Send} className="bg-fill text-on-primary hover:bg-fill hover:text-on-primary" onClick={async () => { const b = await rec.stop(); if (b) await post("", [new File([b], "Voice message", { type: b.type })], true); }} /></div>
+        : <form className="flex items-end gap-1 rounded-card bg-sunken p-1.5" onSubmit={(e) => { e.preventDefault(); go(); }}>
+          {!edit && <><label className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted hover:text-text focus-within:outline-2 focus-within:outline-primary"><Paperclip className="size-[1.35rem]" aria-hidden /><span className="sr-only">Attach files</span><input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/webm,audio/wav,application/pdf" className="sr-only" onChange={(e) => { for (const f of e.target.files ?? []) { const p = fileProblem(f.type, f.size); if (p) problem(p); else setFiles((x) => [...x, f].slice(0, 10)); } e.target.value = ""; }} /></label>
             <IconButton label="Make a poll" icon={BarChart3} className="max-sm:hidden" onClick={() => setPoll(true)} />
-            {april && <button type="button" aria-label="Ask April" title="Ask April" onClick={() => { if (!/@april/i.test(text)) write(`@April ${text}`); input.current?.focus(); }} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-tint"><Kolam size={24} weight={7} /></button>}</>}
+            {april && <button type="button" aria-label="Ask April" title="Ask April" onClick={() => { if (!/@april/i.test(text)) write(`@April ${text}`); input.current?.focus(); }} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-tint"><Sparkle size={24} /></button>}</>}
           <Textarea ref={input} rows={1} aria-label={t("Write a message")} placeholder={t("Write a message")} value={text} maxLength={5000} onChange={(e) => write(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(pointer: fine)").matches) { e.preventDefault(); go(); } if (e.key === "Escape") clear(); }} className="max-h-40 min-w-0 border-0 bg-transparent px-2 focus:ring-0" />
-          {text.trim() || files.length || edit ? <IconButton label={edit ? "Save" : "Send"} icon={Send} type="submit" disabled={busy || save.isPending} className="bg-primary text-on-primary hover:bg-primary hover:text-on-primary" /> : <IconButton label="Record a voice message" icon={busy ? Square : Mic} disabled={busy} onClick={() => void rec.start()} />}
+          {text.trim() || files.length || edit ? <IconButton label={edit ? "Save" : "Send"} icon={Send} type="submit" disabled={busy || save.isPending} className="bg-fill text-on-primary hover:bg-fill hover:text-on-primary" /> : <IconButton label="Record a voice message" icon={busy ? Square : Mic} disabled={busy} onClick={() => void rec.start()} />}
         </form>}
       <PollDialog open={poll} onClose={() => setPoll(false)} conversation={conversation} />
     </div>
