@@ -146,8 +146,11 @@ class RehearsalTalk(AprilTalk):
 
 class VoiceSession:
     def __init__(self, user_id: uuid.UUID, language: str, send_json: Callable[[dict], Awaitable[None]],
-                 send_bytes: Callable[[bytes], Awaitable[None]], talk: AprilTalk | None = None):
-        self.user_id, self.language = user_id, language
+                 send_bytes: Callable[[bytes], Awaitable[None]], talk: AprilTalk | None = None,
+                 second: str | None = None):
+        # `language` is the one being spoken now. With a second one, each thing said decides which it is.
+        self.user_id, self.language, self.heard = user_id, language, language
+        self.languages = {language, second or language}
         self.send_json, self.send_bytes = send_json, send_bytes
         self.talk = talk or AprilTalk()
         self.state = "IDLE"
@@ -206,8 +209,10 @@ class VoiceSession:
     async def _recognise(self) -> None:
         st = get_settings()
         await provider.reserve("stt_live")
+        either = len(self.languages) > 1
+        listen = "auto" if either else "or-IN" if self.language == "od-IN" else self.language  # Odia's code differs here
         url = st.sarvam_base_url.replace("http", "ws", 1) + (
-            f"/speech-to-text-realtime/ws?language_code={self.language}&model={st.sarvam_stt_model}"
+            f"/speech-to-text-realtime/ws?language_code={listen}&model={st.sarvam_stt_model}"
             "&stream_type=balanced&endpointing=vad&encoding=linear16&sample_rate=16000&silence_duration_ms=500")
         async with connect(url, additional_headers={"API-SUBSCRIPTION-KEY": st.sarvam_api_key}, open_timeout=8) as ws:
             await self.to("LISTENING")
@@ -230,8 +235,11 @@ class VoiceSession:
             pumping = asyncio.create_task(pump())
             try:
                 async for raw in ws:
-                    if await self.on_speech_event(json.loads(raw)):
+                    event = json.loads(raw)
+                    if await self.on_speech_event(event):
                         return
+                    if either and event.get("event") == "transcript.final":  # otherwise it stays with the first it heard
+                        await ws.send(json.dumps({"event": "config.update", "language_code": "auto"}))
                 if self.state != "ENDED":
                     raise ConnectionError("recognition stream closed")
             finally:
@@ -255,6 +263,9 @@ class VoiceSession:
         elif kind == "transcript.final" and e.get("text", "").strip():
             VOICE_STAGE.labels("stt_final").observe(max(time.perf_counter() - self.speech_end, 0) if self.speech_end else 0)
             self.pending = f"{self.pending} {e['text']}".strip()
+            said = "od-IN" if e.get("language") == "or-IN" else e.get("language")
+            if said in self.languages:  # anything else is taken for a mishearing of the two
+                self.heard = said
             if self.turn_task:
                 self.turn_task.cancel()
             self.turn_task = asyncio.create_task(self._end_of_turn(self.pending))
@@ -265,7 +276,7 @@ class VoiceSession:
 
     async def _end_of_turn(self, text: str) -> None:
         await asyncio.sleep(turn_delay(text))
-        self.pending = ""
+        self.pending, self.language = "", self.heard
         VOICE_STAGE.labels("turn_detection").observe(max(time.perf_counter() - self.speech_end, 0) if self.speech_end else 0)
         await self.send_json({"type": "final", "text": text})
         await self.respond(text)
@@ -298,6 +309,9 @@ class VoiceSession:
         try:
             await provider.spend(self.user_id)
             extra, pace = emotion.style(emotion.read(audio, text)) if self.adapt else ("", 1.0)
+            if len(self.languages) > 1:
+                spoken = provider.SPOKEN[self.language]
+                extra += f"\nThe user is speaking {spoken} now, so reply in {spoken}, whatever language came before."
             r0 = time.perf_counter()
             async with session() as db:
                 turn, stream = await self.talk.reply(db, self.user_id, text, list(self.history), prompts.VOICE + extra)

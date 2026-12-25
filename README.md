@@ -226,10 +226,10 @@ flowchart LR
 
 | Check, 25 December 2026 | Result |
 |---|---|
-| Backend | 165 passed |
+| Backend | 172 passed |
 | Security boundaries on the running stack | 28 passed |
-| Browser, with up to three people at once | 37 passed |
-| Android screens against the live API | 38 passed |
+| Browser, with up to three people at once | 38 passed |
+| Android screens against the live API | 39 passed |
 | Shared packages | 34 passed |
 
 Automatic tests use a stand-in for Sarvam. Questions, notes, rehearsal and April Voice were also tried against the real service. [The workflow report](docs/WORKFLOW_TEST_REPORT.md) lists every workflow, what was only partly tested, and the faults found.

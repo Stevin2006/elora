@@ -222,7 +222,7 @@ async def translations(db: DB, me: uuid.UUID, ids) -> dict[uuid.UUID, Translatio
         .outerjoin(MediaAsset, (MediaAsset.id == MessageTranslation.media_id) & (
             (MessageTranslation.voice == "STOCK") | translation_allowed(voice=True)))
         .where(MessageTranslation.message_id.in_(ids), MessageTranslation.text != "", Message.sender_id != me,
-               Message.deleted_at.is_(None), message_visible(me), translation_allowed()))
+               Message.deleted_at.is_(None), message_visible(me), translation_allowed(), translation.wanted()))
     return {t.message_id: TranslationView(
         language=t.language, source_language=t.source_language, text=t.text, transcript=t.transcript,
         audio=media_view(a) if a else None, copied_voice=bool(a) and t.voice == "CLONED") for t, a in rows}
@@ -498,6 +498,16 @@ async def edit(message_id: uuid.UUID, body: EditIn, me: Me, db: DB):
     await translation.queue(db, m)
     await _changed(db, m)
     return (await present_messages(db, me.id, conv, [m]))[0]
+
+
+@router.post("/messages/{message_id}/translate", response_model=MessageView)
+async def translate(message_id: uuid.UUID, me: Me, db: DB):
+    """Translates one message for the person asking, whether or not they have messages translated by themselves."""
+    m, conv, _ = await _message(db, me.id, message_id)
+    cid = conv.id
+    await translation.translate_now(db, m, me.id)
+    m = await db.get(Message, message_id, populate_existing=True)
+    return (await present_messages(db, me.id, await db.get(Conversation, cid), [m]))[0]
 
 
 @router.delete("/messages/{message_id}", response_model=Ok)

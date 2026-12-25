@@ -34,6 +34,9 @@ class State:
         self.fail_clone = 0
         self.drop_next_stt = False
         self.stt_connections = 0
+        self.spoken_in: list[str] = []
+        self.stt_languages: list[str] = []  # as asked for, on connecting and after
+        self.live_language = "en-IN"  # what the live line hears when it has to work it out
 
 
 state = State()
@@ -103,6 +106,7 @@ async def stt(request: Request):
 async def tts(body: dict):
     assert body["text"] and body["language_code"] and body["output_audio_codec"] in ("linear16", "mp3")
     state.spoken.append(body["text"])
+    state.spoken_in.append(body["language_code"])
 
     async def audio():
         for _ in range(10):  # one second of quiet tone at 24 kHz
@@ -164,6 +168,9 @@ async def stt_ws(ws: WebSocket, api_subscription_key: str = Header()):
     assert api_subscription_key == KEY and ws.query_params["sample_rate"] == "16000"
     await ws.accept()
     state.stt_connections += 1
+    state.stt_languages.append(ws.query_params["language_code"])
+    auto = ws.query_params["language_code"] == "auto"
+    sticky = None  # the real one keeps the first language it hears until it is told to listen afresh
     await ws.send_json({"event": "session.begin", "request_id": "r", "config": {}})
     speaking, idx = False, 0
     try:
@@ -172,6 +179,10 @@ async def stt_ws(ws: WebSocket, api_subscription_key: str = Header()):
             if m["event"] == "end":
                 await ws.send_json({"event": "session.end", "request_id": "r"})
                 return
+            if m["event"] == "config.update":
+                state.stt_languages.append(m["language_code"])
+                sticky = None
+                continue
             if state.drop_next_stt:
                 state.drop_next_stt = False
                 await ws.close(1011)
@@ -183,9 +194,11 @@ async def stt_ws(ws: WebSocket, api_subscription_key: str = Header()):
                 await ws.send_json({"event": "transcript.partial", "utterance_idx": idx, "text": "..."})
             elif not loud and speaking:
                 speaking = False
+                sticky = sticky or state.live_language
                 await ws.send_json({"event": "vad.speech_end", "utterance_idx": idx, "confidence": 0.9})
                 await ws.send_json({"event": "transcript.final", "utterance_idx": idx,
-                                    "text": state.transcripts.pop(0) if state.transcripts else "hello"})
+                                    "text": state.transcripts.pop(0) if state.transcripts else "hello",
+                                    **({"language": sticky} if auto else {})})
                 idx += 1
     except WebSocketDisconnect:
         pass

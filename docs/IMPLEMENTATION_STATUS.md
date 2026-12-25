@@ -34,7 +34,8 @@ This isn't a load test.
 - Several families, invitations, tree, kinship in four languages, discovery across families
 - Posts, comments, reactions, polls, events, reminders, notifications, search
 - Chats with live updates, receipts and offline resend
-- Chats translated into each reader's language, voice messages included, with the author's permission
+- Chats translated into each reader's language, voice messages included, with the author's permission: automatically, or one message at a time
+- A second language for April Voice
 - Usernames, friend requests, friends in common, and a small tree on each relative's page showing how you connect
 - Audio and video calls, briefings, recording by consent, transcripts, memories
 - April: questions with sources, confirmed actions, group replies, voice

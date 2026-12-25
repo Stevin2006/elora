@@ -56,6 +56,17 @@ test("a translated message can be switched back to the original", async () => {
   await act(async () => { fireEvent.press(screen.getAllByText("Show original").at(-1)!); });
   await see("சாப்பிட்டாயா?");
 });
+test("with automatic translation off, one message is translated from its three dots", async () => {
+  const now = await ok(api.GET("/api/v1/users/me/languages")), auto = (on: boolean) => ok(api.PUT("/api/v1/users/me/languages", { body: { ...now, auto_translate_text: on } }));
+  await auto(false);
+  try {
+    await open("/messages/:kamala"); await see("சாப்பிட்டாயா?"); expect(screen.queryByText("Have you eaten?")).toBeNull();
+    const page = await ok(api.GET("/api/v1/conversations/{conversation_id}/messages", { params: { path: { conversation_id: ids.kamala! }, query: { limit: 40 } } })), at = page.items.slice().sort((x, y) => y.seq - x.seq).filter((m) => !m.deleted && !["SYSTEM", "CALL"].includes(m.kind)).findIndex((m) => m.body === "சாப்பிட்டாயா?");
+    await act(async () => { fireEvent.press(screen.getAllByLabelText("Message options")[at]!); });
+    await act(async () => { fireEvent.press(await until(() => screen.getByText("Translate"))); });
+    await see("Have you eaten?");
+  } finally { await auto(true); }
+});
 test("a friend request can be accepted and the friendship ended", async () => {
   await open("/friends"); await see("Joel D'Souza");
   await act(async () => { fireEvent.press(screen.getByText("Accept")); });
@@ -73,7 +84,7 @@ test("the theme can be switched from the top of Home", async () => {
 });
 test("the profile offers the theme, and settings both languages", async () => {
   await open("/profile"); await see("Match my phone"); await see("Dark");
-  await open("/settings"); await see("App language"); await see("Language for April and chats");
+  await open("/settings"); await see("App language"); await see("Language for April and chats"); await see("Second language for April Voice");
 });
 test("April answers with sources that can be opened", async () => {
   await open("/april");

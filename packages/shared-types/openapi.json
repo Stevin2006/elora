@@ -1963,6 +1963,30 @@
    },
    "LanguagesIn": {
     "properties": {
+     "auto_translate_text": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Translate what others write to me without my asking",
+      "title": "Auto Translate Text"
+     },
+     "auto_translate_voice": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Translate others' voice messages without my asking",
+      "title": "Auto Translate Voice"
+     },
      "communication_language": {
       "enum": [
        "en-IN",
@@ -1990,6 +2014,31 @@
       "title": "Preferred Language",
       "type": "string"
      },
+     "second_language": {
+      "anyOf": [
+       {
+        "enum": [
+         "en-IN",
+         "hi-IN",
+         "ta-IN",
+         "te-IN",
+         "kn-IN",
+         "ml-IN",
+         "mr-IN",
+         "gu-IN",
+         "bn-IN",
+         "pa-IN",
+         "od-IN"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A second language for talking with April. Null for none",
+      "title": "Second Language"
+     },
      "translate_messages": {
       "description": "My messages may be translated for relatives who use another language",
       "title": "Translate Messages",
@@ -2012,6 +2061,14 @@
    },
    "LanguagesView": {
     "properties": {
+     "auto_translate_text": {
+      "title": "Auto Translate Text",
+      "type": "boolean"
+     },
+     "auto_translate_voice": {
+      "title": "Auto Translate Voice",
+      "type": "boolean"
+     },
      "available": {
       "description": "This server can translate",
       "title": "Available",
@@ -2044,6 +2101,31 @@
       "title": "Preferred Language",
       "type": "string"
      },
+     "second_language": {
+      "anyOf": [
+       {
+        "enum": [
+         "en-IN",
+         "hi-IN",
+         "ta-IN",
+         "te-IN",
+         "kn-IN",
+         "ml-IN",
+         "mr-IN",
+         "gu-IN",
+         "bn-IN",
+         "pa-IN",
+         "od-IN"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A second language for talking with April. Null for none",
+      "title": "Second Language"
+     },
      "translate_messages": {
       "description": "My messages may be translated for relatives who use another language",
       "title": "Translate Messages",
@@ -2065,6 +2147,8 @@
      "communication_language",
      "translate_messages",
      "translate_voice",
+     "auto_translate_text",
+     "auto_translate_voice",
      "available",
      "voice_available"
     ],
@@ -2273,6 +2357,31 @@
       "title": "Preferred Language",
       "type": "string"
      },
+     "second_language": {
+      "anyOf": [
+       {
+        "enum": [
+         "en-IN",
+         "hi-IN",
+         "ta-IN",
+         "te-IN",
+         "kn-IN",
+         "ml-IN",
+         "mr-IN",
+         "gu-IN",
+         "bn-IN",
+         "pa-IN",
+         "od-IN"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "April Voice understands and speaks this one too",
+      "title": "Second Language"
+     },
      "time_zone": {
       "title": "Time Zone",
       "type": "string"
@@ -2295,6 +2404,7 @@
      "avatar_url",
      "preferred_language",
      "communication_language",
+     "second_language",
      "languages_chosen",
      "time_zone",
      "onboarded",
@@ -11182,6 +11292,55 @@
      }
     ],
     "summary": "React",
+    "tags": [
+     "messages"
+    ]
+   }
+  },
+  "/api/v1/messages/{message_id}/translate": {
+   "post": {
+    "description": "Translates one message for the person asking, whether or not they have messages translated by themselves.",
+    "operationId": "translate_api_v1_messages__message_id__translate_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "message_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Message Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MessageView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Translate",
     "tags": [
      "messages"
     ]

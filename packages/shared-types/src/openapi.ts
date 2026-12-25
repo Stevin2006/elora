@@ -1566,6 +1566,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/messages/{message_id}/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Translate
+         * @description Translates one message for the person asking, whether or not they have messages translated by themselves.
+         */
+        post: operations["translate_api_v1_messages__message_id__translate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/messages/{message_id}/vote": {
         parameters: {
             query?: never;
@@ -3415,6 +3435,16 @@ export interface components {
         /** LanguagesIn */
         LanguagesIn: {
             /**
+             * Auto Translate Text
+             * @description Translate what others write to me without my asking
+             */
+            auto_translate_text?: boolean | null;
+            /**
+             * Auto Translate Voice
+             * @description Translate others' voice messages without my asking
+             */
+            auto_translate_voice?: boolean | null;
+            /**
              * Communication Language
              * @enum {string}
              */
@@ -3424,6 +3454,11 @@ export interface components {
              * @enum {string}
              */
             preferred_language: "en-IN" | "ta-IN" | "ml-IN" | "hi-IN";
+            /**
+             * Second Language
+             * @description A second language for talking with April. Null for none
+             */
+            second_language?: ("en-IN" | "hi-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "bn-IN" | "pa-IN" | "od-IN") | null;
             /**
              * Translate Messages
              * @description My messages may be translated for relatives who use another language
@@ -3437,6 +3472,10 @@ export interface components {
         };
         /** LanguagesView */
         LanguagesView: {
+            /** Auto Translate Text */
+            auto_translate_text: boolean;
+            /** Auto Translate Voice */
+            auto_translate_voice: boolean;
             /**
              * Available
              * @description This server can translate
@@ -3452,6 +3491,11 @@ export interface components {
              * @enum {string}
              */
             preferred_language: "en-IN" | "ta-IN" | "ml-IN" | "hi-IN";
+            /**
+             * Second Language
+             * @description A second language for talking with April. Null for none
+             */
+            second_language?: ("en-IN" | "hi-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "bn-IN" | "pa-IN" | "od-IN") | null;
             /**
              * Translate Messages
              * @description My messages may be translated for relatives who use another language
@@ -3768,6 +3812,11 @@ export interface components {
              * @enum {string}
              */
             preferred_language: "en-IN" | "ta-IN" | "ml-IN" | "hi-IN";
+            /**
+             * Second Language
+             * @description April Voice understands and speaks this one too
+             */
+            second_language: ("en-IN" | "hi-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "bn-IN" | "pa-IN" | "od-IN") | null;
             /** Time Zone */
             time_zone: string;
             /** Username */
@@ -7978,6 +8027,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    translate_api_v1_messages__message_id__translate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageView"];
                 };
             };
             /** @description Validation Error */

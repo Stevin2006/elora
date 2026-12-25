@@ -10,7 +10,7 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, case, delete, exists, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +18,7 @@ from . import storage
 from .april import provider
 from .authz import member_ids
 from .consent import active
-from .errors import ApiError
+from .errors import ApiError, conflict, forbidden, unavailable
 from .infra import audit, enqueue, publish
 from .models import (
     ConversationMember,
@@ -26,6 +26,7 @@ from .models import (
     Message,
     MessageAttachment,
     MessageTranslation,
+    TranslationRequest,
     User,
     UserProfile,
 )
@@ -37,10 +38,18 @@ RECENT_CHATS, RECENT_MESSAGES = 10, 20
 CATCH_UP_GAP = timedelta(seconds=2)  # older messages wait their turn, so a new one is never stuck behind them
 
 
+def wanted() -> ColumnElement[bool]:
+    """The reader (UserProfile) has this Message translated: by themselves, or because they asked for this one."""
+    return or_(case((Message.kind == "VOICE", UserProfile.auto_translate_voice), else_=UserProfile.auto_translate_text),
+               exists().where(TranslationRequest.message_id == Message.id,
+                              TranslationRequest.user_id == UserProfile.user_id))
+
+
 async def readers(db: AsyncSession, m: Message) -> set[str]:
-    """Languages of the people this message was sent to."""
+    """Languages of the people this message was sent to, leaving out those who want to be asked first."""
     return set(await db.scalars(select(UserProfile.communication_language).join(
-        ConversationMember, ConversationMember.user_id == UserProfile.user_id).where(
+        ConversationMember, ConversationMember.user_id == UserProfile.user_id).join(
+        Message, Message.id == m.id).where(wanted(),
         ConversationMember.conversation_id == m.conversation_id, ConversationMember.user_id != m.sender_id,
         ConversationMember.left_at.is_(None), ConversationMember.visible_from_seq < m.seq)))
 
@@ -67,7 +76,6 @@ def by(author: uuid.UUID):
 
 
 async def translate_message(db: AsyncSession, p: dict) -> None:
-    from .jobs import transcribe_long
     m = await db.get(Message, uuid.UUID(p["message_id"]))
     if not m or m.deleted_at or not m.sender_id or m.kind not in KINDS or not provider.enabled() \
             or not await active(db, m.sender_id, "CHAT_TRANSLATION"):
@@ -76,13 +84,43 @@ async def translate_message(db: AsyncSession, p: dict) -> None:
     missing = sorted(await readers(db, m) - have)
     if not missing:
         return
+    try:
+        await provider.spend(m.sender_id, "translate")
+    except ApiError:
+        return  # over today's limit: the original is still there to read
+    await _make(db, m, missing)
+
+
+async def translate_now(db: AsyncSession, m: Message, me: uuid.UUID) -> None:
+    """One message, because its reader asked. The author's permission still decides, and the reader's limit is used."""
+    if m.sender_id in (None, me) or m.kind not in KINDS or not (m.body.strip() or m.kind == "VOICE"):
+        raise conflict("There is nothing to translate in this message.", "nothing_to_translate")
+    if not await active(db, m.sender_id, "CHAT_TRANSLATION"):
+        raise forbidden("The person who sent this hasn't allowed their messages to be translated. They can turn on "
+                        "“Translate my messages” in Settings, under Your languages.")
+    mid = m.id
+    language = await db.scalar(select(UserProfile.communication_language).where(UserProfile.user_id == me))
+    done = select(MessageTranslation.text).where(MessageTranslation.message_id == mid,
+                                                 MessageTranslation.language == language)
+    text = await db.scalar(done)
+    if text is None:
+        provider.require()
+        await provider.spend(me, "translate")
+        await _make(db, m, [language])
+        text = await db.scalar(done)
+    if text is None:
+        raise unavailable("This message couldn't be translated. Please try again later.", "translation_failed")
+    if not text:
+        raise conflict(f"This message is already in {provider.SPOKEN[language]}.", "already_in_language")
+    await db.execute(insert(TranslationRequest).values(message_id=mid, user_id=me).on_conflict_do_nothing())
+    await db.commit()
+
+
+async def _make(db: AsyncSession, m: Message, missing: list[str]) -> None:
+    from .jobs import transcribe_long
     # Copied now, because a commit or rollback below empties the loaded row.
     mid, chat, seq, body, sender, spoken = m.id, m.conversation_id, m.seq, m.body, m.sender_id, m.kind == "VOICE"
     raw, source, transcript = None, None, ""
-    try:
-        await provider.spend(sender, "translate")
-    except ApiError:
-        return  # over today's limit: the original is still there to read
     if spoken:
         clip = await db.scalar(select(MediaAsset).join(MessageAttachment, MessageAttachment.media_id == MediaAsset.id)
                                .where(MessageAttachment.message_id == mid, MediaAsset.kind == "AUDIO").limit(1))

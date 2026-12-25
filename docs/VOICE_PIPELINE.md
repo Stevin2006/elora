@@ -23,6 +23,8 @@ stateDiagram-v2
 4. The usual retrieval runs, then the reply streams from the model.
 5. Each finished sentence goes to speech at once, so she starts before the whole reply is written.
 
+**Two languages.** A person can choose a second language in Settings. Recognition then works out the language of each thing said (`language_code=auto`), and April answers in it. If it hears a third language, she keeps the one before. Sarvam stays with the first language it hears, so the server sends `config.update` after every sentence to make it listen afresh.
+
 **Interrupting.** Every reply has a number. When you speak, the number changes and any late audio with the old one is thrown away. The saved conversation holds only the sentences you actually heard.
 
 **On Android** this is half-duplex: while April speaks the microphone sends silence, and you tap to interrupt. Phone echo would otherwise make her interrupt herself.

@@ -1,7 +1,7 @@
 "use client";
 import type { Emoji, Message } from "@elora/shared-types";
 import { useState } from "react";
-import { Check, CheckCheck, Copy, CornerUpLeft, Ellipsis, Flag, Pencil, Phone, PhoneMissed, Pin, Trash2 } from "lucide-react";
+import { Check, CheckCheck, Copy, CornerUpLeft, Ellipsis, Flag, Languages, Pencil, Phone, PhoneMissed, Pin, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { api, ok, useAct } from "@/lib/data";
@@ -19,6 +19,7 @@ export function Bubble({ m, group, first, canPin, lit, onReply, onEdit, onReport
   const react = useAct((emoji: Emoji | null) => ok(api.PUT("/api/v1/messages/{message_id}/reaction", { ...at, body: { emoji } })), { refresh });
   const pin = useAct((pinned: boolean) => ok(api.PUT("/api/v1/messages/{message_id}/pinned", { params: { ...at.params, query: { pinned } } })), { refresh });
   const remove = useAct(() => ok(api.DELETE("/api/v1/messages/{message_id}", at)), { refresh });
+  const translate = useAct(() => ok(api.POST("/api/v1/messages/{message_id}/translate", at)), { refresh });
   const vote = useAct((option: number) => ok(api.PUT("/api/v1/messages/{message_id}/vote", { ...at, body: { option } })), { refresh });
   const t = useT(), [original, setOriginal] = useState(false), said = original ? null : m.translation, words = said?.text ?? m.body;
   if (m.kind === "SYSTEM") return <p className="mx-auto my-2 w-fit max-w-[85%] text-center text-[0.95rem] text-muted">{m.body}</p>;
@@ -36,13 +37,14 @@ export function Bubble({ m, group, first, canPin, lit, onReply, onEdit, onReport
             {m.poll ? <div className="grid min-w-60 gap-2"><p className="font-semibold">{m.poll.question}</p>{m.poll.options.map((o, i) => { const n = m.poll!.votes[i] ?? 0, on = m.poll!.my_vote === i; return <button key={i} type="button" aria-pressed={on} onClick={() => vote.mutate(i)} className="relative flex min-h-10 items-center gap-2 overflow-hidden rounded-xl bg-black/8 px-3 text-left dark:bg-white/10"><span aria-hidden className="absolute inset-y-0 left-0 bg-current opacity-20 transition-[width] duration-300" style={{ width: `${total ? (n / total) * 100 : 0}%` }} /><span className="relative flex-1">{o}</span>{on && <Check className="relative size-4" aria-label="Your vote" />}<span className="relative tabular-nums">{n}</span></button>; })}</div>
               : words ? <p lang={said?.language} className={cn("whitespace-pre-wrap break-words", photo && "px-2.5 pb-1 pt-2", said?.audio && "mt-1.5")}>{words}</p> : original && m.translation?.transcript && <p lang={m.translation.source_language} className="mt-1.5 whitespace-pre-wrap break-words">{m.translation.transcript}</p>}
             {m.translation && <p className={cn("mt-1 flex flex-wrap items-center gap-x-1.5 text-[0.88rem] text-muted", photo && "px-2.5 pb-1")}>{said ? <><span>{t("Translated from")} {languageName(m.translation.source_language)}</span>{said.audio && <span>· {t(said.copied_voice ? "AI copy of their voice" : "AI voice")}</span>}</> : null}<button type="button" onClick={() => setOriginal(!original)} className="py-1 font-semibold text-primary hover:underline">{t(original ? "Show translation" : "Show original")}</button></p>}
+            {translate.isPending && <p role="status" className="mt-1 text-[0.88rem] text-muted">{t("Translating")}…</p>}
             {april && <SourceList sources={((m.data as { sources?: Source[] }).sources ?? [])} />}</>}
         </div>
         {m.reactions.length > 0 && <div className="-mt-2 flex gap-1 px-2">{m.reactions.map((r) => <button key={r.emoji} type="button" aria-label={`${r.emoji} ${r.count}`} onClick={() => react.mutate(m.my_reaction === r.emoji ? null : (r.emoji as Emoji))} className={cn("rounded-full px-2 text-[0.95rem] shadow-lift ring-1", m.my_reaction === r.emoji ? "bg-tint ring-turmeric" : "bg-surface ring-line")}>{r.emoji}{r.count > 1 && ` ${r.count}`}</button>)}</div>}
         <p className="flex items-center gap-1 px-2 text-[0.85rem] text-muted">{m.pinned && <Pin className="size-3.5" aria-label="Pinned" />}{m.edited && "Edited · "}<time dateTime={m.created_at}>{clock(m.created_at)}</time>{m.status && (m.status === "sent" ? <Check className="size-4" aria-label="Sent" /> : <CheckCheck className={cn("size-4", m.status === "read" && "text-primary")} aria-label={m.status === "read" ? "Read" : "Delivered"} />)}</p>
       </div>
       {!m.deleted && <div className="flex self-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 max-lg:opacity-60"><span className="max-lg:hidden"><ReactionPicker mine={m.my_reaction} onPick={(e) => react.mutate(e)} /></span>
-        <Menu trigger={<IconButton label="Message options" icon={Ellipsis} className="size-9" />} items={[{ label: "Reply", icon: CornerUpLeft, onSelect: () => onReply(m) }, { label: m.my_reaction === "❤️" ? "Take back ❤️" : "Send ❤️", onSelect: () => react.mutate(m.my_reaction === "❤️" ? null : "❤️") }, !!words && { label: "Copy", icon: Copy, onSelect: () => void navigator.clipboard.writeText(words) }, canPin && { label: m.pinned ? "Unpin" : "Pin", icon: Pin, onSelect: () => pin.mutate(!m.pinned) }, m.mine && m.kind === "TEXT" && { label: "Edit", icon: Pencil, onSelect: () => onEdit(m) }, m.mine && { label: "Delete for everyone", icon: Trash2, danger: true, onSelect: () => remove.mutate() }, !m.mine && !april && { label: "Report", icon: Flag, onSelect: () => onReport(m) }]} /></div>}
+        <Menu trigger={<IconButton label="Message options" icon={Ellipsis} className="size-9" />} items={[{ label: "Reply", icon: CornerUpLeft, onSelect: () => onReply(m) }, { label: m.my_reaction === "❤️" ? "Take back ❤️" : "Send ❤️", onSelect: () => react.mutate(m.my_reaction === "❤️" ? null : "❤️") }, !!words && { label: "Copy", icon: Copy, onSelect: () => void navigator.clipboard.writeText(words) }, !m.mine && !m.translation && (m.kind === "VOICE" || (["TEXT", "MEDIA"].includes(m.kind) && !!m.body)) && { label: t("Translate"), icon: Languages, onSelect: () => { if (!translate.isPending) translate.mutate(undefined); } }, canPin && { label: m.pinned ? "Unpin" : "Pin", icon: Pin, onSelect: () => pin.mutate(!m.pinned) }, m.mine && m.kind === "TEXT" && { label: "Edit", icon: Pencil, onSelect: () => onEdit(m) }, m.mine && { label: "Delete for everyone", icon: Trash2, danger: true, onSelect: () => remove.mutate() }, !m.mine && !april && { label: "Report", icon: Flag, onSelect: () => onReport(m) }]} /></div>}
     </div>
   );
 }

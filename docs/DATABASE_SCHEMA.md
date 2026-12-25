@@ -161,11 +161,13 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **transcript_segments**: `id` (key), `transcript_id` → call_transcripts, `speaker_id` → users, `recording_id` → call_recordings, `start_ms`, `end_ms`, `text`
 
+**translation_requests**: `message_id` (key) → messages, `user_id` (key) → users, `created_at`
+
 **user_blocks**: `blocker_id` (key) → users, `blocked_id` (key) → users, `created_at`
 
 **user_devices**: `id` (key), `user_id` → users, `platform`, `push_token`, `created_at`
 
-**user_profiles**: `user_id` (key) → users, `display_name`, `username`, `bio`, `avatar_media_id` → media_assets, `preferred_language`, `communication_language`, `languages_chosen`, `time_zone`, `onboarded`
+**user_profiles**: `user_id` (key) → users, `display_name`, `username`, `bio`, `avatar_media_id` → media_assets, `preferred_language`, `communication_language`, `second_language`, `auto_translate_text`, `auto_translate_voice`, `languages_chosen`, `time_zone`, `onboarded`
 
 **users**: `id` (key), `email`, `phone`, `password_hash`, `email_verified_at`, `phone_verified_at`, `birth_date`, `status`, `created_at`
 

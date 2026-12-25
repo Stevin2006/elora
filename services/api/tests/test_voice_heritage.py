@@ -321,3 +321,29 @@ async def test_saved_stories_are_private_to_each_person(family, signup):
     await outsider.put(f"/stories/{s['id']}/saved", expect=404)
     await b.put(f"/stories/{s['id']}/saved", saved="false")
     assert await b.get("/stories", saved=True) == []
+
+
+async def test_april_voice_follows_whichever_of_two_languages_is_spoken(family, stub):
+    _, (a,) = await family("Asha")
+    await a.put("/users/me/languages", {"preferred_language": "en-IN", "communication_language": "en-IN",
+                                        "second_language": "ta-IN", "translate_messages": False, "translate_voice": False})
+    stub.transcripts = ["Hello April.", "எப்படி இருக்கீங்க?", "Hmm."]
+    stub.replies = ["Hello Asha.", "நலம்.", "சரி."]
+    async with talk(a) as c:
+        for n, heard in enumerate(("en-IN", "ta-IN", "kn-IN"), 1):  # the third is neither: a mishearing
+            stub.live_language = heard
+            await c.utter()
+            await c.wait(lambda e, n=n: sum(x["type"] == "reply_done" for x in c.events) >= n)
+            await c.wait(lambda e: c.states()[-1] == "LISTENING")
+    assert stub.spoken_in == ["en-IN", "ta-IN", "ta-IN"]
+    assert stub.stt_languages == ["auto"] * 4  # told to listen afresh after each thing said
+    assert "speaking Tamil now" in stub.chats[1]["messages"][0]["content"]
+
+
+async def test_april_voice_with_one_language_listens_for_that_one(family, stub):
+    _, (a,) = await family("Asha")
+    async with websockets.connect(f"ws://127.0.0.1:{API_PORT}/ws/april-voice") as ws:
+        await ws.send(json.dumps({"token": a.token, "language": "od-IN"}))
+        while json.loads(await asyncio.wait_for(ws.recv(), 10)).get("state") != "LISTENING":
+            pass
+    assert stub.stt_languages == ["or-IN"]  # Sarvam's live line has its own code for Odia

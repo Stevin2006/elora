@@ -87,6 +87,9 @@ class UserProfile(Base):
     avatar_media_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("media_assets.id", ondelete="SET NULL"))
     preferred_language: Mapped[str] = s(10, "en-IN")  # menus and buttons
     communication_language: Mapped[str] = s(10, "en-IN")  # April, and what chats are translated into
+    second_language: Mapped[str | None] = mapped_column(String(10))  # also understood and spoken by April Voice
+    auto_translate_text: Mapped[bool] = flag(True)  # what others write; off means only when asked
+    auto_translate_voice: Mapped[bool] = flag(True)  # the same for voice messages
     languages_chosen: Mapped[bool] = flag()
     time_zone: Mapped[str] = s(60, "Asia/Kolkata")
     onboarded: Mapped[bool] = flag()
@@ -464,6 +467,15 @@ class MessageTranslation(Base):
     voice: Mapped[str | None] = mapped_column(String(8))  # CLONED | STOCK
     created_at: Mapped[datetime] = now_col()
     __table_args__ = (UniqueConstraint("message_id", "language"),)
+
+
+class TranslationRequest(Base):
+    """A reader asked for this one message, although they don't have messages translated by themselves."""
+
+    __tablename__ = "translation_requests"
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    created_at: Mapped[datetime] = now_col()
 
 
 class PollVote(Base):

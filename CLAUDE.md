@@ -21,6 +21,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Direct messages and calls need `authz.can_contact`: a shared family or an accepted friendship. A friend sees no posts, tree or briefings. Strangers are found by exact username only (`authz.profile_visible`).
 - Check consent with `consent.active()` at the moment of use; never cache it.
 - Two languages per person: `preferred_language` for menus (4), `communication_language` for April and chats (11). Chat translation is `elora/translation.py`; the author's consent decides, and it never opens a chat to April.
+- A reader sees a translation when `translation.wanted()` says so: automatic for that kind of message, or asked for with Translate. Use it in every query that shows or makes one.
 - Kinship comes from `kinship/engine.py`, never from a model.
 - April proposes; the user confirms. No tool sends, calls or shares.
 - Side effects go through `infra.enqueue` in the same transaction. Job handlers re-read state and must be safe to run twice.
@@ -47,6 +48,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Sarvam makes speech faster than it plays. April's voice turn ends when the client reports it played, not when `reply_done` is sent.
 - Refresh tokens rotate, and browsers offer `navigator.locks` only on https and localhost, so tabs retry in `lib/session.ts`. Don't clear the cookie on a 401.
 - Sarvam's language detection calls Tamil in English letters English. `translate_chat` asks `mayura:v1` with `auto` instead, then translates real English with the more exact `sarvam-translate:v1`.
+- Sarvam's live recognition says `or-IN` for Odia (everything else `od-IN`), and with `auto` keeps the first language it heard until a `config.update`.
 - `ruff --fix` strips the needed `noqa` in `database/migrations/env.py`; restore it.
 - Don't run the browser and Android tests at the same time: they share the sign-in limit.
 - `sarvam-105b` thinks before answering and that counts towards `max_tokens`; `provider.py` adds `THINKING_ROOM`.

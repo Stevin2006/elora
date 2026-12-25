@@ -216,3 +216,96 @@ async def test_april_uses_the_communication_language(signup, stub, language, nam
     await allow(u, language)
     await u.post("/april/ask", {"text": "What can you do for me today?"})
     assert name in stub.chats[-1]["messages"][0]["content"]
+
+
+async def choose(u, language="ta-IN", **kw):
+    return await u.put("/users/me/languages", {"preferred_language": "en-IN", "communication_language": language,
+                                               "translate_messages": False, "translate_voice": False, **kw})
+
+
+async def test_automatic_translation_can_be_off_and_asked_for_message_by_message(family, stub):
+    _, (a, b) = await family("Writes", "Asks")
+    await allow(a)
+    got = await choose(b, auto_translate_text=False)
+    assert (got["auto_translate_text"], got["auto_translate_voice"]) == (False, True)
+    conv = await dm(a, b)
+    first = await say(a, conv, "Did you eat?")
+    await say(a, conv, "Call me")
+    await drain()
+    assert (await last(b, conv))["translation"] is None and not stub.translated  # nothing is even sent
+    asked = await b.post(f"/messages/{first['id']}/translate")
+    assert asked["translation"]["text"] == "[ta-IN] Did you eat?"
+    old, new = (await b.get(f"/conversations/{conv}/messages"))["items"][-2:]
+    assert old["translation"] and new["translation"] is None  # it stays, and only that one
+    sent = len(stub.translated)
+    await b.post(f"/messages/{first['id']}/translate")
+    assert len(stub.translated) == sent  # already made
+    await a.patch(f"/messages/{first['id']}", {"body": "Did you sleep?"})
+    await drain()
+    old = (await b.get(f"/conversations/{conv}/messages"))["items"][-2]
+    assert old["translation"]["text"] == "[ta-IN] Did you sleep?"
+    await choose(b, auto_translate_text=True)
+    await drain()
+    assert (await last(b, conv))["translation"]["text"] == "[ta-IN] Call me"
+    await choose(b, auto_translate_text=False)
+    assert not any(m["translation"] for m in (await b.get(f"/conversations/{conv}/messages"))["items"])
+
+
+async def test_voice_messages_have_their_own_switch(family, stub):
+    _, (a, b) = await family("Records", "Listens")
+    await allow(a)
+    await choose(b, auto_translate_voice=False)
+    conv = await dm(a, b)
+    await say(a, conv, "Hello")
+    stub.transcripts = ["take your tablets"]
+    v = await voice(a, conv)
+    await drain()
+    text, spoken = (await b.get(f"/conversations/{conv}/messages"))["items"][-2:]
+    assert text["translation"] and spoken["translation"] is None and stub.transcripts  # not even listened to
+    got = (await b.post(f"/messages/{v['id']}/translate"))["translation"]
+    assert got["text"] == "[ta-IN] take your tablets" and got["audio"] and not got["copied_voice"]
+
+
+async def test_one_readers_choice_does_not_change_anothers(family, stub):
+    fam, (a, b, c) = await family("Asha", "Auto", "Manual")
+    await allow(a)
+    await choose(b)
+    await choose(c, auto_translate_text=False)
+    conv = (await a.post("/conversations/groups", {"title": "Us", "family_id": fam["id"],
+                                                   "member_ids": [b.id, c.id]}))["id"]
+    await say(a, conv, "Did you eat?")
+    await drain()
+    assert (await last(b, conv))["translation"]
+    assert (await last(c, conv))["translation"] is None  # it exists, but this reader didn't ask
+    assert "[ta-IN]" not in next(x for x in await c.get("/conversations") if x["id"] == conv)["last_message"]
+
+
+async def test_asking_never_goes_around_the_author_or_the_chat(family, stub):
+    _, (a, b, c) = await family("Private", "Reader", "Outsider")
+    await choose(b)
+    conv = await dm(a, b)
+    m = await say(a, conv, "Did you eat?")
+    await b.post(f"/messages/{m['id']}/translate", expect=403)
+    assert not stub.translated
+    await allow(a)
+    await c.post(f"/messages/{m['id']}/translate", expect=404)
+    await a.post(f"/messages/{m['id']}/translate", expect=409)  # my own
+    await choose(b, "en-IN")
+    await b.post(f"/messages/{m['id']}/translate", expect=409)  # already in my language
+    await choose(b, "ta-IN", auto_translate_text=False)
+    assert (await b.post(f"/messages/{m['id']}/translate"))["translation"]
+    await allow(a, messages=False)
+    assert (await last(b, conv))["translation"] is None  # withdrawn, at once
+    await b.post(f"/messages/{m['id']}/translate", expect=403)
+
+
+async def test_an_older_app_leaves_the_new_choices_alone(signup):
+    u = await signup("Old")
+    await choose(u, second_language="en-IN", auto_translate_text=False, auto_translate_voice=False)
+    got = await choose(u)  # says nothing about them
+    assert (got["second_language"], got["auto_translate_text"], got["auto_translate_voice"]) == ("en-IN", False, False)
+    assert (await choose(u, second_language=None))["second_language"] is None
+    assert (await choose(u, second_language="ta-IN"))["second_language"] is None  # the same as the first
+    await choose(u, second_language="en-IN")
+    await u.patch("/users/me", {"communication_language": "en-IN"})
+    assert (await u.get("/users/me"))["second_language"] is None

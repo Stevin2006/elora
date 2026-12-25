@@ -6,10 +6,10 @@
 
 | Check | Result |
 |---|---|
-| Backend | 165 passed |
+| Backend | 172 passed |
 | Security boundaries on the running stack | 28 passed |
-| Browser | 37 passed |
-| Android screens against the live API | 38 passed |
+| Browser | 38 passed |
+| Android screens against the live API | 39 passed |
 | Shared packages | 34 passed |
 | Types, lint | Clean |
 | Android release build | Built, installed and used on an emulator |
@@ -77,6 +77,8 @@ Invented words between two fictional accounts, with a stock voice as the speaker
 | A 10-second English voice message to Tamil in a copy of the speaker's voice | After 4.5 s. Transcribed again, the audio said the same words. "Paatti" was heard as "Puti" |
 
 Not tried: a real person's voice, how alike the copy sounds to a relative, other languages, and the new Android screens on a phone.
+
+**Two languages with April Voice.** Three computer-spoken lines (English, Tamil, English) went through the real live recognition on one connection. Each was heard in the right language with the right words. Not tried: real people, short answers such as "yes", two similar languages, and mixing languages within a sentence.
 
 ## Friends, 25 December 2026
 

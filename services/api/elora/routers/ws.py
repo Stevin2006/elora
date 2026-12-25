@@ -6,6 +6,7 @@ import logging
 import uuid
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from sqlalchemy import select
 
 from ..april import provider
 from ..april.voice import AprilTalk, ReconnectTalk, RehearsalTalk, VoiceSession
@@ -15,6 +16,7 @@ from ..db import session
 from ..deps import authenticate
 from ..errors import ApiError, not_found
 from ..infra import publish, redis_client
+from ..models import UserProfile
 from ..observability import WS_CONNECTIONS
 from .conversations import advance
 
@@ -143,6 +145,8 @@ async def april_voice(ws: WebSocket):
         await ws.close(4503)
         return
     language = first.get("language") if first.get("language") in provider.SPOKEN else "en-IN"
+    async with session() as db:
+        second = await db.scalar(select(UserProfile.second_language).where(UserProfile.user_id == viewer.id))
     lock = asyncio.Lock()
 
     async def send_json(data: dict) -> None:
@@ -154,7 +158,7 @@ async def april_voice(ws: WebSocket):
             await ws.send_bytes(data)
 
     try:
-        voice = VoiceSession(viewer.id, language, send_json, send_bytes, await _talk(viewer.id, first))
+        voice = VoiceSession(viewer.id, language, send_json, send_bytes, await _talk(viewer.id, first), second)
         await voice.open()
     except ApiError as exc:
         await send_json({"type": "error", "code": exc.code, "message": exc.message})

@@ -157,6 +157,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `POST` | `/api/v1/conversations/{conversation_id}/read` | Mark Read |  | `Ok` |
 | `PATCH` | `/api/v1/messages/{message_id}` | Edit | `EditIn` | `MessageView` |
 | `DELETE` | `/api/v1/messages/{message_id}` | Delete Message |  | `Ok` |
+| `POST` | `/api/v1/messages/{message_id}/translate` | Translates one message for the person asking, whether or not they have messages translated by themselves. |  | `MessageView` |
 | `PUT` | `/api/v1/messages/{message_id}/reaction` | React | `ReactionIn` | `Ok` |
 | `PUT` | `/api/v1/messages/{message_id}/pinned` | Pin |  | `Ok` |
 | `PUT` | `/api/v1/messages/{message_id}/vote` | Vote | `VoteIn` | `Ok` |

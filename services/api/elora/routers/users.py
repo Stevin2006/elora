@@ -35,6 +35,7 @@ from ..models import (
     Reminder,
     Report,
     Story,
+    TranslationRequest,
     User,
     UserBlock,
     UserDevice,
@@ -62,6 +63,7 @@ class MeView(Model):
     avatar_url: str | None
     preferred_language: Language = Field(description="Menus and buttons")
     communication_language: SpokenLanguage = Field(description="April, and what chats are translated into")
+    second_language: SpokenLanguage | None = Field(description="April Voice understands and speaks this one too")
     languages_chosen: bool
     time_zone: str
     onboarded: bool
@@ -92,9 +94,15 @@ class LanguagesIn(Model):
     communication_language: SpokenLanguage
     translate_messages: bool = Field(description="My messages may be translated for relatives who use another language")
     translate_voice: bool = Field(description="Translated voice messages may use an AI copy of my voice")
+    # Left as they are when missing, so an older app can't switch them.
+    second_language: SpokenLanguage | None = Field(None, description="A second language for talking with April. Null for none")
+    auto_translate_text: bool | None = Field(None, description="Translate what others write to me without my asking")
+    auto_translate_voice: bool | None = Field(None, description="Translate others' voice messages without my asking")
 
 
 class LanguagesView(LanguagesIn):
+    auto_translate_text: bool
+    auto_translate_voice: bool
     available: bool = Field(description="This server can translate")
     voice_available: bool = Field(description="This person may switch on translate_voice")
 
@@ -141,7 +149,7 @@ async def me_view(db: DB, user_id: uuid.UUID) -> MeView:
                   display_name=p.display_name, username=p.username, bio=p.bio, gender=person.gender if person else "UNSPECIFIED",
                   birth_date=u.birth_date, avatar_url=presign_get(media.thumb_key or media.object_key) if media else None,
                   preferred_language=p.preferred_language, communication_language=p.communication_language,
-                  languages_chosen=p.languages_chosen, time_zone=p.time_zone, onboarded=p.onboarded,
+                  second_language=p.second_language, languages_chosen=p.languages_chosen, time_zone=p.time_zone, onboarded=p.onboarded,
                   is_minor=is_minor(u.birth_date))
 
 
@@ -172,6 +180,8 @@ async def patch_me(body: ProfilePatch, me: Me, db: DB):
         except IntegrityError as exc:  # taken a moment ago
             raise conflict("Someone already uses that username. Try another.", "username_taken") from exc
     if "communication_language" in data:
+        await db.execute(update(UserProfile).where(UserProfile.user_id == me.id, UserProfile.second_language ==
+                                                   data["communication_language"]).values(second_language=None))
         await enqueue(db, "messages.translate_recent", {"user_id": me.id})
     await db.commit()
     if "preferred_language" in data or "communication_language" in data:
@@ -183,6 +193,8 @@ async def _languages(db: DB, me: uuid.UUID) -> LanguagesView:
     p, user = await db.get(UserProfile, me), await db.get(User, me)
     return LanguagesView(
         preferred_language=p.preferred_language, communication_language=p.communication_language,
+        second_language=p.second_language, auto_translate_text=p.auto_translate_text,
+        auto_translate_voice=p.auto_translate_voice,
         translate_messages=await active(db, me, "CHAT_TRANSLATION") is not None,
         translate_voice=await active(db, me, "VOICE_TRANSLATION") is not None,
         available=provider.enabled(), voice_available=provider.cloner() is not None and not is_minor(user.birth_date))
@@ -201,7 +213,20 @@ async def put_languages(body: LanguagesIn, me: Me, db: DB):
         raise forbidden("Your voice can't be used for this. It needs a voice service on this server, and an adult")
     wanted = {"CHAT_TRANSLATION": body.translate_messages,
               "VOICE_TRANSLATION": body.translate_messages and body.translate_voice}
+    mine = {"preferred_language": body.preferred_language, "communication_language": body.communication_language,
+            "second_language": body.second_language if "second_language" in body.model_fields_set else now_.second_language}
+    if mine["second_language"] == body.communication_language:
+        mine["second_language"] = None
     changed = body.communication_language != now_.communication_language
+    for key in ("auto_translate_text", "auto_translate_voice"):
+        if (on := getattr(body, key)) is not None:
+            mine[key] = on
+            changed = changed or on and not getattr(now_, key)
+            if on:  # single requests have done their job; switching it off again starts afresh
+                voice = Message.kind == "VOICE"
+                await db.execute(delete(TranslationRequest).where(
+                    TranslationRequest.user_id == me.id, TranslationRequest.message_id == Message.id,
+                    voice if key == "auto_translate_voice" else ~voice))
     for scope, on in wanted.items():
         have = await active(db, me.id, scope)
         if on and not have:
@@ -212,8 +237,7 @@ async def put_languages(body: LanguagesIn, me: Me, db: DB):
         elif have and not on:
             await revoke(db, have, me.id)
     await db.execute(update(UserProfile).where(UserProfile.user_id == me.id).values(
-        preferred_language=body.preferred_language, communication_language=body.communication_language,
-        languages_chosen=True))
+        **mine, languages_chosen=True))
     if changed:
         await enqueue(db, "messages.translate_recent", {"user_id": me.id})
     await db.commit()

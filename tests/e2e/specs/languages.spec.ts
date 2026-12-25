@@ -10,6 +10,21 @@ test("a relative's Tamil is shown in English, with the original one press away",
   await p.getByRole("button", { name: "Show translation" }).first().click(); await expect(english).toBeVisible();
   await ctx.close();
 });
+test("with automatic translation off, one message is translated from its menu", async ({ browser }) => {
+  const ctx = await signedIn(browser, "karthik"), p = await ctx.newPage(), english = p.getByText("Yes, the house with the veranda is good. Thatha will like it.");
+  const token = ((await (await ctx.request.post("/session/refresh", { headers: { origin: process.env.E2E_BASE_URL ?? "http://localhost:3000" } })).json()) as { access_token: string }).access_token;
+  const url = `${process.env.E2E_API_URL ?? "http://localhost:8000"}/api/v1/users/me/languages`, headers = { Authorization: `Bearer ${token}` }, now = await (await ctx.request.get(url, { headers })).json();
+  const auto = async (on: boolean) => expect((await ctx.request.put(url, { headers, data: { preferred_language: now.preferred_language, communication_language: now.communication_language, translate_messages: now.translate_messages, translate_voice: now.translate_voice, auto_translate_text: on } })).ok()).toBe(true);
+  await auto(false);
+  try {
+    await p.goto("/messages"); await settle(p);
+    await p.locator("a[href^='/messages/']").filter({ hasText: "Iyer Family" }).first().click();
+    const tamil = p.locator("div[id^=m]").filter({ hasText: "வராண்டா உள்ள வீடு நல்லது" }); await expect(tamil).toBeVisible(); await expect(english).toHaveCount(0);
+    await tamil.hover(); await tamil.getByRole("button", { name: "Message options" }).click(); await p.getByRole("menuitem", { name: "Translate" }).click();
+    await expect(english).toBeVisible(); await p.reload(); await expect(english).toBeVisible();
+  } finally { await auto(true); }
+  await ctx.close();
+});
 test("app language and communication language are chosen separately", async ({ browser }) => {
   const ctx = await signedIn(browser, "rajeev"), p = await ctx.newPage(), talk = () => p.locator("form select").nth(1), app = () => p.locator("form select").first();
   await p.goto("/settings?view=language"); await settle(p);
