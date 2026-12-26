@@ -11,6 +11,21 @@ test("a rehearsal offers to ask for the partner's voice, then waits for the answ
   await expect(page.getByText("Waiting for Ananya's answer")).toBeVisible(); expect(asked).toBe(1);
   state = "READY"; await page.reload(); await expect(page.getByRole("switch", { name: "Hear it in Ananya's voice" })).toBeChecked(); await expect(page.getByText(/Ananya can stop it at any time/)).toBeVisible();
 });
+test("the sentence to read aloud is in the language used with April, and can be changed", async ({ browser }) => {
+  const page = await (await signedIn(browser, "karthik")).newPage(), asked: string[] = [], id = "22222222-2222-4222-8222-222222222222";
+  await page.route("**/api/v1/users/me", async (r) => { const res = await r.fetch(); return r.fulfill({ response: res, json: { ...(await res.json()), preferred_language: "en-IN", communication_language: "ta-IN" } }); });
+  await page.route(/\/conversations\/[^/]+\/messages/, async (r) => {
+    if (r.request().method() !== "GET") return r.fallback();
+    const res = await r.fetch(), body = await res.json(), last = body.items.reduce((x: { seq: number }, y: { seq: number }) => (y.seq > x.seq ? y : x)), theirs = body.items.find((m: { mine: boolean }) => !m.mine);
+    return r.fulfill({ response: res, json: { ...body, items: body.items.map((m: { seq: number }) => (m.seq === last.seq ? { ...last, kind: "REHEARSAL", mine: false, sender: theirs?.sender ?? last.sender, data: { consent_id: id, status: "PENDING", expires_at: "2027-03-25T10:00:00Z" } } : m)) } });
+  });
+  await page.route("**/rehearsal-voice/*/phrase", (r) => { const { language } = r.request().postDataJSON() as { language: string }; asked.push(language); return r.fulfill({ json: { language, text: `Sentence in ${language}`, expires_at: new Date(Date.now() + 300_000).toISOString() } }); });
+  await page.goto("/messages"); await settle(page); await page.getByRole("link", { name: /Ananya/ }).first().click();
+  await page.getByRole("button", { name: "See what this means" }).click(); const pick = page.getByLabel("Language to read in");
+  await expect(pick).toHaveValue("ta-IN"); await expect(page.getByText(/90 நாள்ல இது முடிஞ்சிடும்/)).toBeVisible(); // explained in it too
+  await page.getByRole("button", { name: "Continue to the sentence" }).click(); await expect(page.getByText("Sentence in ta-IN")).toBeVisible();
+  await pick.selectOption("te-IN"); await expect(page.getByText("Sentence in te-IN")).toBeVisible(); expect(asked).toEqual(["ta-IN", "te-IN"]);
+});
 test("the switch for writing down calls is remembered, and is nobody else's", async ({ browser }) => {
   const ctx = await signedIn(browser, "karthik"), page = await ctx.newPage(), name = "Write down my calls here for April";
   const open = async (p: typeof page, who: RegExp) => { await p.goto("/messages"); await settle(p); await p.getByRole("link", { name: who }).first().click(); await p.getByRole("button", { name: "Chat details" }).click(); };

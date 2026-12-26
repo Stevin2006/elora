@@ -92,6 +92,29 @@ async def test_only_a_fresh_reading_of_the_right_sentence_counts(family, stub):
     assert first["text"] != second["text"]
 
 
+async def test_the_sentence_is_in_the_language_they_use_with_april_or_choose_now(family, stub):
+    import string
+    from typing import get_args
+
+    from elora.routers.rehearsal_voice import PHRASE
+    from elora.views import SpokenLanguage
+    assert set(PHRASE) == set(get_args(SpokenLanguage))
+    for text in PHRASE.values():
+        assert sorted(f for _, f, _, _ in string.Formatter().parse(text) if f) == ["asker", "code", "days", "owner"]
+    _, (a, b) = await family("Asha", "Bala")
+    await b.patch("/users/me", {"preferred_language": "en-IN", "communication_language": "te-IN"})
+    consent, _ = await ask(a, b)
+    first = await b.post(f"/rehearsal-voice/{consent}/phrase")  # as an older app asks, with no body
+    assert first["language"] == "te-IN" and "నా నంబర్" in first["text"]
+    await b.post(f"/rehearsal-voice/{consent}/phrase", {"language": "fr-FR"}, expect=422)
+    p = await b.post(f"/rehearsal-voice/{consent}/phrase", {"language": "ta-IN"})
+    assert p["language"] == "ta-IN" and "என் எண்" in p["text"]
+    stub.transcripts = [p["text"]]
+    await b.post(f"/rehearsal-voice/{consent}/accept",
+                 {"media_id": await b.upload(spoken(), "audio/wav"), "i_consent": True})
+    assert (await a.get(f"/rehearsal-voice/{b.person}"))["state"] == "READY"
+
+
 async def test_no_means_no_and_a_deleted_question_closes(family, stub):
     _, (a, b, c) = await family("Asha", "Bala", "Chitra")
     consent, _ = await ask(a, b)

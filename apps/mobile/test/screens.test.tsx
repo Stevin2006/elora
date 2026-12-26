@@ -78,6 +78,27 @@ test("a chat has its own switches for automatic translation", async () => {
     expect((await ok(api.GET("/api/v1/conversations/{conversation_id}", at))).my_auto_translate_text).toBe(false);
   } finally { await ok(api.PATCH("/api/v1/conversations/{conversation_id}/settings", { ...at, body: { auto_translate_text: true } })); }
 });
+test("the sentence that shares a voice is in the language used with April, and can be changed", async () => {
+  const get = api.GET.bind(api) as (...a: unknown[]) => Promise<{ data?: unknown }>, post = api.POST.bind(api) as (...a: unknown[]) => Promise<unknown>, asked: string[] = [];
+  jest.spyOn(api, "GET").mockImplementation((async (path: string, ...rest: unknown[]) => {
+    const res = await get(path, ...rest);
+    if (path === "/api/v1/users/me") return { ...res, data: { ...(res.data as object), preferred_language: "en-IN", communication_language: "ta-IN" } };
+    if (path !== "/api/v1/conversations/{conversation_id}/messages") return res;
+    const page = res.data as { items: { seq: number; mine: boolean }[] }, top = Math.max(...page.items.map((m) => m.seq));
+    return { ...res, data: { ...page, items: page.items.map((m) => (m.seq === top ? { ...m, kind: "REHEARSAL", mine: false, data: { consent_id: "22222222-2222-4222-8222-222222222222", status: "PENDING", expires_at: "2027-03-25T10:00:00Z" } } : m)) } };
+  }) as never);
+  jest.spyOn(api, "POST").mockImplementation((async (path: string, o: { body?: { language: string } }) => {
+    if (!path.endsWith("/phrase")) return post(path, o);
+    asked.push(o.body!.language); return { data: { language: o.body!.language, text: `Sentence in ${o.body!.language}`, expires_at: new Date().toISOString() }, response: new Response() };
+  }) as never);
+  await open("/messages/:kamala");
+  await act(async () => { fireEvent.press(await until(() => screen.getByText("See what this means"))); });
+  await until(() => screen.getByLabelText("Language to read in: தமிழ்")); await see(/90 நாள்ல இது முடிஞ்சிடும்/);
+  await act(async () => { fireEvent.press(screen.getByText("Continue to the sentence")); }); await see("Sentence in ta-IN");
+  await act(async () => { fireEvent.press(screen.getByLabelText("Language to read in: தமிழ்")); });
+  await act(async () => { fireEvent.press(await until(() => screen.getByText("తెలుగు"))); }); await see("Sentence in te-IN");
+  expect(asked).toEqual(["ta-IN", "te-IN"]);
+});
 test("a friend request can be accepted and the friendship ended", async () => {
   await open("/friends"); await see("Joel D'Souza");
   await act(async () => { fireEvent.press(screen.getByText("Accept")); });

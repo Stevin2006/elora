@@ -28,7 +28,7 @@ from ..messaging import direct_conversation, post_message
 from ..models import ConsentRecord, MediaAsset, Message, User, UserProfile
 from ..notify import notify
 from ..security import decrypt, encrypt, now
-from ..views import Model, Ok
+from ..views import Model, Ok, SpokenLanguage
 from .users import is_minor
 from .voice_profiles import spoken_match
 
@@ -45,6 +45,20 @@ PHRASE = {
              "ശബ്ദത്തിന്റെ AI പകർപ്പ് {days} ദിവസത്തേക്ക് കേൾക്കാം. ഇത് എപ്പോൾ വേണമെങ്കിലും നിർത്താമെന്ന് എനിക്കറിയാം.",
     "hi-IN": "मेरा नंबर {code} है। मैं {owner} हूँ। मुझसे बात करने से पहले एलोरा में अभ्यास करते समय, {asker} मेरी आवाज़ की AI "
              "कॉपी {days} दिनों तक सुन सकते हैं। मुझे पता है कि मैं इसे कभी भी बंद कर सकती या सकता हूँ।",
+    "te-IN": "నా నంబర్ {code}. నేను {owner}. నాతో మాట్లాడే ముందు ఎలోరాలో రిహార్సల్ చేసేటప్పుడు, {asker} నా గొంతు AI కాపీని "
+             "{days} రోజుల పాటు వినవచ్చు. దీన్ని నేను ఎప్పుడైనా ఆపేయవచ్చని నాకు తెలుసు.",
+    "kn-IN": "ನನ್ನ ನಂಬರ್ {code}. ನಾನು {owner}. ನನ್ನ ಜೊತೆ ಮಾತಾಡೋ ಮುಂಚೆ ಎಲೋರಾದಲ್ಲಿ ಅಭ್ಯಾಸ ಮಾಡುವಾಗ, {asker} ನನ್ನ ಧ್ವನಿಯ AI "
+             "ಕಾಪಿಯನ್ನು {days} ದಿನಗಳವರೆಗೆ ಕೇಳಬಹುದು. ಇದನ್ನು ನಾನು ಯಾವಾಗ ಬೇಕಾದರೂ ನಿಲ್ಲಿಸಬಹುದು ಅಂತ ನನಗೆ ಗೊತ್ತು.",
+    "mr-IN": "माझा नंबर {code} आहे. मी {owner}. माझ्याशी बोलण्याआधी एलोरामध्ये सराव करताना, {asker} माझ्या आवाजाची AI कॉपी "
+             "{days} दिवस ऐकू शकतात. मला हे कधीही थांबवता येतं, हे मला माहीत आहे.",
+    "gu-IN": "મારો નંબર {code} છે. હું {owner} છું. મારી સાથે વાત કરતા પહેલાં એલોરામાં પ્રેક્ટિસ કરતી વખતે, {asker} મારા અવાજની "
+             "AI કૉપી {days} દિવસ સુધી સાંભળી શકે છે. હું આ ગમે ત્યારે બંધ કરી શકું છું, એ મને ખબર છે.",
+    "bn-IN": "আমার নম্বর {code}। আমি {owner}। আমার সঙ্গে কথা বলার আগে এলোরায় অভ্যাস করার সময়, {asker} আমার গলার AI কপি "
+             "{days} দিন পর্যন্ত শুনতে পারবেন। আমি জানি, আমি এটা যে কোনো সময় বন্ধ করতে পারি।",
+    "pa-IN": "ਮੇਰਾ ਨੰਬਰ {code} ਹੈ। ਮੈਂ {owner} ਹਾਂ। ਮੇਰੇ ਨਾਲ ਗੱਲ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਏਲੋਰਾ ਵਿੱਚ ਅਭਿਆਸ ਕਰਦੇ ਸਮੇਂ, {asker} ਮੇਰੀ ਆਵਾਜ਼ ਦੀ "
+             "AI ਕਾਪੀ {days} ਦਿਨਾਂ ਤੱਕ ਸੁਣ ਸਕਦੇ ਹਨ। ਮੈਨੂੰ ਪਤਾ ਹੈ ਕਿ ਮੈਂ ਇਹ ਕਦੇ ਵੀ ਬੰਦ ਕਰਵਾ ਸਕਦੀ ਜਾਂ ਸਕਦਾ ਹਾਂ।",
+    "od-IN": "ମୋ ନମ୍ବର {code}। ମୁଁ {owner}। ମୋ ସହିତ କଥା ହେବା ଆଗରୁ ଏଲୋରାରେ ଅଭ୍ୟାସ କଲାବେଳେ, {asker} ମୋ ସ୍ୱରର AI କପି {days} ଦିନ "
+             "ପର୍ଯ୍ୟନ୍ତ ଶୁଣିପାରିବେ। ମୁଁ ଏହାକୁ ଯେକୌଣସି ସମୟରେ ବନ୍ଦ କରିପାରିବି ବୋଲି ମୋତେ ଜଣା।",
 }
 
 
@@ -52,6 +66,10 @@ class VoiceState(Model):
     state: Literal["UNAVAILABLE", "NONE", "ASKED", "DECLINED", "READY"]
     expires_at: datetime | None = Field(None, description="When the permission or the open request ends")
     conversation_id: uuid.UUID | None = Field(None, description="The chat the request was sent in")
+
+
+class PhraseIn(Model):
+    language: SpokenLanguage | None = Field(None, description="Empty: the language they use with April")
 
 
 class PhraseOut(Model):
@@ -174,9 +192,9 @@ async def changed(db: AsyncSession, c: ConsentRecord) -> None:
 
 
 @router.post("/rehearsal-voice/{consent_id}/phrase", response_model=PhraseOut)
-async def phrase(consent_id: uuid.UUID, me: Me, db: DB):
+async def phrase(consent_id: uuid.UUID, me: Me, db: DB, body: PhraseIn | None = None):
     """The sentence that is the permission. A new one each time, so an earlier recording can't be used."""
-    await rate_limit(f"rehearsal-phrase:{me.id}", 15, 3600)
+    await rate_limit(f"rehearsal-phrase:{me.id}", 30, 3600)
     c = await _mine(db, consent_id, me.id)
     if is_minor((await db.get(User, me.id)).birth_date):
         raise forbidden("Copying a voice isn't available for people under 18")
@@ -185,7 +203,8 @@ async def phrase(consent_id: uuid.UUID, me: Me, db: DB):
     asker = c.recipient_ids[0]
     if asker not in people or not await can_contact(db, me.id, asker):
         raise not_found("Request")
-    lang, code = people[me.id].preferred_language, f"{secrets.randbelow(9000) + 1000}"
+    lang = (body and body.language) or people[me.id].communication_language
+    code = f"{secrets.randbelow(9000) + 1000}"
     c.challenge_text = PHRASE[lang].format(code=code, owner=people[me.id].display_name,
                                            asker=people[asker].display_name, days=DAYS)
     c.challenge_nonce, c.challenge_expires_at = code, now() + timedelta(minutes=MINUTES)
