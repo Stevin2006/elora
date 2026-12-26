@@ -58,7 +58,7 @@ Every one-to-one chat has Rehearse. The partner is simulated and labelled on eve
 
 <details><summary><b>6. Keep the stories</b></summary><br>
 
-Record a grandparent or write it down. Stories are transcribed, translated and kept with the teller's name.
+Record a grandparent, write it down, or photograph the page: a recipe card, a letter, a diary. Elora types out the words, translates them and keeps them with the teller's name, next to the original.
 
 <img src="docs/screenshots/stories.webp" alt="Family stories, including a recipe in Tamil" width="820">
 </details>
@@ -72,7 +72,7 @@ Record a grandparent or write it down. Stories are transcribed, translated and k
 
 | Together | Family | April | Memory |
 |---|---|---|---|
-| Feed with photos, video, voice notes and polls | Tree across several families | Questions with sources | Recorded and written stories |
+| Feed with photos, video, voice notes and polls | Tree across several families | Questions with sources | Stories recorded, written or read from handwritten pages |
 | Direct, family and group chats, live | Exact kinship in four languages | Things to ask before a call | Transcripts and translations |
 | Voice and video calls | Find how any two people are related | Voice conversation you can interrupt | Family timeline |
 | Events, birthdays, reminders | Relatives in other families, if they allow it | Notes from calls, by consent | Voice archive |
@@ -156,7 +156,11 @@ The installable file appears in `apps/mobile/apk`. The phone must be on the same
 | Embeddings | `embeddinggemma-2` | Search by meaning across four languages |
 | Translation | `sarvam-translate:v1` | Stories and chats in the reader's language |
 | Translation of Indian words typed in English letters | `mayura:v1` | Chats in the reader's language |
+| Document AI | `/doc-ai/v1/job/parse` | Reads photographed recipe cards, letters and diaries into stories the family can search and translate |
+| Prism (Decisions API) | `sarvam-prism` | Before April says a chat went badly, Prism gives the odds that it didn't. She speaks up only if both agree, so there are fewer false alarms |
 | Voice cloning | `/voices/clone` with a sample | Translated voice messages in the sender's own voice, if they allow it. No voice is saved |
+
+**Languages.** April, chat translation and her voices work in ten Indian languages and English: Hindi, Tamil, Malayalam, Telugu, Kannada, Bengali, Marathi, Gujarati, Punjabi and Odia. Menus are in English, Tamil, Malayalam and Hindi.
 
 All of it goes through one file, [`provider.py`](services/api/elora/april/provider.py).
 
@@ -225,9 +229,9 @@ flowchart LR
 
 ## Testing
 
-| Check, 25 December 2026 | Result |
+| Check, 26 December 2026 | Result |
 |---|---|
-| Backend | 175 passed |
+| Backend | 205 passed |
 | Security boundaries on the running stack | 28 passed |
 | Browser, with up to three people at once | 38 passed |
 | Android screens against the live API | 39 passed |

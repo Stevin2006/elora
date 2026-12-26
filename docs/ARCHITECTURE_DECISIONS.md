@@ -38,6 +38,8 @@
 | Plans from chats go on the person's own calendar, not the family's | The family calendar shows everything to everyone | Two people who both use April each get their own entry |
 | Writing down calls is a switch in each chat that covers only your own side | Being asked in every call was easily missed. One person can't agree for the other | If only one side is on, April knows half the talk |
 | A quick model fills in a form before April answers | Fixed English rules missed Tamil requests and follow-ups such as "write that to him" | One more request per question |
+| Prism decides whether a chat went badly before April looks for the words that show it | It gives a probability instead of text, was right on ten invented chats in English, Tamil and Hindi, and saves the longer request when a chat is calm | One more request for a tense chat. If Prism is down, April decides alone as before |
+| Photographed pages become a story's text through a job, and the photos stay | Handwriting is misread sometimes, so the original must be there to check against | The words appear a few seconds after saving |
 | Only friends in common are shown, never a full list | A list of someone's friends says a lot about them | None |
 
 ## Changing the design safely

@@ -1,12 +1,12 @@
 # Workflow test report
 
-25 December 2026, on one computer (16 cores) with the demo family. "Browser" means a test that uses the real pages in Chrome with one or more signed-in people. "Real Sarvam" means tried by hand against the paid service that day; the automatic tests use a local stand-in.
+26 December 2026, on one computer (16 cores) with the demo family. "Browser" means a test that uses the real pages in Chrome with one or more signed-in people. "Real Sarvam" means tried by hand against the paid service that day; the automatic tests use a local stand-in.
 
 ## Results
 
 | Check | Result |
 |---|---|
-| Backend | 192 passed |
+| Backend | 205 passed |
 | Security boundaries on the running stack | 28 passed |
 | Browser | 42 passed |
 | Android screens against the live API | 39 passed |
@@ -37,12 +37,13 @@
 | April Voice | Works | Real Sarvam in a browser with recorded speech: answers aloud, stops when interrupted. Not judged with a person speaking |
 | Before-call briefings | Works | Backend, browser |
 | Stories: write, record, play | Works | Browser: one relative writes, another reads. Recording in backend tests |
+| Stories from photographed pages | Partly | Backend. Real Sarvam on an invented Tamil recipe card, tilted and blurred, set in a slanted font: right except the clipped end of one line. Not tried on real handwriting, or on a phone |
 | Story translation | Partly | Backend with the stand-in only |
 | Rehearsal | Works | Browser; real Sarvam in text. Spoken rehearsal only with the stand-in |
 | Asking for a partner's voice, agreeing aloud, hearing it, stopping | Works | Backend. Real Sarvam in a browser with a computer-made voice as the speaker: the copy said the line, and stopping refused the next one. Not tried with a person's voice, or spoken live in that voice |
 | Plans from chats on your own calendar | Works | Backend, browser. Real Sarvam on seven short invented chats in English, Tamil, Malayalam and Hindi |
 | Writing down only your own side of calls | Partly | Backend; browser with two people: both are told, and one press stops it. A real spoken call hasn't been transcribed |
-| April noticing a tense chat | Works | Backend; real Sarvam. Only the person who asked for it is told |
+| April noticing a tense chat | Works | Backend; real Sarvam. Prism's part was right on ten short invented chats in English, Tamil and Hindi. Only the person who asked for it is told |
 | Shared talk with April | Partly | Backend with the stand-in. Not tried by two real people |
 | Alerts and reminders | Works | Browser, backend |
 | Search | Works | Browser, security tests |
