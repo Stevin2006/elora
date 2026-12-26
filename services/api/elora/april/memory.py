@@ -98,6 +98,19 @@ def _event_date(model: date | None, excerpt: str, at: datetime) -> date | None:
     return day
 
 
+def planned_day(said: str, guess: date | None, hour: clock | None, at: datetime) -> date | None:
+    """The day a line said at `at` is about. The model falls back on today when no day was said, so today is believed
+    only if the line says so, or names today's weekday: then it is today, or in a week if that hour has passed."""
+    local = at.astimezone(IST)
+    today = local.date()
+    if not spoken_date(said, today, back=60):
+        guess = named_day(said, today, guess)
+        named = [i for i, pat in enumerate(_DAYS) if re.search(pat, said, re.I)]
+        if guess == today and named == [today.weekday()] and not TODAY.search(said):
+            return today + timedelta(days=7) if _LATER.search(said) or hour and hour <= local.time() else today
+    return _event_date(None if guess == today and not TODAY.search(said) else guess, said, at)
+
+
 def _numbered(owner: uuid.UUID, lines: list[tuple[uuid.UUID, str]], names: dict) -> list[str]:
     return [f"{i}. {'You' if who == owner else names.get(who, 'Someone').split()[0]}: {' '.join(text.split())[:600]}"
             for i, (who, text) in enumerate(lines, 1)]
@@ -125,15 +138,15 @@ async def extract(db: AsyncSession, owner: uuid.UUID, lines: list[tuple[uuid.UUI
             continue
         said = lines[int(n) - 1][1]
         guess, hour = _when(when) if WHEN.search(said) else (None, None)
-        guess = named_day(said, day, guess) if not spoken_date(said, day, back=60) else guess
-        date_ = _event_date(None if guess == day and not TODAY.search(said) else guess, said, at)
+        hour = hour if HOUR.search(said) else None
+        date_ = planned_day(said, guess, hour, at)
         if tense and not date_ and kind != "COMMITMENT":
             continue
         if any(m["line"] == n and m["event_date"] == date_ for m in found):
             continue  # the same line told twice
         found.append({"line": n, "type": kind, "content": note, "excerpt": " ".join(said.split()), "confidence": 0.8,
                       "importance": WEIGHT.get(kind, 0.6), "event_date": date_,
-                      "event_time": hour if date_ and HOUR.search(said) else None})
+                      "event_time": hour if date_ else None})
     for m in found:  # an outing and the promise to come to it are one thing on the calendar
         same = next((e for e in found if e["type"] == "EVENT" and e["event_date"] == m["event_date"]), None)
         if m["type"] == "COMMITMENT" and m["event_date"] and same:

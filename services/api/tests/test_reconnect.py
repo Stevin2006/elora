@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from elora import db, jobs
 from elora.april import reconnect, voice
+from elora.april.memory import IST
 from elora.security import now
 
 from .conftest import PASSWORD, dm, drain, say, sql
@@ -99,8 +100,9 @@ async def test_model_reads_other_languages_and_must_quote_real_words(family, stu
 async def test_settled_chat_puts_plans_on_a_private_calendar(family, stub):
     fam, (a, b) = await family("Asha", "Bala")
     conv = await chat(a, b, a, b, checkins=False)
-    day = str((now() + timedelta(days=9)).date())
-    for u, t in ((a, "Shall we meet?"), (b, "Lunch at my place next Sunday"), (a, "Yes, I'll bring payasam")):
+    day = (now().astimezone(IST) + timedelta(days=9)).date()
+    lunch, day = f"Lunch at my place next {day:%A}", str(day)
+    for u, t in ((a, "Shall we meet?"), (b, lunch), (a, "Yes, I'll bring payasam")):
         await say(u, conv, t)
     calm = "They get along.\nKIND: CALM\nQUOTE: none"
     stub.replies = [calm, f"2 | EVENT | {day} 13:00 | Lunch at Bala's place\n9 | EVENT | {day} | A line nobody wrote", calm, "NONE"]
@@ -230,8 +232,8 @@ async def test_a_plan_in_a_group_reaches_only_those_who_switched_april_on(family
     group = (await a.post("/conversations/groups", {"title": "Trip", "family_id": fam["id"], "member_ids": [b.id, c.id]}))["id"]
     for u in (a, b):
         await u.patch(f"/conversations/{group}/settings", {"ai_consent": True})
-    day = str((now() + timedelta(days=5)).date())
-    await say(b, group, "We leave for Munnar at 6 on Saturday morning")  # one line is enough when it is a plan
+    day = (now().astimezone(IST) + timedelta(days=5)).date()
+    await say(b, group, f"We leave for Munnar at 6 on {day:%A} morning")  # one line is enough when it is a plan
     stub.replies = [f"1 | EVENT | {day} 06:00 | You leave for Munnar"] * 2
     await settle(group)
     got = [[(i["text"], i["time"]) for i in await u.get("/events/suggestions")] for u in (a, b, c)]
