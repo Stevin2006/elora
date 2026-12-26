@@ -2,7 +2,8 @@
 
 <h1 align="center">Elora</h1>
 <p align="center"><b>Closer hearts. Timeless bonds.</b><br>A private place for one family, across homes, cities and languages. Built for "Call Family More".</p>
-<p align="center"><a href="https://github.com/Stevin2006/elora/releases/download/android/elora.apk"><b>Download for Android</b></a> · <a href="https://elora.jerrycomputers.com"><b>Open on the web</b></a></p>
+<p align="center"><a href="https://elora.jerrycomputers.com/welcome"><b>Try the demo</b></a> · <a href="https://github.com/Stevin2006/elora/releases/download/android/elora.apk"><b>Download for Android</b></a></p>
+<p align="center">No account needed: open the link and press <b>Try the demo</b>. You get your own copy of an invented family for a day.</p>
 <p align="center"><a href="#the-problem">Problem</a> · <a href="#a-walk-through-elora">Walk through</a> · <a href="#get-the-app">Get the app</a> · <a href="#start-it-yourself">Start</a> · <a href="#april-and-sarvam-ai">April and Sarvam</a> · <a href="#privacy-and-consent">Privacy</a> · <a href="#how-its-built">Architecture</a> · <a href="#testing">Testing</a> · <a href="docs/HACKATHON_DEMO.md">Demo and pitch</a> · <a href="docs/KNOWN_LIMITATIONS.md">Limits</a></p>
 
 ## The problem
@@ -86,11 +87,13 @@ Record a grandparent, write it down, or photograph the page: a recipe card, a le
 
 ## Get the app
 
+**Just looking?** Open [elora.jerrycomputers.com](https://elora.jerrycomputers.com/welcome) and press **Try the demo**. You step in as Ananya, with four things to try on her home page. Nobody else sees your copy, and nobody answers calls or messages in it.
+
 **Android 8 or newer:** [download elora.apk](https://github.com/Stevin2006/elora/releases/download/android/elora.apk) and open it. Android asks once to allow installing from your browser; Play Protect may warn, because Elora isn't in the Play Store. To update, download it again and install over the old one.
 
 **iPhone or computer:** open [elora.jerrycomputers.com](https://elora.jerrycomputers.com).
 
-You need an email address to sign up. The app connects to `api.elora.jerrycomputers.com`, a small server for a family test.
+For your own family, you need an email address to sign up. The app connects to `api.elora.jerrycomputers.com`, a small server for a family test.
 
 GitHub builds the app again whenever its code changes on `main`: [![Android app](https://github.com/Stevin2006/elora/actions/workflows/android.yml/badge.svg)](https://github.com/Stevin2006/elora/actions/workflows/android.yml)
 
