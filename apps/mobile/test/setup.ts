@@ -11,7 +11,7 @@ jest.mock("@livekit/react-native", () => ({ registerGlobals: () => undefined, Au
 jest.mock("react-native-audio-api", () => ({ AudioContext: class {} }));
 jest.mock("react-native-keyboard-controller", () => require("react-native-keyboard-controller/jest"));
 jest.mock("expo-video", () => ({ useVideoPlayer: () => ({}), VideoView: () => null }));
-jest.mock("@/lib/push", () => ({ registerPush: async () => null, onPushTap: () => () => undefined }));
+jest.mock("@/lib/push", () => ({ nowOpen: () => undefined, registerPush: async () => null, onPushTap: () => () => undefined }));
 jest.mock("@react-native-community/datetimepicker", () => ({ __esModule: true, default: () => null }));
 jest.mock("expo-notifications", () => ({ getPermissionsAsync: async () => ({ granted: false, canAskAgain: false }), requestPermissionsAsync: async () => ({ granted: false }) }));
 jest.mock("@livekit/react-native-webrtc", () => ({ mediaDevices: {}, permissions: {} }));

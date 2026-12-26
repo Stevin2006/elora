@@ -5,7 +5,7 @@ import { AnekMalayalam_400Regular, AnekMalayalam_500Medium, AnekMalayalam_600Sem
 import { AnekTamil_400Regular, AnekTamil_500Medium, AnekTamil_600SemiBold, AnekTamil_700Bold } from "@expo-google-fonts/anek-tamil";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
-import { Stack, useRouter } from "expo-router";
+import { Stack, usePathname, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
@@ -20,7 +20,7 @@ import { loadTheme, Toaster, useC } from "@/components/ui";
 import { useCall } from "@/lib/call";
 import { queries, useMe } from "@/lib/data";
 import { startLive } from "@/lib/live";
-import { onPushTap, registerPush } from "@/lib/push";
+import { nowOpen, onPushTap, registerPush } from "@/lib/push";
 import { restore, useSession } from "@/lib/session";
 
 void SplashScreen.preventAutoHideAsync();
@@ -46,7 +46,8 @@ function Shell() {
     {signedIn && <Signed />}<Toaster /></>;
 }
 function Signed() {
-  const me = useMe().data, router = useRouter(), id = me?.id;
+  const me = useMe().data, router = useRouter(), id = me?.id, path = usePathname();
+  useEffect(() => nowOpen(path), [path]);
   useEffect(() => (id ? startLive(id) : undefined), [id]);
   useEffect(() => { if (me && !me.onboarded) router.replace("/onboarding"); }, [me, router]);
   useEffect(() => { if (!id) return; void registerPush().catch(() => null); return onPushTap((l) => router.push(go(l))); }, [id, router]);

@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     # No bundled verifier exists yet. "dev_mock" accepts any speaker and is refused outside development.
     speaker_verification_provider: str = "disabled"
 
+    firebase_service_account: str = ""  # the JSON file from Firebase, in base64; empty means no push to phones
+    firebase_url: str = "https://fcm.googleapis.com"
+
     otp_provider: str = "console"
     smtp_host: str = ""
     smtp_port: int = 587

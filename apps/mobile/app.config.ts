@@ -8,7 +8,7 @@ const firebase = process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json";
 export default {
   name: "Elora", slug: "elora", scheme: "elora", version: "0.1.0", orientation: "portrait", userInterfaceStyle: "automatic",
   icon: "./assets/icon.png", platforms: ["android"],
-  extra: { eas: { projectId: process.env.EXPO_PROJECT_ID } },
+  extra: { push: existsSync(firebase) },
   android: {
     package: "app.elora.family",
     versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1), // phones refuse an update with a lower number

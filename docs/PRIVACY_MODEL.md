@@ -61,7 +61,7 @@ Settings has an export of your data and account deletion. April's memories can e
 | Service | Receives | When |
 |---|---|---|
 | Sarvam AI | Questions, allowed evidence, audio to transcribe, text to speak | Only with a key set |
-| Expo push, then Google | Sender's name and "Sent you a message"; reminder text | Only if a phone registered for push |
+| Google (Firebase) | Sender's name and "Sent you a message", who is calling, reminder text | Only with Firebase set up, for phones that allowed notifications, until they sign out |
 | Your mail server | Sign-in codes | With SMTP set up |
 
 ## Children

@@ -120,6 +120,7 @@ class UserDevice(Base):
     user_id: Mapped[uuid.UUID] = fk("users.id")
     platform: Mapped[str] = s(20)
     push_token: Mapped[str] = mapped_column(String(400), unique=True)
+    session_id: Mapped[uuid.UUID | None] = fk("auth_sessions.id", null=True)  # signing out silences the phone
     created_at: Mapped[datetime] = now_col()
 
 

@@ -2,6 +2,7 @@
 import re
 import time
 import uuid
+from datetime import timedelta
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -72,7 +73,8 @@ async def post_message(db: AsyncSession, conv: Conversation, sender: uuid.UUID |
         name = await db.scalar(select(UserProfile.display_name).where(UserProfile.user_id == sender))
         await enqueue(db, "push.message", {
             "user_ids": [m.user_id for m in members if m.user_id != sender and not m.muted],
-            "title": name if conv.type == "DIRECT" else f"{name} · {conv.title}", "conversation_id": conv.id})
+            "title": name if conv.type == "DIRECT" else f"{name} · {conv.title}", "conversation_id": conv.id,
+            "seq": seq}, at=now() + timedelta(seconds=2))
     if written:
         await translation.queue(db, msg)
         if conv.type != "DIRECT" and conv.april_enabled and sender and APRIL_MENTION.search(body):

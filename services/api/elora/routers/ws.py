@@ -25,10 +25,14 @@ log = logging.getLogger("elora.ws")
 PRESENCE_TTL = 45
 
 
+def known_origin(origin: str | None, host: str | None) -> bool:
+    """The website, or the address that was called: Android names that one as its origin, and it isn't the website's."""
+    return not origin or origin == get_settings().web_origin or (bool(host) and origin == f"https://{host}")
+
+
 async def ws_authenticate(ws: WebSocket):
     """The token travels in the first frame, never in the URL where proxies would log it."""
-    origin = ws.headers.get("origin")
-    if origin and origin != get_settings().web_origin and not get_settings().is_dev:
+    if not get_settings().is_dev and not known_origin(ws.headers.get("origin"), ws.headers.get("host")):
         await ws.close(4403)
         return None
     await ws.accept()
@@ -186,5 +190,5 @@ async def april_voice(ws: WebSocket):
         await voice.close()
         listening.cancel()
         await asyncio.gather(listening, return_exceptions=True)
-        with contextlib.suppress(RuntimeError):
+        with contextlib.suppress(RuntimeError, WebSocketDisconnect):  # they may have left already
             await ws.close()

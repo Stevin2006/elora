@@ -305,10 +305,10 @@ async def report(body: ReportIn, me: Me, db: DB):
 
 
 @router.post("/users/me/devices", response_model=Ok, status_code=201)
-async def register_device(body: DeviceIn, me: Me, db: DB):
+async def register_device(body: DeviceIn, me: OwnAccount, db: DB):
     # A token identifies one install; if someone else signs in on it, it moves to them.
     await db.execute(delete(UserDevice).where(UserDevice.push_token == body.push_token))
-    db.add(UserDevice(user_id=me.id, **body.model_dump()))
+    db.add(UserDevice(user_id=me.id, session_id=me.session_id, **body.model_dump()))
     await db.commit()
     return Ok()
 

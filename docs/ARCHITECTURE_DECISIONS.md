@@ -44,6 +44,7 @@
 | Each person who tries the demo gets a private copy of the invented family, deleted after a day | A shared demo account would let strangers read each other's messages and spoil it for the next one. A copy is ordinary data behind the ordinary rules, so nothing in the app is faked | About 20 accounts and 3 MB of drawings per visitor until they are deleted |
 | Copies of the demo reuse the meaning vectors of equal texts | Only the first copy costs requests to Sarvam | A lookup by text hash when a copy is made |
 | Only friends in common are shown, never a full list | A list of someone's friends says a lot about them | None |
+| The server sends phone notifications to Firebase itself, not through Expo | One account to make instead of two, and one company fewer sees who writes to whom | We handle Google's sign-in and dead addresses ourselves |
 
 ## Changing the design safely
 
