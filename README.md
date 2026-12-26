@@ -235,7 +235,7 @@ flowchart LR
 
 | Check, 26 December 2026 | Result |
 |---|---|
-| Backend | 205 passed |
+| Backend | 221 passed |
 | Security boundaries on the running stack | 28 passed |
 | Browser, with up to three people at once | 38 passed |
 | Android screens against the live API | 39 passed |
