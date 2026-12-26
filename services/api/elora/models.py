@@ -423,6 +423,9 @@ class ConversationMember(Base):
     # My own side of calls here is written down for April. Never says anything about the other person's side.
     call_consent: Mapped[bool] = flag()
     muted: Mapped[bool] = flag()
+    # Translate what others write here by itself. Empty follows my general choice in UserProfile.
+    auto_translate_text: Mapped[bool | None]
+    auto_translate_voice: Mapped[bool | None]
     joined_at: Mapped[datetime] = now_col()
     left_at: Mapped[datetime | None]
     __table_args__ = (Index("ix_conv_member_user", "user_id", "left_at"),)

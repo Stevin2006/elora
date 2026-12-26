@@ -1055,6 +1055,16 @@
       "title": "My Ai Consent",
       "type": "boolean"
      },
+     "my_auto_translate_text": {
+      "description": "Messages from others here are translated for me by themselves",
+      "title": "My Auto Translate Text",
+      "type": "boolean"
+     },
+     "my_auto_translate_voice": {
+      "description": "The same for voice messages",
+      "title": "My Auto Translate Voice",
+      "type": "boolean"
+     },
      "my_call_consent": {
       "title": "My Call Consent",
       "type": "boolean"
@@ -1091,6 +1101,8 @@
      "my_ai_consent",
      "my_call_consent",
      "muted",
+     "my_auto_translate_text",
+     "my_auto_translate_voice",
      "april_enabled",
      "unread",
      "last_message",
@@ -4957,6 +4969,29 @@
       ],
       "description": "Admins only: let members summon @April",
       "title": "April Enabled"
+     },
+     "auto_translate_text": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only for this chat; other chats keep my general choice",
+      "title": "Auto Translate Text"
+     },
+     "auto_translate_voice": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto Translate Voice"
      },
      "call_consent": {
       "anyOf": [

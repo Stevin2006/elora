@@ -79,7 +79,7 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **consent_records**: `id` (key), `subject_id` → users, `scope`, `context_type`, `context_id`, `recipient_ids`, `purposes`, `challenge_text`, `challenge_nonce`, `challenge_expires_at`, `challenge_transcript`, `verification_results`, `artifact_key`, `consent_version`, `status`, `issued_at`, `expires_at`, `revoked_at`
 
-**conversation_members**: `conversation_id` (key) → conversations, `user_id` (key) → users, `role`, `visible_from_seq`, `last_read_seq`, `last_delivered_seq`, `ai_consent`, `call_consent`, `muted`, `joined_at`, `left_at`
+**conversation_members**: `conversation_id` (key) → conversations, `user_id` (key) → users, `role`, `visible_from_seq`, `last_read_seq`, `last_delivered_seq`, `ai_consent`, `call_consent`, `muted`, `auto_translate_text`, `auto_translate_voice`, `joined_at`, `left_at`
 
 **conversations**: `id` (key), `type`, `title`, `family_network_id` → family_networks, `direct_key`, `april_enabled`, `last_seq`, `last_message_at`, `created_by` → users, `created_at`
 

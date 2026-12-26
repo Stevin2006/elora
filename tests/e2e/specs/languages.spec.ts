@@ -25,6 +25,17 @@ test("with automatic translation off, one message is translated from its menu", 
   } finally { await auto(true); }
   await ctx.close();
 });
+test("automatic translation can be switched off in one chat only", async ({ browser }) => {
+  const ctx = await signedIn(browser, "karthik"), p = await ctx.newPage(), english = p.getByText("Yes, the house with the veranda is good. Thatha will like it."), text = p.getByRole("switch", { name: "Translate chat messages automatically" });
+  await p.goto("/messages"); await settle(p);
+  await p.locator("a[href^='/messages/']").filter({ hasText: "Iyer Family" }).first().click(); await expect(english).toBeVisible();
+  const details = async () => { await p.getByRole("button", { name: "Chat details" }).click(); await expect(text).toBeVisible(); };
+  await details(); await expect(p.getByRole("switch", { name: "Translate voice messages automatically" })).toBeChecked();
+  await text.click(); await expect(text).not.toBeChecked(); await p.keyboard.press("Escape");
+  await expect(english).toHaveCount(0); await p.reload(); await expect(p.getByText(/வராண்டா உள்ள வீடு நல்லது/)).toBeVisible(); await expect(english).toHaveCount(0);
+  await details(); await text.click(); await expect(text).toBeChecked(); await p.keyboard.press("Escape"); await expect(english).toBeVisible();
+  await ctx.close();
+});
 test("app language and communication language are chosen separately", async ({ browser }) => {
   const ctx = await signedIn(browser, "rajeev"), p = await ctx.newPage(), talk = () => p.locator("form select").nth(1), app = () => p.locator("form select").first();
   await p.goto("/settings?view=language"); await settle(p);

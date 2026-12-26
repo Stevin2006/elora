@@ -10,9 +10,10 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import ColumnElement, case, delete, exists, or_, select
+from sqlalchemy import ColumnElement, case, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from . import storage
 from .april import provider
@@ -39,10 +40,25 @@ CATCH_UP_GAP = timedelta(seconds=2)  # older messages wait their turn, so a new 
 
 
 def wanted() -> ColumnElement[bool]:
-    """The reader (UserProfile) has this Message translated: by themselves, or because they asked for this one."""
-    return or_(case((Message.kind == "VOICE", UserProfile.auto_translate_voice), else_=UserProfile.auto_translate_text),
+    """The reader (UserProfile) has this Message translated: by themselves, or because they asked for this one.
+    What they chose for this chat comes before their general choice."""
+    here = aliased(ConversationMember)
+
+    def chosen(column: str) -> ColumnElement[bool]:
+        return func.coalesce(select(getattr(here, column)).where(
+            here.conversation_id == Message.conversation_id, here.user_id == UserProfile.user_id)
+            .correlate(Message, UserProfile).scalar_subquery(), getattr(UserProfile, column))
+    return or_(case((Message.kind == "VOICE", chosen("auto_translate_voice")), else_=chosen("auto_translate_text")),
                exists().where(TranslationRequest.message_id == Message.id,
                               TranslationRequest.user_id == UserProfile.user_id))
+
+
+async def forget_requests(db: AsyncSession, user_id: uuid.UUID, voice: bool, conversation_id: uuid.UUID | None = None) -> None:
+    """Switching automatic translation on makes single requests pointless; switching it off again starts afresh."""
+    await db.execute(delete(TranslationRequest).where(
+        TranslationRequest.user_id == user_id, TranslationRequest.message_id == Message.id,
+        (Message.kind == "VOICE") if voice else (Message.kind != "VOICE"),
+        *([Message.conversation_id == conversation_id] if conversation_id else [])))
 
 
 async def readers(db: AsyncSession, m: Message) -> set[str]:
@@ -196,12 +212,14 @@ async def _keep(db: AsyncSession, message_id: uuid.UUID, body: str, row: Message
 
 
 async def translate_recent(db: AsyncSession, p: dict) -> None:
-    """After someone picks a language or gives permission, the latest messages in their chats catch up."""
+    """After someone picks a language or gives permission, the latest messages in their chats catch up; only one chat if it was
+    switched on there."""
     uid = uuid.UUID(p["user_id"])
     from .models import Conversation
+    one = [Conversation.id == uuid.UUID(p["conversation_id"])] if p.get("conversation_id") else []
     chats = list(await db.scalars(select(Conversation.id).join(
         ConversationMember, ConversationMember.conversation_id == Conversation.id).where(
-        ConversationMember.user_id == uid, ConversationMember.left_at.is_(None), Conversation.last_seq > 0)
+        ConversationMember.user_id == uid, ConversationMember.left_at.is_(None), Conversation.last_seq > 0, *one)
         .order_by(Conversation.last_message_at.desc().nulls_last()).limit(RECENT_CHATS)))
     at = datetime.now(UTC)
     for cid in chats:

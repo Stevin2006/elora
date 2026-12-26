@@ -67,6 +67,17 @@ test("with automatic translation off, one message is translated from its three d
     await see("Have you eaten?");
   } finally { await auto(true); }
 });
+test("a chat has its own switches for automatic translation", async () => {
+  const at = { params: { path: { conversation_id: ids.kamala! } } };
+  try {
+    await open("/messages/:kamala"); await see("Have you eaten?");
+    await act(async () => { fireEvent.press(screen.getByLabelText(/Chat details/)); });
+    await see("Translate voice messages automatically");
+    await act(async () => { fireEvent.press(screen.getByLabelText("Translate chat messages automatically")); });
+    await until(() => expect(screen.queryByText("Have you eaten?")).toBeNull());
+    expect((await ok(api.GET("/api/v1/conversations/{conversation_id}", at))).my_auto_translate_text).toBe(false);
+  } finally { await ok(api.PATCH("/api/v1/conversations/{conversation_id}/settings", { ...at, body: { auto_translate_text: true } })); }
+});
 test("a friend request can be accepted and the friendship ended", async () => {
   await open("/friends"); await see("Joel D'Souza");
   await act(async () => { fireEvent.press(screen.getByText("Accept")); });

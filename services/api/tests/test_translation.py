@@ -309,3 +309,49 @@ async def test_an_older_app_leaves_the_new_choices_alone(signup):
     await choose(u, second_language="en-IN")
     await u.patch("/users/me", {"communication_language": "en-IN"})
     assert (await u.get("/users/me"))["second_language"] is None
+
+
+async def test_each_chat_can_choose_for_itself(family, stub):
+    _, (a, b, c) = await family("Asha", "Reader", "Chitra")
+    await allow(a)
+    await allow(c)
+    await choose(b, auto_translate_text=False, auto_translate_voice=False)
+    one, two = await dm(a, b), await dm(c, b)
+    asked = await say(a, one, "Did you eat?")
+    await b.post(f"/messages/{asked['id']}/translate")
+    await say(a, one, "Call me")
+    await say(c, two, "Call me later")
+    await drain()
+    got = await b.patch(f"/conversations/{one}/settings", {"auto_translate_text": True})
+    assert (got["my_auto_translate_text"], got["my_auto_translate_voice"]) == (True, False)
+    await drain()
+    assert (await last(b, one))["translation"]["text"] == "[ta-IN] Call me"  # the latest messages catch up
+    assert (await last(b, two))["translation"] is None
+    assert not (await b.get(f"/conversations/{two}"))["my_auto_translate_text"]
+    stub.transcripts = ["take your tablets"]
+    await voice(a, one)
+    await drain()
+    assert (await last(b, one))["translation"] is None and stub.transcripts  # voice has its own switch
+    await b.patch(f"/conversations/{one}/settings", {"auto_translate_voice": True})
+    await drain()
+    assert (await last(b, one))["translation"]["text"] == "[ta-IN] take your tablets"
+
+    await choose(b, auto_translate_text=True)  # the general choice reaches every chat without its own
+    await b.patch(f"/conversations/{one}/settings", {"auto_translate_text": False})
+    await say(a, one, "Good night")
+    await say(c, two, "Good morning")
+    await drain()
+    assert (await last(b, one))["translation"] is None and (await last(b, two))["translation"]
+    assert not any(m["translation"] for m in (await b.get(f"/conversations/{one}/messages"))["items"][:2])
+    assert (await a.get(f"/conversations/{one}"))["my_auto_translate_text"]  # nobody else's choice changed
+
+
+async def test_a_chats_switch_never_goes_around_the_author(family, stub):
+    _, (a, b, c) = await family("Private", "Reader", "Outsider")
+    await choose(b)
+    conv = await dm(a, b)
+    await say(a, conv, "Did you eat?")
+    await b.patch(f"/conversations/{conv}/settings", {"auto_translate_text": True, "auto_translate_voice": True})
+    await c.patch(f"/conversations/{conv}/settings", {"auto_translate_text": True}, expect=404)
+    await drain()
+    assert (await last(b, conv))["translation"] is None and not stub.translated

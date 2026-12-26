@@ -31,6 +31,14 @@ sequenceDiagram
 
 April is told to work out what you're after and give an answer, an idea, the words to say or a small plan, and to read messages back only if you ask for that. For advice she gets what a briefing would say about the person, open promises and what is coming up. The last few lines of your talk go along, so "write that to him" works. This costs one more request to Sarvam per question, and took 0.5 to 1 second in trials.
 
+Small talk and feelings come with no evidence at all, so there is nothing old for her to bring up. Asked how to tell someone something, such as "I love you", she offers words to say, whether or not the app knows that person.
+
+## The family tree
+
+A question about the tree, in any language, gives her the whole tree as one source (`get_family_tree`): everyone the asker may know of, how each is related to them, whose child or partner they are, and how many cousins, uncles and so on there are. The kinship engine works all of it out. For a named person it also lists how the others are related to *them*, and who isn't. It isn't used in group chats.
+
+She also knows who your accepted friends are, so she can prepare a message to one. They get no briefing.
+
 ## How she talks
 
 `prompts.everyday()` is added wherever April writes for a person: answers, voice, rehearsals, talks after an argument, summaries and drafts. It asks for the language as it is spoken at home, with examples of what to say and what to avoid for each of the eleven languages, and rules out stock assistant lines. In Tamil that means "நல்லா இருக்காங்க", not "நலமாக இருக்கிறார்". The examples haven't been checked by native speakers.
