@@ -42,6 +42,7 @@ class StoryIn(Model):
     text: str = Field("", max_length=50_000)
     audio_media_id: uuid.UUID | None = None
     photo_ids: list[uuid.UUID] = Field(default=[], max_length=10)
+    from_paper: bool = Field(False, description="The photos are pages, in order, and the words are read from them")
     narrator_person_id: uuid.UUID | None = None
     tag_person_ids: list[uuid.UUID] = Field(default=[], max_length=30)
     era_year: int | None = Field(None, ge=1800, le=2100)
@@ -49,7 +50,7 @@ class StoryIn(Model):
 
     @model_validator(mode="after")
     def _content(self):
-        if not self.text.strip() and not self.audio_media_id:
+        if not self.text.strip() and not self.audio_media_id and not (self.from_paper and self.photo_ids):
             raise ValueError("Record or write the story first")
         return self
 
@@ -69,7 +70,8 @@ class StoryView(Model):
     category: str
     language: str
     text: str
-    text_origin: Literal["WRITTEN", "TRANSCRIBED"]
+    text_origin: Literal["WRITTEN", "TRANSCRIBED", "READ"] = Field(
+        description="READ: from photographed pages, by a computer")
     summary: str | None = Field(description="AI generated")
     translations: dict[str, str] = Field(description="AI generated, by language")
     era_year: int | None
@@ -150,19 +152,21 @@ async def create_story(body: StoryIn, me: Me, db: DB):
     if set(kinds) != files or any(kinds[p] != "IMAGE" for p in body.photo_ids) or \
             (body.audio_media_id and kinds[body.audio_media_id] != "AUDIO"):
         raise invalid("One of the files isn't ready or isn't the right type")
+    read = body.from_paper and not body.audio_media_id and not body.text.strip()
     transcribe = bool(body.audio_media_id and not body.text.strip())
     s = Story(id=uuid.uuid4(), family_network_id=body.family_id, created_by=me.id, title=body.title.strip() or
               "Untitled story", category=body.category, language=body.language, original_text=body.text.strip(),
               narrator_person_id=body.narrator_person_id, era_year=body.era_year, visibility=body.visibility,
-              text_origin="WRITTEN", translations={}, created_at=now(),
-              transcription_status="PENDING" if transcribe else "NONE")
+              text_origin="READ" if read else "WRITTEN", translations={}, created_at=now(),
+              transcription_status="PENDING" if transcribe or read else "NONE")
     db.add(s)
     await db.flush()
     if body.audio_media_id:
         db.add(StoryMedia(story_id=s.id, media_id=body.audio_media_id, role="ORIGINAL"))
     db.add_all([StoryMedia(story_id=s.id, media_id=m, role="PHOTO") for m in set(body.photo_ids)])
     db.add_all([StoryTag(story_id=s.id, person_id=p) for p in set(body.tag_person_ids)])
-    await enqueue(db, "story.process", {"story_id": s.id})
+    pages = {"pages": list(dict.fromkeys(body.photo_ids))} if read else {}
+    await enqueue(db, "story.process", {"story_id": s.id, **pages})
     await db.commit()
     return (await present(db, me.id, [s]))[0]
 
@@ -187,6 +191,8 @@ async def edit_story(story_id: uuid.UUID, body: StoryPatch, me: Me, db: DB):
     data = body.model_dump(exclude_unset=True)
     if data.get("text") is not None and data["text"].strip() != s.original_text:
         s.original_text, s.summary, s.translations = data["text"].strip(), None, {}  # derived text is now out of date
+        if s.transcription_status == "PENDING":  # typed in before the computer finished: their words stay
+            s.transcription_status = "READY"
     for k in ("title", "category", "era_year", "visibility"):
         if k in data and (data[k] is not None or k == "era_year"):
             setattr(s, k, data[k])

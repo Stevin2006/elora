@@ -32,6 +32,8 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - A partner's voice in a rehearsal comes only from `rehearsal_voice.speak_line`, after their spoken yes in the chat.
 - What April finds in a chat or call goes on that person's own calendar (`retrieval.my_plans`), never straight to the family's.
 - A call is captured per person: `recording.mine` tells a device whether to record its owner's microphone.
+- A story read from paper (`text_origin` READ) keeps its photos: the words are a computer's reading. The order of the pages is only in the `story.process` job.
+- A check-in needs Prism (`provider.decide`) and April to agree. If Prism is down, April decides alone.
 - Every request to Sarvam goes through `provider.reserve()`, which holds the server's daily limit. A new call that skips `_send` must call it itself.
 - Take Sarvam model names and parameters from its documentation, not memory.
 - Test data must be invented. Never commit `.env`.

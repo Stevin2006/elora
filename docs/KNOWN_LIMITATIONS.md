@@ -13,6 +13,7 @@
 ## April
 
 - She can mishear names and dishes. In one test "her knee" became "Herney"; she said she couldn't find it.
+- Reading handwriting can miss or change a word. The photos stay with the story, and whoever added it can correct the words.
 - She can get details wrong when translating. Check a recipe or a date in its source.
 - Noticing a tense chat is a guess. It can be wrong and can miss things.
 - Rehearsal shows one way a talk might go. It can't predict a person, and the partner may still invent a detail or mix up who did what.

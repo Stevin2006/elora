@@ -36,6 +36,11 @@ class State:
         self.stt_connections = 0
         self.spoken_in: list[str] = []
         self.voices: list[str] = []
+        self.calm: float | None = 0.1  # what Prism thinks of a chat; None when it is down
+        self.decided: list[dict] = []
+        self.pages: list[str] = []  # the words on each photographed page
+        self.read: list[dict] = []
+        self.page_job = "completed"
         self.plans: list[dict] = []
         self.planned: list[dict] = []
         self.stt_languages: list[str] = []  # as asked for, on connecting and after
@@ -180,6 +185,45 @@ async def voice_clone_stream(request: Request):
         for _ in range(4):
             yield b"\x01\x00" * 2400
     return StreamingResponse(audio(), media_type="audio/pcm")
+
+
+@app.post("/v2/systemone")
+async def decide(body: dict):
+    assert body["model"] == "sarvam-prism" and set(body) == {"model", "state", "questions"}
+    state.decided.append(body)
+    if state.calm is None:
+        return JSONResponse({"message": "x", "code": "model_overloaded"}, 503)
+    out = {}
+    for k, q in body["questions"].items():
+        assert q["type"] == "choice" and set(q) <= {"type", "instructions", "criteria"}
+        rest = (1 - state.calm) / (len(q["criteria"]) - 1)
+        p = {o: state.calm if o == "CALM" else rest for o in q["criteria"]}
+        out[k] = {"type": "choice", "choice": max(p, key=p.get), "confidence": 0.5, "probabilities": p}
+    return {"model": "sarvam-prism", "answers": out, "usage": {"input_tokens": 10, "output_tokens": 0}}
+
+
+@app.post("/doc-ai/v1/job/parse", status_code=201)
+async def parse_pages(request: Request):
+    form = await request.form()
+    files = form.getlist("file")
+    assert all(f.content_type == "image/jpeg" for f in files) and form["output_format"] == "md"
+    state.read.append({"language": form["language"], "content_type": form["content_type"],
+                       "files": [(f.filename, await f.read()) for f in files]})
+    return {"job_id": "job", "status": "pending", "run_id": "run"}
+
+
+@app.get("/doc-ai/v1/job/job/status")
+async def parse_status():
+    return {"job_id": "job", "status": state.page_job}
+
+
+@app.get("/doc-ai/v1/job/job/results")
+async def parse_results():
+    names = [n for n, _ in state.read[-1]["files"]]
+    docs = [{"filename": n, "status": "completed", "pages": [{"page_num": 1, "blocks": [
+        {"text": "A drawing of a pot", "layout_tag": "image", "reading_order": 2},
+        {"text": t, "layout_tag": "paragraph", "reading_order": 1}]}]} for n, t in zip(names, state.pages, strict=False)]
+    return {"job_id": "job", "documents": docs[::-1]}  # in no promised order
 
 
 @app.delete("/voices/delete/{voice_id}")

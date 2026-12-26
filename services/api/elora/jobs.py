@@ -433,11 +433,36 @@ async def account_delete(db: AsyncSession, p: dict) -> None:
 
 
 # ---------------------------------------------------------------- stories
+async def _read_story(db: AsyncSession, s: Story, pages: list[uuid.UUID]) -> None:
+    text, status = "", "UNAVAILABLE"
+    if provider.enabled():
+        keys = dict((await db.execute(select(MediaAsset.id, MediaAsset.object_key).join(
+            StoryMedia, StoryMedia.media_id == MediaAsset.id).where(StoryMedia.story_id == s.id))).all())
+        try:
+            # Turned upright and made a JPEG here too, because the photo's own job may not have run yet.
+            files = [(await asyncio.to_thread(_image, await storage.read(keys[i])))[0] for i in pages if i in keys]
+            text, status = (await provider.read_pages(files, s.language))[:50_000], "READY"
+        except (ValueError, OSError, Image.DecompressionBombError):
+            status = "FAILED"
+        except ApiError as exc:
+            if exc.code not in ("ai_credits_exhausted", "ai_key_rejected"):
+                raise  # worth another try
+    await db.refresh(s, with_for_update=True)  # reading takes a while: it may have been deleted or typed in meanwhile
+    if not s.deleted_at and s.transcription_status == "PENDING":
+        s.original_text, s.transcription_status = text, status
+
+
 async def story_process(db: AsyncSession, p: dict) -> None:
     s = await db.get(Story, uuid.UUID(p["story_id"]))
     if not s or s.deleted_at:
         return
-    if s.transcription_status == "PENDING":
+    if s.transcription_status == "PENDING" and s.text_origin == "READ":
+        if not p.get("pages"):
+            return  # only the title changed; the job that knows the order of the pages does the rest
+        await _read_story(db, s, [uuid.UUID(str(x)) for x in p["pages"]])
+        if s.deleted_at or s.transcription_status == "PENDING":
+            return
+    elif s.transcription_status == "PENDING":
         if not provider.enabled():
             s.transcription_status = "UNAVAILABLE"
         else:

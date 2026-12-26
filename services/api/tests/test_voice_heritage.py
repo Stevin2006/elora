@@ -1,10 +1,12 @@
 import asyncio
+import io
 import json
 import struct
 from contextlib import asynccontextmanager
 
 import numpy as np
 import websockets
+from PIL import Image
 
 from elora.april import emotion, voice
 
@@ -200,6 +202,46 @@ async def test_story_keeps_original_and_labels_derived_text(family, stub):
     await b.patch(f"/stories/{s['id']}", {"title": "x"}, expect=403)
     await a.patch(f"/stories/{s['id']}", {"visibility": "PRIVATE"})
     await b.get(f"/stories/{s['id']}", expect=404)
+
+
+def page(shade: int) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (60, 80), (shade, shade, shade)).save(out, "WEBP")
+    return out.getvalue()
+
+
+async def test_a_story_is_read_from_photographed_pages_in_order(family, stub):
+    fam, (a, b) = await family("Asha", "Bala")
+    stub.pages = ["வத்தக் குழம்பு", "<table><tr><td>புளி</td><td>எலுமிச்சை அளவு</td></tr></table>"]
+    stub.json_replies = [{"title": "Vatha kuzhambu", "summary": "A recipe.", "category": "FAMILY_RECIPE"}]
+    photos = [await a.upload(page(s), "image/webp") for s in (250, 20)]
+    s = await a.post("/stories", {"family_id": fam["id"], "language": "ta-IN", "photo_ids": photos, "from_paper": True})
+    assert s["transcription_status"] == "PENDING" and s["text"] == ""
+    await a.patch(f"/stories/{s['id']}", {"era_year": 1968})  # queues a second job, which must not read them again
+    await drain()
+    got = await b.get(f"/stories/{s['id']}")
+    assert got["text"] == "வத்தக் குழம்பு\n\nபுளி - எலுமிச்சை அளவு" and got["text_origin"] == "READ"
+    assert got["title"] == "Vatha kuzhambu" and got["transcription_status"] == "READY" and len(got["photos"]) == 2
+    [sent] = stub.read
+    assert sent["language"] == "ta-IN"
+    shades = [Image.open(io.BytesIO(f)).getpixel((5, 5))[0] for _, f in sent["files"]]
+    assert shades[0] > 200 > 60 > shades[1]
+
+
+async def test_pages_that_cannot_be_read_keep_their_photos_and_typed_words_win(family, stub):
+    fam, (a, _) = await family("Asha", "Bala")
+    await a.post("/stories", {"family_id": fam["id"], "from_paper": True}, expect=422)  # no pages
+    photo = await a.upload(page(90), "image/webp")
+    stub.page_job = "failed"
+    s = await a.post("/stories", {"family_id": fam["id"], "photo_ids": [photo], "from_paper": True})
+    await drain()
+    got = await a.get(f"/stories/{s['id']}")
+    assert got["transcription_status"] == "FAILED" and got["text"] == "" and len(got["photos"]) == 1
+    stub.page_job, stub.pages = "completed", ["what the computer saw"]
+    s = await a.post("/stories", {"family_id": fam["id"], "photo_ids": [photo], "from_paper": True})
+    await a.patch(f"/stories/{s['id']}", {"text": "What Paatti wrote"})
+    await drain()
+    assert (await a.get(f"/stories/{s['id']}"))["text"] == "What Paatti wrote"
 
 
 async def enrol(owner, recipient, stub, purpose="VOICE_SIMULATION", heard=None):
