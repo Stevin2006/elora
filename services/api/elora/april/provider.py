@@ -1,7 +1,10 @@
-"""Sarvam AI adapter. Endpoints and fields follow docs.sarvam.ai as read on 2026-12-25 (docs/APRIL_ARCHITECTURE.md)."""
+"""Sarvam AI adapter. Endpoints and fields follow docs.sarvam.ai as read on 2026-12-26 (docs/APRIL_ARCHITECTURE.md)."""
+import asyncio
 import base64
+import html
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -343,6 +346,63 @@ def split_text(text: str, limit: int) -> list[str]:
     if cur.strip():
         parts.append(cur)
     return [p for p in parts if p.strip()]
+
+
+# ---------------------------------------------------------------- decisions
+async def decide(state: str, question: str, options: dict[str, str]) -> dict[str, float]:
+    """Sarvam Prism: how likely each option is. It writes nothing, so there is no text to misread."""
+    async with _client() as c:
+        data = (await _send("decide", c, "POST", "/v2/systemone", json={"model": "sarvam-prism", "state": state, "questions": {
+            "q": {"type": "choice", "instructions": question, "criteria": options}}})).json()
+    return data["answers"]["q"]["probabilities"]
+
+
+# ---------------------------------------------------------------- pages of handwriting or print
+PAGES_WAIT = 150  # seconds. One page takes a few
+PICTURES = ("image", "photo", "chart", "diagram", "signature")  # their text describes the picture; nobody wrote it
+
+
+def _plain(block: str) -> str:
+    """Tables come back as HTML; a story is plain text, one row to a line."""
+    if "<t" not in block:
+        return block.strip()
+    block = re.sub(r"</t[dh]>\s*<t[dh][^>]*>", " - ", block)
+    lines = re.sub(r"<[^>]+>", "", re.sub(r"</tr>", "\n", block)).splitlines()
+    return html.unescape("\n".join(x.strip(" -") for x in lines if x.strip(" -")))
+
+
+async def read_pages(pages: list[bytes], language: str) -> str:
+    """Document AI: the words on photographed pages (JPEG), in order. Raises ValueError if it can't read them."""
+    for _ in pages[1:]:  # it is paid by the page, and _send counts one
+        await reserve("read_page")
+    async with _client() as c:
+        job = (await _send("read_page", c, "POST", "/doc-ai/v1/job/parse", files=[
+            ("file", (f"{i:03}.jpg", p, "image/jpeg")) for i, p in enumerate(pages)],
+            data={"language": language, "content_type": "mixed", "output_format": "md"})).json()["job_id"]
+
+        async def ask(what: str) -> dict:  # free, so not counted
+            try:
+                r = await c.get(f"/doc-ai/v1/job/{job}/{what}")
+            except httpx.HTTPError as exc:
+                raise unavailable("April couldn't reach its AI provider", "ai_failed") from exc
+            _check("read_status", r)
+            return r.json()
+
+        end = time.monotonic() + PAGES_WAIT
+        while (state := (await ask("status"))["status"]) not in ("completed", "partially_completed"):
+            if state in ("failed", "rejected"):
+                raise ValueError("unreadable pages")
+            if time.monotonic() > end:
+                raise unavailable("Reading the pages took too long", "ai_failed")
+            await asyncio.sleep(2)
+        docs = (await ask("results"))["documents"]
+    text = [_plain(b["text"]) for d in sorted(docs, key=lambda d: d["filename"])
+            for p in sorted(d.get("pages") or [], key=lambda p: p["page_num"])
+            for b in sorted(p["blocks"], key=lambda b: b["reading_order"])
+            if b.get("text") and not b["layout_tag"].startswith(PICTURES)]
+    if not any(text):
+        raise ValueError("no words on the pages")
+    return "\n\n".join(t for t in text if t)
 
 
 # ---------------------------------------------------------------- voice cloning (provider-independent interface)

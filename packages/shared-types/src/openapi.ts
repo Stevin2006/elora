@@ -4730,6 +4730,12 @@ export interface components {
              */
             family_id: string;
             /**
+             * From Paper
+             * @description The photos are pages, in order, and the words are read from them
+             * @default false
+             */
+            from_paper: boolean;
+            /**
              * Language
              * @default en-IN
              * @enum {string}
@@ -4823,9 +4829,10 @@ export interface components {
             text: string;
             /**
              * Text Origin
+             * @description READ: from photographed pages, by a computer
              * @enum {string}
              */
-            text_origin: "WRITTEN" | "TRANSCRIBED";
+            text_origin: "WRITTEN" | "TRANSCRIBED" | "READ";
             /** Title */
             title: string;
             /** Transcription Status */

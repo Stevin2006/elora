@@ -67,6 +67,16 @@ test("a story written by one relative is read by another", async ({ browser }) =
   await a.close(); await b.close();
 });
 
+test("a story can be added from photos of its pages", async ({ browser }) => {
+  const a = await signedIn(browser, "meenakshi", view), p = await a.newPage(), title = `Recipe card ${Date.now()}`;
+  await p.goto("/heritage/new"); await p.getByRole("radio", { name: /^(From paper|காகிதத்திலிருந்து)$/ }).click();
+  const save = p.getByRole("button", { name: /Save story|கதையைச் சேமி/ }); await p.getByLabel("Title").fill(title); await expect(save).toBeDisabled();
+  await p.getByLabel(/Choose photos of the pages|பக்கங்களின் படங்களைத் தேர்ந்தெடு/).setInputFiles({ name: "page.png", mimeType: "image/png", buffer: await p.screenshot() });
+  await save.click(); await expect(p.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await expect(p.getByText(/typing out the pages|photos are safe|Typed out by a computer/)).toBeVisible();
+  await a.close();
+});
+
 test("April can be shut out of a chat and stays out after a refresh", async ({ browser }) => {
   const a = await signedIn(browser, "ananya", view), p = await a.newPage();
   await openChat(p, /Kamala Raghavan/); await p.getByRole("button", { name: "Chat details" }).click();

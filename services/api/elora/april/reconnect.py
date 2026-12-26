@@ -127,6 +127,14 @@ async def _judge(db: AsyncSession, me: uuid.UUID, lines: list[Message]) -> tuple
         else:
             who = await names(db, {m.sender_id for m in lines})
             text = "\n".join(f"{who.get(m.sender_id, 'Someone')}: {m.body[:500]}" for m in lines)
+            sure = 0.8
+            try:
+                sure = 1 - (await provider.decide(text, prompts.MOOD, prompts.MOODS))["CALM"]
+            except ApiError:  # the reading below still works alone
+                pass
+            if sure < 0.5:
+                return None
+            # Both must see it, so one model's slip doesn't make trouble between two people.
             r = await provider.chat([{"role": "system", "content": prompts.TENSION}, {"role": "user", "content": text}],
                                     max_tokens=300, temperature=0.1, direct=True)
             kind = (KIND.findall(r) or ["CALM"])[-1]
@@ -135,7 +143,7 @@ async def _judge(db: AsyncSession, me: uuid.UUID, lines: list[Message]) -> tuple
             # The quote must really occur; otherwise the model made it up.
             quote = " ".join((QUOTE.findall(r) or [""])[-1].split()).strip(" *\"'“”").casefold()
             hit = next((m for m in reversed(lines) if quote and quote in " ".join(m.body.split()).casefold()), None)
-            return (kind, 0.8, hit.id) if hit else None
+            return (kind, round(sure, 2), hit.id) if hit else None
     for m in reversed(lines):
         for kind, conf, pat in CUES:
             if re.search(pat, m.body, re.I):

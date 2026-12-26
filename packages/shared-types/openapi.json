@@ -5209,6 +5209,12 @@
       "title": "Family Id",
       "type": "string"
      },
+     "from_paper": {
+      "default": false,
+      "description": "The photos are pages, in order, and the words are read from them",
+      "title": "From Paper",
+      "type": "boolean"
+     },
      "language": {
       "default": "en-IN",
       "enum": [
@@ -5466,9 +5472,11 @@
       "type": "string"
      },
      "text_origin": {
+      "description": "READ: from photographed pages, by a computer",
       "enum": [
        "WRITTEN",
-       "TRANSCRIBED"
+       "TRANSCRIBED",
+       "READ"
       ],
       "title": "Text Origin",
       "type": "string"

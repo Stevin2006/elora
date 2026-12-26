@@ -97,6 +97,32 @@ async def test_model_reads_other_languages_and_must_quote_real_words(family, stu
     assert len(await a.get("/mediation/signals")) == 1
 
 
+async def test_a_check_in_needs_prism_and_april_to_agree(family, stub):
+    _, (a, b, c) = await family("Asha", "Bala", "Chitra")
+    conv = await chat(a, b, a, b)
+    await say(a, conv, "நீ என்னைக் கேட்பதே இல்லை")
+    await say(b, conv, "Haha, you say that every day")
+    stub.calm, stub.replies = 0.9, [TENSE]
+    await settle(conv)
+    assert await a.get("/mediation/signals") == [] and stub.replies == [TENSE]  # April wasn't even asked
+    other = await chat(a, c, a, c)
+    await say(a, other, "Did you eat?")
+    await say(c, other, "நீ என்னைக் கேட்பதே இல்லை")
+    stub.calm, stub.replies = 0.04, [TENSE]
+    await settle(other)
+    assert (await sql("select confidence from conflict_signals where user_id = :u", u=a.id))[0][0] == 0.96
+
+
+async def test_check_ins_still_work_when_prism_is_down(family, stub):
+    _, (a, b) = await family("Asha", "Bala")
+    conv = await chat(a, b, a, b)
+    await say(a, conv, "Did you eat?")
+    await say(b, conv, "நீ என்னைக் கேட்பதே இல்லை")
+    stub.calm, stub.replies = None, [TENSE]
+    await settle(conv)
+    assert len(await a.get("/mediation/signals")) == 1
+
+
 async def test_settled_chat_puts_plans_on_a_private_calendar(family, stub):
     fam, (a, b) = await family("Asha", "Bala")
     conv = await chat(a, b, a, b, checkins=False)
