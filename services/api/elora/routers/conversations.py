@@ -34,6 +34,7 @@ from ..models import (
 )
 from ..security import now
 from ..views import MediaView, Model, Ok, UserCard, kin_lookup, media_view, user_cards
+from . import rehearsal_voice
 from .posts import ReactionCount, ReactionIn, reactions_for, set_reaction
 
 router = APIRouter(tags=["messages"])
@@ -54,6 +55,7 @@ class MemberView(Model):
     role: str
     online: bool
     ai_consent: bool = Field(description="This person lets April read what they write here")
+    call_consent: bool = Field(description="This person's side of calls here is written down for April")
 
 
 class ConversationView(Model):
@@ -64,6 +66,7 @@ class ConversationView(Model):
     members: list[MemberView]
     my_role: str
     my_ai_consent: bool
+    my_call_consent: bool
     muted: bool
     april_enabled: bool
     unread: int
@@ -144,6 +147,7 @@ class MessagePage(Model):
 
 class SettingsIn(Model):
     ai_consent: bool | None = None
+    call_consent: bool | None = None
     muted: bool | None = None
     april_enabled: bool | None = Field(None, description="Admins only: let members summon @April")
 
@@ -195,9 +199,10 @@ async def present_conversations(db: DB, me: uuid.UUID, convs: list[Conversation]
         title = c.title or (cards[other.user_id].name if other else "Former member")
         out.append(ConversationView(
             id=c.id, type=c.type, title=title, family_id=c.family_network_id, my_role=mine.role,
-            my_ai_consent=mine.ai_consent, muted=mine.muted, april_enabled=c.april_enabled, unread=unread,
+            my_ai_consent=mine.ai_consent, my_call_consent=mine.call_consent, muted=mine.muted, april_enabled=c.april_enabled, unread=unread,
             last_message=_preview(lm, cards, me, said.get(lm.id)) if lm else None, last_message_at=c.last_message_at, last_seq=c.last_seq,
-            members=[MemberView(user=cards[m.user_id], role=m.role, online=m.user_id in on, ai_consent=m.ai_consent)
+            members=[MemberView(user=cards[m.user_id], role=m.role, online=m.user_id in on, ai_consent=m.ai_consent,
+                                call_consent=m.call_consent)
                      for m in active]))
     return out
 
@@ -208,6 +213,7 @@ def _preview(m: Message, cards, me, said: TranslationView | None = None) -> str:
     else:
         body = said.text if said else m.body
         text = {"MEDIA": body or "Photo or file", "VOICE": "Voice message", "POLL": "Poll: " + m.body,
+                "REHEARSAL": "Rehearsal request",
                 "CALL": m.body}.get(m.kind, body)
     who = "You" if m.sender_id == me else "April" if m.kind == "APRIL" else \
         cards[m.sender_id].name.split()[0] if m.sender_id in cards else None
@@ -242,7 +248,7 @@ async def present_messages(db: DB, me: uuid.UUID, conv: Conversation, rows: list
     cards = await user_cards(db, {m.sender_id for m in rows} | {m.sender_id for m in replies.values()},
                              await kin_lookup(db, me))
     counts, mine = await reactions_for(db, me, "MESSAGE", ids)
-    said = await translations(db, me, ids)
+    said, asked = await translations(db, me, ids), await rehearsal_voice.states(db, rows)
     votes: dict[uuid.UUID, list[PollVote]] = {}
     for v in await db.scalars(select(PollVote).where(PollVote.message_id.in_(ids))):
         votes.setdefault(v.message_id, []).append(v)
@@ -270,7 +276,7 @@ async def present_messages(db: DB, me: uuid.UUID, conv: Conversation, rows: list
         out.append(MessageView(
             id=m.id, conversation_id=m.conversation_id, seq=m.seq, client_id=m.client_id if m.sender_id == me else None,
             kind=m.kind, sender=cards.get(m.sender_id), mine=m.sender_id == me, body="" if gone else m.body,
-            data={} if gone else m.data, media=[] if gone else media.get(m.id, []),
+            data={} if gone else asked.get(m.id, m.data), media=[] if gone else media.get(m.id, []),
             translation=said.get(m.id),
             reply_to=ReplyPreview(id=r.id, sender_name=name(r.sender_id),
                                   body="Message deleted" if r.deleted_at else r.body[:120]) if r else None,
@@ -349,6 +355,9 @@ async def settings(conversation_id: uuid.UUID, body: SettingsIn, me: Me, db: DB)
         conv.april_enabled = body.april_enabled
     if body.muted is not None:
         member.muted = body.muted
+    if body.call_consent is not None and body.call_consent != member.call_consent:
+        member.call_consent = body.call_consent
+        audit(db, me.id, "conversation.call_consent", "conversation", conv.id, granted=body.call_consent)
     if body.ai_consent is not None and body.ai_consent != member.ai_consent:
         member.ai_consent = body.ai_consent
         audit(db, me.id, "conversation.ai_consent", "conversation", conv.id, granted=body.ai_consent)
@@ -384,7 +393,7 @@ async def remove_member(conversation_id: uuid.UUID, user_id: uuid.UUID, me: Me, 
     before = await member_ids(db, conv.id)
     await db.execute(update(ConversationMember).where(
         ConversationMember.conversation_id == conv.id, ConversationMember.user_id == user_id)
-        .values(left_at=now(), ai_consent=False, role="MEMBER"))
+        .values(left_at=now(), ai_consent=False, call_consent=False, role="MEMBER"))
     left = list(await db.scalars(select(ConversationMember).where(
         ConversationMember.conversation_id == conv.id, ConversationMember.left_at.is_(None))
         .order_by(ConversationMember.joined_at)))
@@ -517,6 +526,8 @@ async def delete_message(message_id: uuid.UUID, me: Me, db: DB):
         raise forbidden("You can only delete your own messages")
     m.deleted_at, m.body, m.data = now(), "", {}
     await enqueue(db, "purge", {"type": "MESSAGE", "id": m.id})
+    if m.kind == "REHEARSAL":
+        await rehearsal_voice.withdraw(db, m.id, me.id)
     await _changed(db, m)
     return Ok()
 

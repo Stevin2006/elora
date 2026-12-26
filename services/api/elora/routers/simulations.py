@@ -17,6 +17,8 @@ from ..infra import audit
 from ..models import Conversation, Message, Person, SimulationMessage, SimulationSession, User, UserProfile
 from ..security import now
 from ..views import Model, Ok
+from .rehearsal_voice import grant as chat_grant
+from .rehearsal_voice import speak_line
 from .users import is_minor
 from .voice_profiles import synthesise
 
@@ -81,6 +83,9 @@ async def _personal_consent(db: DB, me: uuid.UUID, person: Person | None):
 
 
 async def _voice_ok(db: DB, me: uuid.UUID, person: Person | None) -> bool:
+    """Either they said yes in our chat, or they enrolled a voice and named me for both voice and style."""
+    if person and person.user_id and not person.is_deceased and await chat_grant(db, person.user_id, me):
+        return provider.cloner() is not None
     return bool(person and person.user_id and await _personal_consent(db, me, person)
                 and await active(db, person.user_id, "VOICE_SIMULATION", recipient=me)
                 and await active(db, person.user_id, "VOICE_CLONING"))
@@ -210,6 +215,9 @@ async def audio(session_id: uuid.UUID, message_id: uuid.UUID, me: Me, db: DB):
     if s.mode != "VOICE_SIMULATION" or not await _voice_ok(db, me.id, person):
         raise forbidden("This voice hasn't been shared with you for practice")
     lang = await db.scalar(select(UserProfile.communication_language).where(UserProfile.user_id == me.id))
+    if await chat_grant(db, person.user_id, me.id):
+        data = b"".join([c async for c in speak_line(person.user_id, me.id, line.body[:900], provider.read_in(line.body, lang))])
+        return Response(data, media_type="audio/mpeg", headers={"x-elora-synthetic": "true"})
     data = await synthesise(db, person.user_id, me.id, "VOICE_SIMULATION", line.body[:900], lang)
     return Response(data, media_type="audio/mpeg", headers={"x-elora-synthetic": "true"})
 

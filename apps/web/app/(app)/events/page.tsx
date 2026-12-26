@@ -20,8 +20,8 @@ export default function EventsPage() {
   const q = useQuery({ queryKey: ["events", tab], queryFn: () => ok(api.GET("/api/v1/events", { params: { query: { past: tab === "past" } } })) }), birthdays = useBirthdays().data ?? [];
   return (
     <Page title={t("Calendar")} actions={<><Button tone="soft" icon={CalendarPlus} className="max-sm:px-3.5" onClick={() => void saveCalendar()}><span className="max-sm:sr-only">Add to my calendar</span></Button><Button icon={Plus} className="max-sm:px-3.5" onClick={() => setAdding(true)}><span className="max-sm:sr-only">Add event</span></Button></>}>
-      {view === "calendar" ? <Calendar /> : <div className="grid gap-8">
-        {tab === "next" && ideas.length > 0 && <section aria-label="Plans April noticed"><h2 className="mb-2 text-[1.3rem]">Plans April noticed</h2><ul className="grid gap-3">{ideas.map((i) => <li key={i.memory_id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-tint p-3 pl-4 text-on-tint"><Sparkle size={24} className="shrink-0" /><p className="min-w-56 flex-1"><strong>{i.text}</strong><span className="block">{dayLabel(`${i.date}T12:00:00`)}. Only you see this until you add it.</span></p><span className="flex gap-1"><Button size="sm" onClick={() => setPlan({ memory_id: i.memory_id, title: i.text.slice(0, 120), date: i.date })}>Add to calendar</Button><Button size="sm" tone="quiet" onClick={() => answer.mutate(i.memory_id)}>No, thanks</Button></span></li>)}</ul></section>}
+      {view === "calendar" ? <Calendar plans={ideas} /> : <div className="grid gap-8">
+        {tab === "next" && ideas.length > 0 && <section aria-label="Your plans"><h2 className="text-[1.3rem]">Your plans</h2><p className="mb-3 text-muted">April added these from your chats and calls. Only you see them.</p><ul className="grid gap-3">{ideas.map((i) => <li key={i.memory_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card bg-tint p-3 pl-4 text-on-tint"><Sparkle size={24} className="shrink-0" /><p className="min-w-56 flex-1"><strong>{i.text}</strong><span className="block">{planTime(i)}</span></p><span className="flex gap-1"><Button size="sm" onClick={() => setPlan({ memory_id: i.memory_id, title: i.text.slice(0, 120), date: i.date, time: i.time })}>Share with family</Button><Button size="sm" tone="quiet" onClick={() => answer.mutate(i.memory_id)}>Remove</Button></span></li>)}</ul></section>}
         <Loaded query={q}>{(list) => list.length ? <ul className="grid">{list.map((e, i) => <EventCard key={e.id} e={e} i={i} past={tab === "past"} />)}</ul> : <Empty title={tab === "next" ? "Nothing planned yet" : "No past events"}>Add a lunch, a trip or a festival and everyone in the family can reply.</Empty>}</Loaded>
         {tab === "next" && birthdays.length > 0 && <section aria-label="Birthdays"><h2 className="mb-3 text-[1.3rem]">Birthdays</h2><ul className="grid gap-1 sm:grid-cols-2">{birthdays.map((b) => <li key={b.person.id}><Link href={`/people/${b.person.id}`} className="flex items-center gap-3 rounded-control p-2.5 hover:bg-sunken"><Avatar id={b.person.id} name={b.person.name} url={b.person.avatar_url} /><span><span className="block font-semibold">{b.person.name}</span><span className="text-muted">{b.days_away === 0 ? "Today" : b.days_away === 1 ? "Tomorrow" : `In ${b.days_away} days`}</span></span></Link></li>)}</ul></section>}
       </div>}
@@ -30,7 +30,8 @@ export default function EventsPage() {
     </Page>
   );
 }
-type Plan = { memory_id: string; title: string; date: string };
+type Plan = { memory_id: string; title: string; date: string; time?: string | null };
+const planTime = (i: { date: string; time?: string | null }) => `${dayLabel(`${i.date}T12:00:00`)}${i.time ? ` at ${clock(`${i.date}T${i.time}:00`)}` : ""}`;
 /** A standard calendar file, which Google, Apple and Outlook calendars all open. */
 async function saveCalendar(event_id?: string) {
   try {
@@ -52,14 +53,15 @@ function EventCard({ e, i, past }: { e: FamilyEvent; i: number; past: boolean })
   );
 }
 /** A month at a time, with the family's events and birthdays on their days. */
-function Calendar() {
+function Calendar({ plans }: { plans: { memory_id: string; text: string; date: string; time?: string | null }[] }) {
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); }), [picked, setPicked] = useState(() => key(new Date()));
   const get = (past: boolean) => ok(api.GET("/api/v1/events", { params: { query: { past, limit: 100 } } }));
   const events = useQuery({ queryKey: ["events", "calendar"], queryFn: async () => (await Promise.all([get(true), get(false)])).flat() }), birthdays = useQuery({ queryKey: ["birthdays", "year"], queryFn: () => ok(api.GET("/api/v1/events/birthdays", { params: { query: { within_days: 365 } } })) });
   const start = new Date(month); start.setDate(1 - ((month.getDay() + 6) % 7));
   const weeks = Math.ceil((((month.getDay() + 6) % 7) + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7), days = Array.from({ length: weeks * 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
   const on = (d: Date) => [...(events.data ?? []).filter((e) => key(new Date(e.starts_at)) === key(d)).map((e) => ({ id: e.id, href: null as string | null, title: e.title, when: `${e.all_day ? "All day" : clock(e.starts_at)} · ${e.family_name}${e.location ? ` · ${e.location}` : ""}` })),
-    ...(birthdays.data ?? []).filter((b) => b.date.slice(5) === key(d).slice(5)).map((b) => ({ id: b.person.id, href: `/people/${b.person.id}`, title: `${b.person.name}'s birthday`, when: "Birthday" }))];
+    ...(birthdays.data ?? []).filter((b) => b.date.slice(5) === key(d).slice(5)).map((b) => ({ id: b.person.id, href: `/people/${b.person.id}`, title: `${b.person.name}'s birthday`, when: "Birthday" })),
+    ...plans.filter((p) => p.date === key(d)).map((p) => ({ id: p.memory_id, href: null as string | null, title: p.text, when: `${p.time ? clock(`${p.date}T${p.time}:00`) : "All day"} · Only you see this` }))];
   const go = (n: number) => { const m = new Date(month.getFullYear(), month.getMonth() + n, 1), now = new Date(); setMonth(m); setPicked(key(m.getMonth() === now.getMonth() && m.getFullYear() === now.getFullYear() ? now : m)); };
   const day = days.find((d) => key(d) === picked) ?? days[0]!, list = on(day), long = (d: Date) => d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
   return (

@@ -57,7 +57,7 @@ async def remove_member(db: AsyncSession, membership: FamilyMembership, status: 
         convs = select(Conversation.id).where(Conversation.family_network_id == membership.family_network_id)
         await db.execute(update(ConversationMember).where(
             ConversationMember.user_id == membership.user_id, ConversationMember.conversation_id.in_(convs),
-            ConversationMember.left_at.is_(None)).values(left_at=now(), ai_consent=False))
+            ConversationMember.left_at.is_(None)).values(left_at=now(), ai_consent=False, call_consent=False))
     await enqueue(db, "graph.sync", {"kind": "person", "id": membership.person_id})
 
 

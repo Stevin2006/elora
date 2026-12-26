@@ -36,6 +36,8 @@ class State:
         self.stt_connections = 0
         self.spoken_in: list[str] = []
         self.voices: list[str] = []
+        self.plans: list[dict] = []
+        self.planned: list[dict] = []
         self.stt_languages: list[str] = []  # as asked for, on connecting and after
         self.live_language = "en-IN"  # what the live line hears when it has to work it out
 
@@ -69,6 +71,13 @@ async def embeddings(body: dict):
 @app.post("/v2/chat/completions")
 async def chat(body: dict):
     assert body["model"] in ("sarvam-105b", "sarvam-105b-conversations")
+    if "look_for" in json.dumps(body.get("response_format", {})):  # April working out what is wanted
+        state.planned.append(body)
+        # Unless a test says what was understood, nothing usable comes back and April falls back to her fixed rules.
+        plan = {"want": "FIND", "who": "", "person": 0, "look_for": "", "text": "", "when": "", **state.plans.pop(0)} \
+            if state.plans else {}
+        return {"choices": [{"index": 0, "message": {"content": json.dumps(plan)}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
     state.chats.append(body)
     if state.fail_chat:
         return JSONResponse({"error": {"message": "x"}}, state.fail_chat)
@@ -158,6 +167,19 @@ async def voice_clone(request: Request):
     state.clones.append(dict(form))
     raw = base64.b64encode(b"ID3cloned").decode()
     return {"request_id": "r", "audio_b64": raw, "audio": raw}
+
+
+@app.post("/voices/clone/stream")
+async def voice_clone_stream(request: Request):
+    form = await request.form()
+    assert len(form["text"]) <= 1000 and form["ref_audio"].content_type == "audio/wav"
+    assert form["output_audio_codec"] in ("mp3", "linear16") and int(form["speech_sample_rate"]) == 24000
+    state.clones.append(dict(form))
+
+    async def audio():
+        for _ in range(4):
+            yield b"\x01\x00" * 2400
+    return StreamingResponse(audio(), media_type="audio/pcm")
 
 
 @app.delete("/voices/delete/{voice_id}")

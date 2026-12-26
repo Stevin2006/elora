@@ -51,7 +51,7 @@ SAFE_REPLY = ("Thank you for telling me. Your safety matters more than keeping a
 
 # ---------------------------------------------------------------- after a chat settles
 async def wants_look(db: AsyncSession, conversation_id: uuid.UUID) -> bool:
-    """Whether anyone in this direct chat has asked April to help with it, so most messages queue nothing."""
+    """Whether anyone in this chat has asked April to help with it, so most messages queue nothing."""
     m = ConversationMember
     return bool(await db.scalar(select(exists().where(
         m.conversation_id == conversation_id, m.left_at.is_(None), m.ai_consent.is_(True)))))
@@ -59,8 +59,15 @@ async def wants_look(db: AsyncSession, conversation_id: uuid.UUID) -> bool:
 
 async def settled(db: AsyncSession, conversation_id: uuid.UUID) -> None:
     conv = await db.get(Conversation, conversation_id)
-    if not conv or conv.type != "DIRECT" or not conv.last_message_at or conv.last_message_at > now() - QUIET:
+    if not conv or not conv.last_message_at or conv.last_message_at > now() - QUIET:
         return  # still talking: the job queued by the latest message will look instead
+    if conv.type != "DIRECT":  # plans only: a group is no place to look for tension between two people
+        for me in list(await db.scalars(select(ConversationMember.user_id).where(
+                ConversationMember.conversation_id == conv.id, ConversationMember.left_at.is_(None),
+                ConversationMember.ai_consent.is_(True)))):
+            await _learn(db, conv, me)
+            await db.commit()
+        return
     pair = [uuid.UUID(u) for u in conv.direct_key.split(":")]
     for me, other in (pair, pair[::-1]):
         if await is_blocked(db, me, other):
@@ -159,14 +166,15 @@ async def _learn(db: AsyncSession, conv: Conversation, me: uuid.UUID) -> None:
     r, key = redis_client(), f"learned:{me}:{conv.id}"
     seen = int(await r.get(key) or 0)
     lines = [m for m in await readable(db, me, conv.id, 2, 60) if m.seq > seen]
-    if len(lines) < 3:
-        return
+    if len(lines) < 3 and not any(memory.WHEN.search(m.body) for m in lines):
+        return  # one line is enough when it may be a plan: "dinner at ours on Sunday"
     try:
         await provider.spend(me)
     except ApiError:
         return
     if await memory.extract(db, me, [(m.sender_id, m.body) for m in lines], source_type="MESSAGE",
-                            source_id=lines[-1].id, at=lines[-1].created_at, tense=bool(await _judge(db, me, lines))):
+                            source_id=lines[-1].id, at=lines[-1].created_at,
+                            tense=conv.type == "DIRECT" and bool(await _judge(db, me, lines))):
         await briefing.touch(me)
     await r.set(key, lines[-1].seq, ex=30 * 86_400)
 

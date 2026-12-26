@@ -373,3 +373,43 @@ async def test_call_history_filters_by_kind(family):
     video = (await a.post("/calls", {"conversation_id": await dm(a, b), "kind": "VIDEO"}))["call"]
     assert [c["id"] for c in (await a.get("/calls", kind="VIDEO"))["items"]] == [video["id"]]
     assert (await a.get("/calls", kind="AUDIO"))["items"] == []
+
+
+# ---------------------------------------------------------------- calls written down by each person's own choice
+async def test_a_chat_switch_writes_down_only_the_side_of_whoever_turned_it_on(family, stub):
+    _, (a, b) = await family("Asha", "Bala")
+    conv = await dm(a, b)
+    seen = await a.patch(f"/conversations/{conv}/settings", {"call_consent": True})
+    assert seen["my_call_consent"] and not (await b.get(f"/conversations/{conv}"))["my_call_consent"]
+    call = (await a.post("/calls", {"conversation_id": conv}))["call"]
+    assert not call["recording"]["mine"]  # nobody has picked up
+    theirs = (await b.post(f"/calls/{call['id']}/join"))["call"]["recording"]
+    assert theirs["by_choice"] == [a.id] and not theirs["mine"] and not theirs["active"]  # and they can see it
+    assert (await a.get(f"/calls/{call['id']}"))["recording"]["mine"]
+    stub.transcripts = {1: "I will send you the house documents.", 2: "I am visiting the dentist on Tuesday."}
+    stub.replies = [extraction("house documents", kind="COMMITMENT", content="You promised Bala the house documents")]
+    await a.post(f"/calls/{call['id']}/tracks", {"media_id": await a.upload(wav(1), "audio/wav"), "offset_ms": 0})
+    await b.post(f"/calls/{call['id']}/tracks", {"media_id": await b.upload(wav(2), "audio/wav"), "offset_ms": 0}, expect=403)
+    await a.post(f"/calls/{call['id']}/leave")
+    await drain()
+    said = (await b.get(f"/calls/{call['id']}/transcript"))["segments"]
+    assert {s["speaker"]["name"] for s in said} == {"Asha"} and "dentist" not in json.dumps(stub.chats)
+    assert [m["content"] for m in await a.get("/memories")] == ["You promised Bala the house documents"]
+    assert await b.get("/memories") == []
+
+
+async def test_the_choice_can_be_dropped_for_one_call_or_for_good(family):
+    _, (a, b) = await family("Asha", "Bala")
+    conv = await dm(a, b)
+    for u in (a, b):
+        await u.patch(f"/conversations/{conv}/settings", {"call_consent": True})
+    call = (await a.post("/calls", {"conversation_id": conv}))["call"]["id"]
+    r = (await b.post(f"/calls/{call}/join"))["call"]["recording"]
+    assert set(r["by_choice"]) == {a.id, b.id} and r["mine"]
+    r = (await b.put(f"/calls/{call}/consent", {"scopes": []}))["recording"]
+    assert r["by_choice"] == [a.id] and not r["mine"]
+    await b.post(f"/calls/{call}/leave")
+    call = (await b.post("/calls", {"conversation_id": conv}))["call"]["id"]
+    await a.patch(f"/conversations/{conv}/settings", {"call_consent": False})
+    r = (await a.post(f"/calls/{call}/join"))["call"]["recording"]
+    assert r["by_choice"] == [b.id] and not r["mine"]

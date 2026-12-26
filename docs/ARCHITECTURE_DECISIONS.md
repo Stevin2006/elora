@@ -33,6 +33,11 @@
 | Each language has its own voice, chosen in code instead of one setting | One voice read all eleven languages, and Sarvam says voices aren't equally strong in each | Changing a voice needs an update, and April sounds like a different person in each language |
 | April is given examples of everyday speech for each language | Asked only to be "warm and brief", she wrote newspaper Tamil | A longer instruction with each request |
 | Rehearsal is open to anyone you have a one-to-one chat with | People also have hard talks with friends. It uses only the name you already see | Copying their style or voice still needs their own permission |
+| A rehearsal partner's voice is asked for in the chat, and the spoken yes is the sample | The person sees who is asking and can answer or stop it in one place. One recording proves a fresh yes and gives the sound | We can't check who is speaking, so it is limited to one person's private rehearsals. Lines take longer than a stock voice |
+| Their recording is kept encrypted and sent with each line; no voice is saved at Sarvam | Stopping only means deleting one file here | The sample is sent again for every line |
+| Plans from chats go on the person's own calendar, not the family's | The family calendar shows everything to everyone | Two people who both use April each get their own entry |
+| Writing down calls is a switch in each chat that covers only your own side | Being asked in every call was easily missed. One person can't agree for the other | If only one side is on, April knows half the talk |
+| A quick model fills in a form before April answers | Fixed English rules missed Tamil requests and follow-ups such as "write that to him" | One more request per question |
 | Only friends in common are shown, never a full list | A list of someone's friends says a lot about them | None |
 
 ## Changing the design safely

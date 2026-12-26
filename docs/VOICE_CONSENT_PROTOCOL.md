@@ -2,7 +2,7 @@
 
 A synthetic voice exists only if its owner, live and by name, has allowed one person to use it for one purpose until one date.
 
-This page is about a *saved* voice for rehearsal and stories. Translated voice messages work differently: see [Translated voice messages](#translated-voice-messages).
+There are three ways, each with its own permission: a *saved* voice for stories and rehearsal, described first and switched off; [a voice for one person's rehearsals](#rehearsing-with-someones-voice), asked for in the chat; and [translated voice messages](#translated-voice-messages).
 
 **Current state: enrolment is off.** The protocol needs a way to check that the speaker is the account owner. No such service is included: none was found in the Sarvam documentation read on 24 December 2026. With `SPEAKER_VERIFICATION_PROVIDER=disabled` the app explains this instead of offering enrolment. `dev_mock` accepts any speaker, is recorded as `MOCK_PASSED`, and the server refuses to start with it in production.
 
@@ -35,6 +35,22 @@ sequenceDiagram
 
 Use stops at once. A job then deletes the provider's copy and the encrypted consent recording, and retries if the provider can't be reached.
 
+## Rehearsing with someone's voice
+
+Code: `routers/rehearsal_voice.py`.
+
+1. You ask from the rehearsal screen. A request appears in your one-to-one chat. It never says what you want to rehearse.
+2. Your partner sees what it means, in their app language, and can say no. After a no you can't ask again for seven days. An unanswered request closes after 14 days.
+3. To say yes they read a new sentence aloud. It names both of you, the use and the 90 days, and starts with a 4-digit code. The code must be heard exactly and the words must be close. Each sentence works once, for five minutes, and an earlier recording is refused.
+4. That recording is the only thing their voice is copied from. Elora keeps up to 14 seconds of it, encrypted, and deletes the upload. It is sent to Sarvam with each line; Sarvam isn't asked to save a voice.
+
+- Only the person who asked can use it, only for lines of their own rehearsal, typed or spoken. No request can supply other text.
+- Every line checks the permission again, and that neither has blocked the other. Every line is labelled as simulated.
+- Your partner can stop it in the chat. It stops at once and a job deletes the recording. Deleting the request does the same, and so does deleting either account.
+- People under 18 can't be asked.
+- Copying how someone writes is a separate permission.
+- **Limit: Elora can't tell who is speaking.** Someone holding your partner's unlocked phone could read the sentence in their own voice, which would give a copy of the wrong person. The check proves a fresh reading, not an identity. That is why it covers one person's private rehearsals and nothing else.
+
 ## Translated voice messages
 
 - The owner, 18 or over, switches this on in Settings. It lasts 365 days and also needs permission to translate their messages.
@@ -44,6 +60,6 @@ Use stops at once. A job then deletes the provider's copy and the encrypted cons
 - Switching it off hides the audio at once and a job deletes it. What Sarvam keeps is decided by its own terms.
 - Limit: Elora can't tell who is speaking. Someone who records another person inside their own voice message would get a copy of that voice for that message.
 
-## Before turning this on
+## Before turning the saved voice on
 
 Choose a speaker-verification and anti-spoofing provider, implement `verify_speaker` in `routers/voice_profiles.py`, test it against replayed and synthetic audio, and get legal review. A spoken code alone isn't proof of identity.

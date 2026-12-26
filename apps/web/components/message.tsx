@@ -10,6 +10,7 @@ import { useT } from "@/lib/i18n";
 import { Sparkle } from "./marks";
 import { Gallery } from "./media";
 import { ReactionPicker } from "./reactions";
+import { RehearsalRequest } from "./rehearsal-request";
 import { SourceList } from "./sources";
 import type { Source } from "@elora/shared-types";
 import { Avatar, IconButton, Menu } from "./ui";
@@ -24,6 +25,7 @@ export function Bubble({ m, group, first, canPin, lit, onReply, onEdit, onReport
   const t = useT(), [original, setOriginal] = useState(false), said = original ? null : m.translation, words = said?.text ?? m.body;
   if (m.kind === "SYSTEM") return <p className="mx-auto my-2 w-fit max-w-[85%] text-center text-[0.95rem] text-muted">{m.body}</p>;
   if (m.kind === "CALL") { const missed = (m.data as { status?: string }).status !== "ENDED", Icon = missed ? PhoneMissed : Phone; return <Link href={`/calls/${(m.data as { call_id: string }).call_id}`} className="mx-auto my-2 flex w-fit items-center gap-2.5 rounded-full bg-sunken px-4 py-2 text-[0.98rem] hover:bg-tint"><Icon className={cn("size-4", missed ? "text-error" : "text-primary")} aria-hidden />{m.body}<time className="text-muted">{clock(m.created_at)}</time></Link>; }
+  if (m.kind === "REHEARSAL" && !m.deleted) return <RehearsalRequest m={m} onDelete={() => remove.mutate()} />;
   const photo = m.media.some((x) => x.kind === "IMAGE" || x.kind === "VIDEO"), total = m.poll?.votes.reduce((a, b) => a + b, 0) ?? 0;
   return (
     <div id={`m${m.seq}`} className={cn("group flex items-end gap-2 rounded-2xl transition-colors duration-700", m.mine && "flex-row-reverse", first ? "mt-3" : "mt-0.5", lit && "bg-turmeric/25")}>

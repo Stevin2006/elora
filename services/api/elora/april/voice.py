@@ -13,16 +13,17 @@ import re
 import struct
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 
 import websockets
+from sqlalchemy import select
 from websockets.asyncio.client import connect
 
 from ..config import get_settings
 from ..db import session
-from ..errors import ApiError
-from ..models import AprilMessage, AprilSession, PrivacySettings, SimulationMessage
+from ..errors import ApiError, conflict
+from ..models import AprilMessage, AprilSession, Person, PrivacySettings, SimulationMessage
 from ..observability import VOICE_STAGE
 from . import emotion, orchestrator, prompts, provider, reconnect
 
@@ -103,8 +104,11 @@ class AprilTalk:
         return rec.id
 
     async def reply(self, db, me: uuid.UUID, text: str, history: list[dict], extra: str):
-        turn = await orchestrator.prepare(db, me, text)
+        turn = await orchestrator.prepare(db, me, text, history=history)
         return turn, orchestrator.answer(turn, history, extra=extra, model=get_settings().sarvam_voice_llm_model)
+
+    def say(self, me: uuid.UUID, text: str, language: str, pace: float) -> AsyncIterator[bytes]:
+        return provider.speak_stream(text, language, pace=pace, rate=OUT_RATE, partner=self.partner)
 
     async def save(self, db, role: str, body: str, meta: dict) -> None:
         db.add(AprilMessage(session_id=self.record, role=role, body=body, meta={**meta, **self.meta}))
@@ -126,16 +130,30 @@ class RehearsalTalk(AprilTalk):
     """The practice partner, in a stock voice. Consent for a relative's style is re-checked on every line."""
 
     def __init__(self, session_id: uuid.UUID):
-        self.record, self.partner = session_id, True
+        self.record, self.partner, self.owner = session_id, True, None
 
     async def open(self, db, me):
         from ..routers.simulations import _session
         await _session(db, me, self.record, open_only=True)
         return self.record
 
+    def say(self, me, text, language, pace):
+        """The partner's own voice, copied, for a rehearsal that began with their yes. It never falls back silently."""
+        from ..routers.rehearsal_voice import speak_line
+        if self.owner:
+            return speak_line(self.owner, me, text, language, codec="linear16", rate=OUT_RATE)
+        return super().say(me, text, language, pace)
+
     async def reply(self, db, me, text, history, extra):
+        from ..routers.rehearsal_voice import grant
         from ..routers.simulations import _history, _session, _system
         s = await _session(db, me, self.record, open_only=True)
+        self.owner = None
+        if s.mode == "VOICE_SIMULATION" and s.person_id:
+            owner = await db.scalar(select(Person.user_id).where(Person.id == s.person_id))
+            if not owner or not await grant(db, owner, me):
+                raise conflict("They're no longer sharing their voice with you. Start a new rehearsal to go on without it.")
+            self.owner = owner
         messages = [{"role": "system", "content": await _system(db, me, s, s.reaction_style) + extra},
                     *(await _history(db, s.id))[-16:], {"role": "user", "content": text}]
         return None, provider.chat_stream(messages, model=get_settings().sarvam_voice_llm_model, temperature=0.7)
@@ -372,8 +390,7 @@ class VoiceSession:
             size = 0
             gen.spoken.append((clean, 0))
             tail = b""
-            async for chunk in provider.speak_stream(clean, self.language, pace=pace, rate=OUT_RATE,
-                                                       partner=self.talk.partner):
+            async for chunk in self.talk.say(self.user_id, clean, self.language, pace):
                 if gen is not self.generation:
                     return
                 if first:

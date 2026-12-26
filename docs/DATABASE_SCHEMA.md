@@ -79,7 +79,7 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **consent_records**: `id` (key), `subject_id` → users, `scope`, `context_type`, `context_id`, `recipient_ids`, `purposes`, `challenge_text`, `challenge_nonce`, `challenge_expires_at`, `challenge_transcript`, `verification_results`, `artifact_key`, `consent_version`, `status`, `issued_at`, `expires_at`, `revoked_at`
 
-**conversation_members**: `conversation_id` (key) → conversations, `user_id` (key) → users, `role`, `visible_from_seq`, `last_read_seq`, `last_delivered_seq`, `ai_consent`, `muted`, `joined_at`, `left_at`
+**conversation_members**: `conversation_id` (key) → conversations, `user_id` (key) → users, `role`, `visible_from_seq`, `last_read_seq`, `last_delivered_seq`, `ai_consent`, `call_consent`, `muted`, `joined_at`, `left_at`
 
 **conversations**: `id` (key), `type`, `title`, `family_network_id` → family_networks, `direct_key`, `april_enabled`, `last_seq`, `last_message_at`, `created_by` → users, `created_at`
 
@@ -101,7 +101,7 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **mediation_sessions**: `id` (key), `initiator_id` → users, `partner_id` → users, `topic`, `status`, `turn_user_id` → users, `summary`, `created_at`, `ended_at`
 
-**memories**: `id` (key), `owner_user_id` → users, `related_person_ids`, `family_network_id` → family_networks, `memory_type`, `content`, `structured_metadata`, `importance_score`, `extraction_confidence`, `event_date`, `follow_up_date`, `status`, `visibility_scope`, `consent_id` → consent_records, `calendar_answered`, `created_at`, `updated_at`, `expires_at`
+**memories**: `id` (key), `owner_user_id` → users, `related_person_ids`, `family_network_id` → family_networks, `memory_type`, `content`, `structured_metadata`, `importance_score`, `extraction_confidence`, `event_date`, `event_time`, `follow_up_date`, `status`, `visibility_scope`, `consent_id` → consent_records, `calendar_answered`, `created_at`, `updated_at`, `expires_at`
 
 **memory_sources**: `id` (key), `memory_id` → memories, `source_type`, `source_id`, `source_timestamp`, `excerpt`
 

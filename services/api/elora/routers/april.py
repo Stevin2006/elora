@@ -117,11 +117,12 @@ async def _begin(db: DB, me: uuid.UUID, body: Ask):
         await db.flush()
     past = list(await db.scalars(select(AprilMessage).where(AprilMessage.session_id == s.id)
                                  .order_by(AprilMessage.created_at.desc()).limit(10)))[::-1]
-    turn = await orchestrator.prepare(db, me, body.text)
+    history = [{"role": "user" if m.role == "USER" else "assistant", "content": m.body} for m in past]
+    turn = await orchestrator.prepare(db, me, body.text, history=history)
     db.add(AprilMessage(session_id=s.id, role="USER", body=body.text, created_at=now()))
     s.updated_at = now()
     await db.commit()
-    return s.id, turn, [{"role": "user" if m.role == "USER" else "assistant", "content": m.body} for m in past]
+    return s.id, turn, history
 
 
 async def _store(sid: uuid.UUID, turn: orchestrator.Turn, text: str) -> AprilLine:

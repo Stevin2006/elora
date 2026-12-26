@@ -44,7 +44,7 @@ export function startLive(me: string) {
           if (sender_id && sender_id !== me) { conn?.send({ type: "delivered", conversation_id: c, seq }); useLive.setState((s) => ({ typing: { ...s.typing, [c]: { ...s.typing[c], [sender_id]: 0 } } })); }
           break;
         }
-        case "message.changed": refresh(["messages", e.data.conversation_id], ["conversations"]); break;
+        case "message.changed": refresh(["messages", e.data.conversation_id], ["conversations"], ["rehearsal-voice"]); break;
         case "receipt": refresh(["messages", e.data.conversation_id]); break;
         case "conversations.changed": refresh(["conversations"]); break;
         case "friends.changed": refresh(["friends"], ["person"], ["search", "people"], ["conversations"], ["notifications"]); break;

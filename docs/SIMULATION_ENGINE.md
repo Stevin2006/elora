@@ -13,7 +13,7 @@ Every screen and reply carries: *"Simulated by AI. This is practice, not a predi
 
 The partner can pick up someone's way of writing only if **that person** has allowed it, for you by name (`BEHAVIORAL_SIMULATION`). They must be a living adult with an account who hasn't blocked you. Even then it uses only messages they sent where you can see them and where they let April read. The permission is checked on every line; if it's withdrawn, the session ends.
 
-Practice in their voice also needs `VOICE_SIMULATION` and `VOICE_CLONING`, so it's off while voice enrolment is off.
+Hearing it in their voice is a separate yes, asked for in the chat and given aloud: see [the protocol](VOICE_CONSENT_PROTOCOL.md#rehearsing-with-someones-voice). Until then, or if they say no, the partner has a stock voice. If they stop it, a spoken rehearsal in their voice ends.
 
 ## Feedback
 

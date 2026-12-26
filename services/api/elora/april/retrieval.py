@@ -4,6 +4,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from datetime import time as clock
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, exists, func, literal, or_, select, union_all
@@ -13,6 +14,7 @@ from sqlalchemy.orm import aliased
 from ..authz import event_visible, family_ids, message_visible, not_blocked, post_visible, story_visible
 from ..errors import ApiError
 from ..models import (
+    DATED,
     Call,
     CallParticipant,
     CallTranscript,
@@ -314,9 +316,29 @@ async def upcoming_events(db: AsyncSession, scope: Scope, limit: int = 5) -> lis
             Conversation.id == scope.conversation_id).scalar_subquery())
     else:
         q = q.where(event_visible(scope.user_id))
-    return [Evidence(ref="", type="EVENT", id=e.id, text=f"{e.title}. {e.description}"
-                     + (f" At {e.location}." if e.location else ""), title=e.title, when=e.starts_at, link="/events",
-                     score=1) for e in await db.scalars(q.order_by(FamilyEvent.starts_at).limit(limit))]
+    found = [Evidence(ref="", type="EVENT", id=e.id, text=f"{e.title}. {e.description}"
+                      + (f" At {e.location}." if e.location else ""), title=e.title, when=e.starts_at, link="/events",
+                      score=1) for e in await db.scalars(q.order_by(FamilyEvent.starts_at).limit(limit))]
+    if not scope.conversation_id:  # my own plans are nobody else's business, so never in a group
+        found += [Evidence(ref="", type="MEMORY", id=m.id, text=f"{m.content} (on your own calendar)", when=plan_start(m, IST),
+                           title="PLAN", link="/events", score=1) for m in await my_plans(db, scope.user_id, limit)]
+        found = sorted(found, key=lambda e: e.when)[:limit]
+    return found
+
+
+IST = ZoneInfo("Asia/Kolkata")
+
+
+async def my_plans(db: AsyncSession, me: uuid.UUID, limit: int = 100) -> list[Memory]:
+    """Dated things April noted for this person: their own calendar, which only they can see."""
+    return list(await db.scalars(select(Memory).where(
+        Memory.owner_user_id == me, Memory.status == "ACTIVE", Memory.memory_type.in_(DATED),
+        Memory.event_date >= now().astimezone(IST).date(), Memory.calendar_answered.is_(False))
+        .order_by(Memory.event_date, Memory.event_time.nulls_first()).limit(limit)))
+
+
+def plan_start(m: Memory, zone: ZoneInfo) -> datetime:
+    return datetime.combine(m.event_date, m.event_time or clock(9), zone)
 
 
 async def shared_family_ids(db: AsyncSession, a: uuid.UUID, b: uuid.UUID) -> list[uuid.UUID]:

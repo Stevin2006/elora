@@ -4,7 +4,7 @@ import { Track, type Participant } from "livekit-client";
 import { Circle, Lightbulb, Mic, MicOff, Minimize2, Phone, PhoneOff, Square, Video, VideoOff, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
-import { applyCall, declineCall, hangUp, joinCall, startCall, syncCall, toggleCamera, toggleMic, useCall } from "@/lib/call";
+import { whoseSide, applyCall, declineCall, hangUp, joinCall, startCall, syncCall, toggleCamera, toggleMic, useCall } from "@/lib/call";
 import { api, failed, ok, openDirect, useInFamily } from "@/lib/data";
 import { duration } from "@/lib/format";
 import { useLive } from "@/lib/live";
@@ -107,6 +107,7 @@ function InCall({ call, me }: { call: Call; me: Me }) {
         <div className="min-w-0 flex-1"><p className="truncate font-semibold">{call.title}</p><p role="status" className="tabular-nums text-white/70">{status}</p></div>
         {rec.requested && <span role="status" className={cn("flex items-center gap-2 rounded-full px-3 py-1.5 text-[0.95rem] font-medium", rec.active ? "bg-[#d92d20]" : "bg-white/14")}><Circle className="size-3" fill="currentColor" aria-hidden />{rec.active ? "Recording" : "Waiting for everyone to agree"}</span>}
       </header>
+      {!rec.active && !!whoseSide(call, me.id) && <p role="status" className="mx-4 flex flex-wrap items-center gap-x-3 rounded-control bg-white/10 px-4 py-2 text-[0.95rem]">{whoseSide(call, me.id)}{rec.by_choice.includes(me.id) && <button type="button" className="min-h-9 font-semibold underline underline-offset-4" onClick={() => ok(api.PUT("/api/v1/calls/{call_id}/consent", { params: { path: { call_id: call.id } }, body: { scopes: [] } })).then(applyCall, failed)}>Not this call</button>}</p>}
       <div className={cn("grid min-h-0 flex-1 gap-3 p-3", others.length + (camera ? 1 : 0) > 1 ? "sm:grid-cols-2" : "")}>
         {others.map((p) => <Tile key={p.user.id} name={p.user.name} id={p.user.id} url={p.user.avatar_url} participant={participant(p.user.id)} note={p.status === "RINGING" ? "Ringing" : undefined} solo={others.length === 1 && !camera} />)}
         {camera && <Tile name="You" id={me.id} url={me.avatar_url} participant={participant(me.id)} mirror />}

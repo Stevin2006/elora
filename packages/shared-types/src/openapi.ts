@@ -939,7 +939,8 @@ export interface paths {
         };
         /**
          * Suggestions
-         * @description Plans April noted for this person, offered for the calendar. Nothing is added until they add it.
+         * @description Plans April put on this person's own calendar, from chats and calls she may use. Nobody else sees them:
+         *     what was said in a private chat only reaches the family calendar if they share it.
          */
         get: operations["suggestions_api_v1_events_suggestions_get"];
         put?: never;
@@ -959,7 +960,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answered */
+        /**
+         * Answered
+         * @description Takes a plan off my own calendar, because it was wrong or is now a family event.
+         */
         post: operations["answered_api_v1_events_suggestions__memory_id__answered_post"];
         delete?: never;
         options?: never;
@@ -1850,6 +1854,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rehearsal-voice/{consent_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept */
+        post: operations["accept_api_v1_rehearsal_voice__consent_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rehearsal-voice/{consent_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline */
+        post: operations["decline_api_v1_rehearsal_voice__consent_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rehearsal-voice/{consent_id}/phrase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Phrase
+         * @description The sentence that is the permission. A new one each time, so an earlier recording can't be used.
+         */
+        post: operations["phrase_api_v1_rehearsal_voice__consent_id__phrase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rehearsal-voice/{consent_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop
+         * @description Taking it back. Works at once, and a job deletes the recording.
+         */
+        post: operations["stop_api_v1_rehearsal_voice__consent_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rehearsal-voice/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Voice State */
+        get: operations["voice_state_api_v1_rehearsal_voice__person_id__get"];
+        put?: never;
+        /**
+         * Ask
+         * @description Puts the question into my chat with them. It says nothing about what the rehearsal is about.
+         */
+        post: operations["ask_api_v1_rehearsal_voice__person_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/relationships": {
         parameters: {
             query?: never;
@@ -2485,6 +2584,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcceptIn */
+        AcceptIn: {
+            /**
+             * I Consent
+             * @constant
+             */
+            i_consent: true;
+            /**
+             * Media Id
+             * Format: uuid
+             */
+            media_id: string;
+        };
         /** AddRelative */
         AddRelative: {
             /**
@@ -2901,6 +3013,8 @@ export interface components {
             muted: boolean;
             /** My Ai Consent */
             my_ai_consent: boolean;
+            /** My Call Consent */
+            my_call_consent: boolean;
             /** My Role */
             my_role: string;
             /** Title */
@@ -3013,6 +3127,11 @@ export interface components {
              * @description This person lets April read what they write here
              */
             ai_consent: boolean;
+            /**
+             * Call Consent
+             * @description This person's side of calls here is written down for April
+             */
+            call_consent: boolean;
             /** Online */
             online: boolean;
             /** Role */
@@ -3116,6 +3235,11 @@ export interface components {
             memory_id: string;
             /** Text */
             text: string;
+            /**
+             * Time
+             * @description HH:MM, when an hour was said
+             */
+            time?: string | null;
         };
         /** EventIn */
         EventIn: {
@@ -3953,6 +4077,18 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** PhraseOut */
+        PhraseOut: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Language */
+            language: string;
+            /** Text */
+            text: string;
+        };
         /** Poll */
         Poll: {
             /** Options */
@@ -4243,6 +4379,16 @@ export interface components {
              * @description True only while everyone in the call has agreed
              */
             active: boolean;
+            /**
+             * By Choice
+             * @description People whose own side is written down for April, because they switched that on in this chat
+             */
+            by_choice: string[];
+            /**
+             * Mine
+             * @description Whether this device should capture its owner's microphone now
+             */
+            mine: boolean;
             /** Purpose */
             purpose: string | null;
             /** Requested */
@@ -4462,6 +4608,8 @@ export interface components {
              * @description Admins only: let members summon @April
              */
             april_enabled?: boolean | null;
+            /** Call Consent */
+            call_consent?: boolean | null;
             /** Muted */
             muted?: boolean | null;
         };
@@ -4914,6 +5062,24 @@ export interface components {
              * @enum {string}
              */
             status: "NONE" | "ARCHIVE_ONLY" | "ENROLLED" | "REVOKED";
+        };
+        /** VoiceState */
+        VoiceState: {
+            /**
+             * Conversation Id
+             * @description The chat the request was sent in
+             */
+            conversation_id?: string | null;
+            /**
+             * Expires At
+             * @description When the permission or the open request ends
+             */
+            expires_at?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "UNAVAILABLE" | "NONE" | "ASKED" | "DECLINED" | "READY";
         };
         /** VoteIn */
         VoteIn: {
@@ -8704,6 +8870,196 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    accept_api_v1_rehearsal_voice__consent_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                consent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_api_v1_rehearsal_voice__consent_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                consent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    phrase_api_v1_rehearsal_voice__consent_id__phrase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                consent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhraseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_api_v1_rehearsal_voice__consent_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                consent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voice_state_api_v1_rehearsal_voice__person_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_api_v1_rehearsal_voice__person_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

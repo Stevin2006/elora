@@ -8,11 +8,12 @@ from pydantic import AwareDatetime, Field
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from ..april.retrieval import my_plans, plan_start
 from ..authz import event_visible, require_family
 from ..deps import DB, Me
 from ..errors import not_found
 from ..infra import enqueue
-from ..models import DATED, EventRsvp, FamilyEvent, FamilyMembership, FamilyNetwork, Memory, Person, UserProfile
+from ..models import EventRsvp, FamilyEvent, FamilyMembership, FamilyNetwork, Memory, Person, UserProfile
 from ..notify import notify
 from ..security import now
 from ..views import Model, Ok, PersonCard, UserCard, kin_lookup, person_cards, user_cards
@@ -125,19 +126,20 @@ class EventIdea(Model):
     memory_id: uuid.UUID
     text: str
     date: date
+    time: str | None = Field(None, description="HH:MM, when an hour was said")
 
 
 @router.get("/suggestions", response_model=list[EventIdea])
 async def suggestions(me: Me, db: DB):
-    """Plans April noted for this person, offered for the calendar. Nothing is added until they add it."""
-    rows = await db.scalars(select(Memory).where(
-        Memory.owner_user_id == me.id, Memory.status == "ACTIVE", Memory.memory_type.in_(DATED),
-        Memory.event_date >= now().date(), Memory.calendar_answered.is_(False)).order_by(Memory.event_date).limit(5))
-    return [EventIdea(memory_id=m.id, text=m.content, date=m.event_date) for m in rows]
+    """Plans April put on this person's own calendar, from chats and calls she may use. Nobody else sees them:
+    what was said in a private chat only reaches the family calendar if they share it."""
+    return [EventIdea(memory_id=m.id, text=m.content, date=m.event_date,
+                      time=f"{m.event_time:%H:%M}" if m.event_time else None) for m in await my_plans(db, me.id)]
 
 
 @router.post("/suggestions/{memory_id}/answered", response_model=Ok)
 async def answered(memory_id: uuid.UUID, me: Me, db: DB):
+    """Takes a plan off my own calendar, because it was wrong or is now a family event."""
     m = await db.get(Memory, memory_id)
     if not m or m.owner_user_id != me.id:
         raise not_found("Suggestion")
@@ -182,6 +184,8 @@ async def calendar(me: Me, db: DB, event_id: uuid.UUID | None = None):
             *([_ics("DESCRIPTION", e.description)] if e.description else []),
             *(["RRULE:FREQ=YEARLY"] if e.kind == "ANNIVERSARY" else []))
     if not event_id:
+        for m in await my_plans(db, me.id):
+            add(f"plan-{m.id}", m.content, plan_start(m, zone).astimezone(ZoneInfo("UTC")) if m.event_time else m.event_date)
         for b in await birthdays(me, db, 366):
             add(f"birthday-{b.person.id}", f"{b.person.name}'s birthday", date.fromisoformat(b.date), "RRULE:FREQ=YEARLY")
     return Response("\r\n".join([*out, "END:VCALENDAR", ""]), media_type="text/calendar",

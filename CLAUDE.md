@@ -29,6 +29,9 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Without a key or provider, say the feature is unavailable. Don't fake it.
 - Anything April writes for a person gets `prompts.everyday()`, so she uses the spoken form of the language. Stock voices come from `provider.VOICES`, one pair per language; Bulbul v4 and v3 refuse each other's names.
 - No endpoint may speak arbitrary text in a cloned voice.
+- A partner's voice in a rehearsal comes only from `rehearsal_voice.speak_line`, after their spoken yes in the chat.
+- What April finds in a chat or call goes on that person's own calendar (`retrieval.my_plans`), never straight to the family's.
+- A call is captured per person: `recording.mine` tells a device whether to record its owner's microphone.
 - Every request to Sarvam goes through `provider.reserve()`, which holds the server's daily limit. A new call that skips `_send` must call it itself.
 - Take Sarvam model names and parameters from its documentation, not memory.
 - Test data must be invented. Never commit `.env`.

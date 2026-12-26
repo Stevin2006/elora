@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from elora.april.memory import _date, _event_date
+from elora.april.memory import _date, _event_date, _when, planned_day
 
 
 @pytest.mark.parametrize(("said", "model", "expect"), [
@@ -38,3 +38,19 @@ async def test_a_briefing_follows_the_readers_language(family):
     await a.patch("/users/me", {"preferred_language": "ta-IN"})
     texts = [i["text"] for i in (await a.get(f"/april/briefing/{b.person}"))["items"]]
     assert "பதிவு: “New house keys”" in texts
+
+
+@pytest.mark.parametrize("said,model,expect", [
+    ("We leave on Saturday evening at 6", "2026-12-26 18:00", date(2026, 12, 26)),
+    ("We leave at 6 on Saturday morning", "2026-12-26 06:00", date(2027, 1, 2)),  # six has passed
+    ("Lunch at ours on Saturday", "2026-12-26", date(2026, 12, 26)),
+    ("Lunch at ours next Saturday", "2026-12-26", date(2027, 1, 2)),
+    ("Lunch at ours next Saturday", "2027-01-02", date(2027, 1, 2)),
+    ("Let us start today at 6 itself", "2026-12-26 06:00", date(2026, 12, 26)),
+    ("Lunch at ours on Sunday", "2026-12-26", date(2026, 12, 27)),
+    ("I will bring 2 boxes", "2026-12-26", None),  # no day was said: the model fell back on today
+    ("We leave on Saturday", "none", None),
+])
+def test_a_weekday_said_on_that_same_day(said, model, expect):
+    saturday_11am = datetime(2026, 12, 26, 5, 30, tzinfo=UTC)
+    assert planned_day(said, *_when(model), saturday_11am) == expect
