@@ -40,7 +40,9 @@ async function renew(): Promise<string | null> {
   return navigator.locks ? navigator.locks.request("elora-refresh", async () => turn()) : turn();
 }
 
-export const signIn = async (action: "login" | "login-code" | "verify" | "recover", body: unknown) => { keep(await session(action, body)); };
+/** Whether this server lets people try the invented family. Any problem counts as no. */
+export const demoOpen = () => fetch(`${API_URL}/api/v1/auth/demo`).then(async (r) => r.ok && !!((await r.json()) as { available: boolean }).available).catch(() => false);
+export const signIn = async (action: "demo" | "login" | "login-code" | "verify" | "recover", body: unknown) => { keep(await session(action, body)); };
 export async function signOut() {
   await session("logout").catch(() => null);
   token = null;

@@ -2,6 +2,7 @@
 import asyncio
 import json
 import uuid
+from contextvars import ContextVar
 from datetime import datetime
 from typing import Any
 
@@ -13,6 +14,8 @@ from .config import get_settings
 from .errors import ApiError
 from .models import AuditLog, OutboxEvent
 
+# True while working for someone trying the demo. Jobs they cause carry it along, so their AI use is counted apart.
+DEMO: ContextVar[bool] = ContextVar("demo", default=False)
 _clients: dict[int, aioredis.Redis] = {}
 
 
@@ -61,6 +64,8 @@ async def publish(user_ids, event: str, data: dict) -> None:
 
 async def enqueue(db: AsyncSession, topic: str, payload: dict, *, dedupe: str | None = None,
                   at: datetime | None = None) -> None:
+    if DEMO.get():
+        payload = {**payload, "demo": True}
     values = {"id": uuid.uuid4(), "topic": topic, "payload": json.loads(json.dumps(payload, default=_default)),
               "dedupe_key": dedupe}
     if at:

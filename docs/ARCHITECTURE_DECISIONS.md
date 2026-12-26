@@ -40,6 +40,8 @@
 | A quick model fills in a form before April answers | Fixed English rules missed Tamil requests and follow-ups such as "write that to him" | One more request per question |
 | Prism decides whether a chat went badly before April looks for the words that show it | It gives a probability instead of text, was right on ten invented chats in English, Tamil and Hindi, and saves the longer request when a chat is calm | One more request for a tense chat. If Prism is down, April decides alone as before |
 | Photographed pages become a story's text through a job, and the photos stay | Handwriting is misread sometimes, so the original must be there to check against | The words appear a few seconds after saving |
+| Each person who tries the demo gets a private copy of the invented family, deleted after a day | A shared demo account would let strangers read each other's messages and spoil it for the next one. A copy is ordinary data behind the ordinary rules, so nothing in the app is faked | About 20 accounts and 3 MB of drawings per visitor until they are deleted |
+| Copies of the demo reuse the meaning vectors of equal texts | Only the first copy costs requests to Sarvam | A lookup by text hash when a copy is made |
 | Only friends in common are shown, never a full list | A list of someone's friends says a lot about them | None |
 
 ## Changing the design safely

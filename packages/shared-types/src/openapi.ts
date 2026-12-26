@@ -244,6 +244,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Demo Offer */
+        get: operations["demo_offer_api_v1_auth_demo_get"];
+        put?: never;
+        /**
+         * Try Demo
+         * @description Makes a private copy of the invented family and signs the visitor in as Ananya. It is deleted a day later, or when
+         *     they leave. Copies can't reach each other or any real account.
+         */
+        post: operations["try_demo_api_v1_auth_demo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -3032,6 +3054,14 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** DemoOffer */
+        DemoOffer: {
+            /**
+             * Available
+             * @description This server lets people try an invented family without an account
+             */
+            available: boolean;
+        };
         /** DeviceIn */
         DeviceIn: {
             /**
@@ -3909,6 +3939,11 @@ export interface components {
              * @enum {string}
              */
             communication_language: "en-IN" | "hi-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "bn-IN" | "pa-IN" | "od-IN";
+            /**
+             * Demo Until
+             * @description Set while trying the invented family: when this copy is deleted
+             */
+            demo_until: string | null;
             /** Display Name */
             display_name: string;
             /** Email */
@@ -5481,6 +5516,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    demo_offer_api_v1_auth_demo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoOffer"];
+                };
+            };
+        };
+    };
+    try_demo_api_v1_auth_demo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tokens"];
                 };
             };
         };

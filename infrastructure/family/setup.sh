@@ -37,6 +37,8 @@ V
 fi
 # Requests to Sarvam a day for everyone together. Added here too, for servers set up before it existed.
 grep -q "^SERVER_DAILY_AI_LIMIT=" .env || echo "SERVER_DAILY_AI_LIMIT=1500" >> .env
+# "Try the demo" stays hidden until you change 0 to, say, 60 copies a day and run: docker compose up -d
+grep -q "^DEMO_VISITS_PER_DAY=" .env || printf 'DEMO_VISITS_PER_DAY=0\nDEMO_DAILY_AI_LIMIT=500\n' >> .env
 [ "${1:-}" = keys ] || exit 0
 echo "Press Enter to keep what is already saved."
 read -rp "Gmail address that sends sign-up codes: " mail

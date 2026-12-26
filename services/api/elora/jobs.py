@@ -21,8 +21,9 @@ from .april import briefing, index, memory, orchestrator, prompts, provider, rec
 from .april.retrieval import my_plans
 from .config import get_settings
 from .consent import active, revoke
+from .demo import visits
 from .errors import ApiError
-from .infra import enqueue, publish
+from .infra import DEMO, enqueue, publish
 from .models import (
     DATED,
     Call,
@@ -562,6 +563,7 @@ HANDLERS = {
     "conversation.reindex": conversation_reindex, "consent.revoked": consent_revoked, "account.delete": account_delete,
     "story.process": story_process, "april.group": april_group, "chat.settled": chat_settled, "notify.deliver": notify_deliver,
     "push.message": push_message, "push.call": push_call, "graph.sync": graph_sync,
+    "demo.index": visits.index_copy, "demo.delete": visits.delete_copy,
     "message.translate": translation.translate_message, "messages.translate_recent": translation.translate_recent,
 }
 
@@ -578,6 +580,7 @@ async def process(event_id: uuid.UUID) -> str:
         ev.attempts += 1
         attempts = ev.attempts
         await db.commit()
+        whose = DEMO.set(bool(payload.get("demo")))
         try:
             await HANDLERS[topic](db, payload)
             await db.execute(update(OutboxEvent).where(OutboxEvent.id == event_id).values(status="DONE", last_error=None))
@@ -598,6 +601,8 @@ async def process(event_id: uuid.UUID) -> str:
             await db.commit()
             log.warning("job failed", exc_info=not isinstance(exc, ApiError),
                         extra={"fields": {"topic": topic, "attempt": attempts, "error": type(exc).__name__}})
+        finally:
+            DEMO.reset(whose)
         JOB_LATENCY.labels(topic, outcome).observe(time.perf_counter() - start)
         return outcome
 
@@ -644,8 +649,10 @@ async def every_minute(db: AsyncSession) -> None:
 async def hourly(db: AsyncSession) -> None:
     """Gentle, opt-out suggestions. Never based on how often people talk."""
     from .routers.events import next_occurrence
+    await visits.delete_old(db)
     users = (await db.execute(select(User.id, UserProfile.time_zone).join(
-        UserProfile, UserProfile.user_id == User.id).where(User.status == "ACTIVE"))).all()
+        UserProfile, UserProfile.user_id == User.id).where(
+        User.status == "ACTIVE", User.demo_id.is_(None)))).all()  # a demo lasts a day; its relatives read nothing
     for uid, tz in users:
         today = now().astimezone(ZoneInfo(tz)).date()
         fams = select(FamilyMembership.family_network_id).where(FamilyMembership.user_id == uid,

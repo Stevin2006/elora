@@ -10,9 +10,10 @@ from sqlalchemy import or_, select, update
 
 from .. import otp
 from ..config import get_settings
-from ..deps import DB, Me
+from ..demo import visits
+from ..deps import DB, Me, OwnAccount
 from ..errors import ApiError, conflict, invalid, not_found
-from ..infra import audit, rate_limit
+from ..infra import audit, enqueue, rate_limit
 from ..models import AuthSession, Person, PrivacySettings, User, UserProfile
 from ..security import access_token, digest, hash_password, is_minor, new_token, now, verify_password
 from ..usernames import suggest
@@ -112,12 +113,12 @@ async def _find(db: DB, identifier: str) -> User | None:
                                               User.status == "ACTIVE"))
 
 
-async def _start_session(db: DB, user: User, request: Request) -> Tokens:
+async def _start_session(db: DB, user: User, request: Request, until: datetime | None = None) -> Tokens:
     refresh = new_token()
     st = get_settings()
     sess = AuthSession(id=uuid.uuid4(), user_id=user.id, refresh_hash=digest(refresh),
                        user_agent=request.headers.get("user-agent", "")[:200],
-                       expires_at=now() + timedelta(days=st.refresh_token_days))
+                       expires_at=until or now() + timedelta(days=st.refresh_token_days))
     db.add(sess)
     audit(db, user.id, "auth.sign_in")
     await db.commit()
@@ -221,6 +222,24 @@ async def recover(body: Recover, request: Request, db: DB):
     return await _start_session(db, user, request)
 
 
+class DemoOffer(Model):
+    available: bool = Field(description="This server lets people try an invented family without an account")
+
+
+@router.get("/demo", response_model=DemoOffer)
+async def demo_offer():
+    return DemoOffer(available=get_settings().demo_visits_per_day > 0)
+
+
+@router.post("/demo", response_model=Tokens, status_code=201)
+async def try_demo(request: Request, db: DB):
+    """Makes a private copy of the invented family and signs the visitor in as Ananya. It is deleted a day later, or when
+    they leave. Copies can't reach each other or any real account."""
+    ip = request.client.host if request.client else "unknown"
+    user, until = await visits.start(db, ip)
+    return await _start_session(db, user, request, until)
+
+
 @router.post("/refresh", response_model=Tokens)
 async def refresh(body: RefreshIn, db: DB):
     """Rotates on every use. Replaying a rotated token ends the session, since it may have been stolen."""
@@ -246,7 +265,7 @@ async def refresh(body: RefreshIn, db: DB):
 
 
 @router.post("/password", response_model=Ok)
-async def change_password(body: PasswordChange, request: Request, me: Me, db: DB):
+async def change_password(body: PasswordChange, request: Request, me: OwnAccount, db: DB):
     """Signs out every other device, in case the old password was known to someone."""
     await _guard(request, str(me.id), "password")
     user = await db.get(User, me.id)
@@ -262,6 +281,8 @@ async def change_password(body: PasswordChange, request: Request, me: Me, db: DB
 
 @router.post("/logout", response_model=Ok)
 async def logout(me: Me, db: DB):
+    if me.demo:  # nobody can come back to this copy
+        await enqueue(db, "demo.delete", {"demo_id": me.demo}, dedupe=f"demo.delete:{me.demo}")
     await db.execute(update(AuthSession).where(AuthSession.id == me.session_id).values(revoked_at=now()))
     await db.commit()
     return Ok()

@@ -76,6 +76,7 @@ class User(Base):
     phone_verified_at: Mapped[datetime | None]
     birth_date: Mapped[date | None]
     status: Mapped[str] = s(20, "ACTIVE")
+    demo_id: Mapped[uuid.UUID | None] = mapped_column(index=True)  # one visitor's private copy of the invented family
     created_at: Mapped[datetime] = now_col()
     __table_args__ = (CheckConstraint("email is not null or phone is not null", name="user_has_login"),)
 
@@ -658,6 +659,7 @@ class SearchDocument(Base):
     embedding_model: Mapped[str | None] = mapped_column(String(60))
     __table_args__ = (
         UniqueConstraint("source_type", "source_id"),
+        Index("ix_search_hash", "content_hash"),
         Index("ix_search_tsv", "tsv", postgresql_using="gin"),
         Index("ix_search_trgm", "content", postgresql_using="gin", postgresql_ops={"content": "gin_trgm_ops"}),
         Index(

@@ -140,8 +140,11 @@ def profile_visible(user_id: uuid.UUID) -> ColumnElement[bool]:
     """A Person outside my families whose name, photo and bio I may open: they let strangers find them by username,
     or there is a friendship or an open request between us."""
     u, p, f = aliased(User), aliased(PrivacySettings), aliased(Friendship)
+    # Someone trying the demo and a real account never see each other, whatever username they type.
+    mine = select(User.demo_id).where(User.id == user_id).scalar_subquery()
     return and_(
         exists().where(u.id == Person.user_id, u.status == "ACTIVE", p.user_id == u.id,
+                       u.demo_id.is_not_distinct_from(mine),
                        or_(u.email_verified_at.is_not(None), u.phone_verified_at.is_not(None)),
                        or_(p.findable, exists().where(friend_pair(user_id, u.id, f), f.status != "DECLINED"),
                            Person.id.in_(select(FamilyMembership.person_id).where(

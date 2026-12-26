@@ -20,7 +20,7 @@ from ..april import provider
 from ..authz import is_blocked, shares_family, story_visible
 from ..config import get_settings
 from ..consent import active, revoke
-from ..deps import DB, Me
+from ..deps import DB, Me, OwnAccount
 from ..errors import ApiError, conflict, forbidden, invalid, not_found, unavailable
 from ..infra import audit, rate_limit
 from ..models import (
@@ -174,7 +174,7 @@ async def shared_with_me(me: Me, db: DB):
 
 
 @router.post("/me/samples", response_model=Ok, status_code=201)
-async def add_sample(body: SampleIn, me: Me, db: DB):
+async def add_sample(body: SampleIn, me: OwnAccount, db: DB):
     if not await active(db, me.id, "VOICE_ARCHIVE"):
         raise forbidden("Turn on your voice archive first")
     m = await db.get(MediaAsset, body.media_id)
@@ -203,7 +203,7 @@ async def delete_sample(sample_id: uuid.UUID, me: Me, db: DB):
 
 # ---------------------------------------------------------------- VCP
 @router.post("/me/consents/challenge", response_model=ChallengeOut, status_code=201)
-async def challenge(body: ChallengeIn, me: Me, db: DB):
+async def challenge(body: ChallengeIn, me: OwnAccount, db: DB):
     await rate_limit(f"vcp:{me.id}", 10, 3600)
     if why := cloning_blocker():
         raise unavailable(why, "voice_cloning_unavailable")

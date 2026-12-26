@@ -35,7 +35,9 @@ const renew = () => (renewing ??= (async () => {
   catch (e) { if (e instanceof ApiFailure && e.status === 401) { await forget(); return null; } throw e; }
 })().finally(() => { renewing = null; }));
 
-export const signIn = async (action: "login" | "login/code" | "verify" | "recover", body: unknown) => { await keep(await anonymous<Tokens>(`/auth/${action}`, body)); };
+/** Whether this server lets people try the invented family. Any problem counts as no. */
+export const demoOpen = () => fetch(`${API_URL}/api/v1/auth/demo`).then(async (r) => r.ok && !!((await r.json()) as { available: boolean }).available).catch(() => false);
+export const signIn = async (action: "demo" | "login" | "login/code" | "verify" | "recover", body: unknown) => { await keep(await anonymous<Tokens>(`/auth/${action}`, body)); };
 export async function signOut() { await anonymous("/auth/logout", {}, current()).catch(() => null); await forget(); }
 export const accessToken = async () => current() ?? renew();
 export const api = createApi({ baseUrl: API_URL, getToken: current, refresh: renew });

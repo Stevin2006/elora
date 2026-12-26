@@ -7,7 +7,7 @@ import type { NextRequest } from "next/server";
  */
 const API = process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const COOKIE = "elora_refresh";
-const SIGN_IN: Record<string, string> = { login: "login", "login-code": "login/code", verify: "verify", recover: "recover" };
+const SIGN_IN: Record<string, string> = { demo: "demo", login: "login", "login-code": "login/code", verify: "verify", recover: "recover" };
 
 const problem = (status: number, code: string, message: string) => Response.json({ error: { code, message, details: {} } }, { status });
 

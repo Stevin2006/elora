@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { AudioLines, Bell, CalendarDays, Image as ImageIcon, Mic, Moon, Search, Sun, type LucideIcon } from "lucide-react-native";
 import { useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { DemoGuide } from "@/components/demo";
 import { Garland } from "@/components/garland";
 import { Heart, Sparkle } from "@/components/marks";
 import { go } from "@/components/parts";
@@ -19,7 +20,7 @@ export default function Home() {
   const quick: [string, LucideIcon, () => void][] = [["Photo", ImageIcon, async () => { const got = await pickMedia(true, 10 - draft.files.length); if (got.length) { draft.setFiles([...draft.files, ...got]); setWriting(true); } }], ["Voice", Mic, () => { draft.setSpeaking(true); setWriting(true); }], ["Event", CalendarDays, () => router.push("/events")]];
   const head = <View style={{ gap: 18, paddingBottom: 18 }}>
     <T heading size={19} weight={600} color="muted" style={{ textAlign: "center" }}>{t(hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening")}{me ? `, ${me.display_name.split(" ")[0]}` : ""}</T>
-    <Garland />
+    <Garland /><DemoGuide />
     <Pressable accessibilityRole="button" accessibilityLabel={t("Ask April")} onPress={() => router.push("/april")} style={{ minHeight: 56, borderRadius: 20, backgroundColor: c.tint, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 18, paddingRight: 5 }}><Sparkle size={21} /><T color="onTint" style={{ flex: 1 }}>{t("Ask April")}</T><IconBtn tone="soft" label="Talk with April" icon={AudioLines} onPress={() => router.push(go("/april/voice"))} /></Pressable>
     <Row gap={0} style={{ borderRadius: 20, backgroundColor: c.sunken, padding: 5 }}><Pressable accessibilityRole="button" accessibilityLabel={t("Share something")} onPress={() => setWriting(true)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 11, paddingLeft: 3 }}>{me && <Avatar id={me.id} name={me.display_name} url={me.avatar_url} size={40} />}<T color="muted" lines={1} style={{ flex: 1 }}>{t("Share something")}</T></Pressable>
       {quick.map(([n, I, on]) => <Pressable key={n} accessibilityRole="button" accessibilityLabel={n} onPress={on} style={({ pressed }) => ({ width: 44, height: 46, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.tint : undefined })}><I size={22} color={c.primary} /></Pressable>)}</Row>

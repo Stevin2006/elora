@@ -12,7 +12,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Clients: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm e2e`, `pnpm --filter @elora/mobile bundle`
 - After changing API shapes: `pnpm types`, then `scripts/dev.sh python scripts/generate-docs.py`
 - "Too many attempts" in tests: `scripts/reset-login-limits.sh`
-- Demo data: `scripts/dev.sh python database/seeds/demo.py --reset`
+- Demo data: `scripts/dev.sh python database/seeds/demo.py --reset`. The people are in `elora/demo/family.py`
 
 ## Rules
 
@@ -36,6 +36,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - A check-in needs Prism (`provider.decide`) and April to agree. If Prism is down, April decides alone.
 - Every request to Sarvam goes through `provider.reserve()`, which holds the server's daily limit. A new call that skips `_send` must call it itself.
 - Take Sarvam model names and parameters from its documentation, not memory.
+- "Try the demo" (`elora/demo/visits.py`) gives each visitor their own copy, marked by `users.demo_id`. Anything new that reaches people outside it, or an outside service, takes `OwnAccount` instead of `Me`.
 - Test data must be invented. Never commit `.env`.
 
 ## Traps
