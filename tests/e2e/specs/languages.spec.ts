@@ -1,5 +1,7 @@
 import { expect, settle, signedIn, test } from "../fixtures";
 // Each demo person has a small sign-in allowance, and Ananya's is used up by the other files.
+// Three tests change or read Karthik's translation choices, so this file runs one test at a time.
+test.describe.configure({ mode: "default" });
 test("a relative's Tamil is shown in English, with the original one press away", async ({ browser }) => {
   const ctx = await signedIn(browser, "karthik"), p = await ctx.newPage(), english = p.getByText("Yes, the house with the veranda is good. Thatha will like it.");
   await p.goto("/messages"); await settle(p);

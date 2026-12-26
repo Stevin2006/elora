@@ -91,7 +91,7 @@ async function connect(info: JoinInfo) {
   }
   else { set({ mic: false }); problem("Elora can't use your microphone. Allow it in your phone's settings for Elora."); }
   if (get().room !== room) return;
-  if (video) await room.localParticipant.setCameraEnabled(true).catch(() => set({ camera: false }));
+  if (video) await room.localParticipant.setCameraEnabled(true).catch(() => { if (get().room === room) set({ camera: false }); }); // it can fail late, when another call is on
   bump();
   // Android hides the "still on" notice until notifications are allowed. Asked once the call is already running.
   const before = await Notifications.getPermissionsAsync().catch(() => null);

@@ -73,6 +73,7 @@ Three short conversations, from recognised question to first sound: 1.0, 1.4, 1.
 
 | April brought up old chats during small talk, and couldn't help someone tell a person they love them | Small talk and feelings come without evidence; she offers words to say. Tried with real Sarvam in Tamil and English |
 | April knew only the relatives who happened to be in a message | She gets the whole tree, worked out by the kinship engine |
+| If a video call was declined just as the camera started, the caller's call buttons stayed greyed out | The buttons no longer wait for the camera |
 
 ## Translation with the real Sarvam service, 25 December 2026
 

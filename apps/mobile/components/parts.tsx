@@ -94,7 +94,7 @@ export function BriefItems({ person, compact }: { person?: string | null; compac
 /** Opens the private briefing first; calling is always one tap away. */
 export function CallSheet({ open, onClose, user, conversation, title }: { open: boolean; onClose: () => void; user?: { id: string; name: string; person_id?: string | null }; conversation?: string; title?: string }) {
   const [busy, setBusy] = useState(false), family = useInFamily(user?.person_id);
-  const call = async (kind: "AUDIO" | "VIDEO") => { setBusy(true); try { const id = conversation ?? (await openDirect(user!.id)).id; onClose(); await startCall(id, kind); } catch { problem("The call couldn't start. Try again."); } finally { setBusy(false); } };
+  const call = async (kind: "AUDIO" | "VIDEO") => { setBusy(true); try { const id = conversation ?? (await openDirect(user!.id)).id; onClose(); void startCall(id, kind); } catch { problem("The call couldn't start. Try again."); } finally { setBusy(false); } };
   return <Sheet open={open} onClose={onClose} title={`Call ${user?.name ?? title}`}>{open && family && user?.person_id && <Card tone="tint"><Row gap={9}><Sparkle size={26} /><H size={18}>Before you call</H></Row><BriefItems person={user.person_id} /><T size={15} color="muted">Only you can see this.</T></Card>}<Button icon={Phone} title="Voice call" busy={busy} onPress={() => call("AUDIO")} /><Button icon={VideoIcon} tone="soft" title="Video call" disabled={busy} onPress={() => call("VIDEO")} /></Sheet>;
 }
 export function PersonActions({ person }: { person: PersonCard }) {

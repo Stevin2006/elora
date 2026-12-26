@@ -76,7 +76,7 @@ async function connect(info: JoinInfo) {
     set({ mic: false }); problem("Elora can't use your microphone. Allow it in your browser's site settings, then turn the microphone on.");
   }
   if (get().room !== room) return;
-  if (info.call.kind === "VIDEO") await room.localParticipant.setCameraEnabled(true).catch(() => set({ camera: false }));
+  if (info.call.kind === "VIDEO") await room.localParticipant.setCameraEnabled(true).catch(() => { if (get().room === room) set({ camera: false }); }); // it can fail late, when another call is on
   bump();
 }
 export async function startCall(conversation_id: string, kind: "AUDIO" | "VIDEO") {
