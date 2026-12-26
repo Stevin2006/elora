@@ -71,7 +71,7 @@ test("a chat has its own switches for automatic translation", async () => {
   const at = { params: { path: { conversation_id: ids.kamala! } } };
   try {
     await open("/messages/:kamala"); await see("Have you eaten?");
-    await act(async () => { fireEvent.press(screen.getByLabelText(/Chat details/)); });
+    await act(async () => { fireEvent.press(screen.getAllByLabelText(/Chat details/)[0]!); });
     await see("Translate voice messages automatically");
     await act(async () => { fireEvent.press(screen.getByLabelText("Translate chat messages automatically")); });
     await until(() => expect(screen.queryByText("Have you eaten?")).toBeNull());
