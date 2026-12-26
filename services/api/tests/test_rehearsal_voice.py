@@ -5,6 +5,7 @@ import wave
 from datetime import date
 
 from elora import storage
+from elora.security import decrypt
 
 from .conftest import drain, sql
 from .test_voice_heritage import SCENARIO
@@ -57,7 +58,8 @@ async def test_partner_is_asked_in_the_chat_and_their_yes_lets_the_rehearsal_use
     assert (await requests(a, conv))[0]["data"]["status"] == "ACTIVE"
     assert await sql("select count(*) from media_assets where id=:i", i=audio) == [(0,)]
     key, results = (await sql("select artifact_key, verification_results from consent_records where id=:i", i=consent))[0]
-    assert b"RIFF" not in await storage.read(key) and results["speaker"] == "NOT_CHECKED"
+    kept = await storage.read(key)  # looking for RIFF anywhere would find it by chance in so many encrypted letters
+    assert not kept.startswith(b"RIFF") and decrypt(kept).startswith(b"RIFF") and results["speaker"] == "NOT_CHECKED"
 
     s = await a.post("/simulations", voice)
     assert s["voice_available"] and "Simulated" in s["label"]
