@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, ok, useAct, useMe, useTree } from "@/lib/data";
 import { ago } from "@/lib/format";
+import { useT } from "@/lib/i18n";
 import { AprilText } from "./april-text";
 import { Avatar, Badge, Button, Dialog, IconButton, Input, Toggle } from "./ui";
 export function ChatDetails({ c, open, onClose, onJump }: { c: Conversation; open: boolean; onClose: () => void; onJump: (seq: number) => void }) {
   const me = useMe().data!, router = useRouter(), at = { params: { path: { conversation_id: c.id } } }, group = c.type !== "DIRECT", admin = c.my_role === "ADMIN";
-  const [q, setQ] = useState(""), [adding, setAdding] = useState(false), refresh = [["conversations"], ["conversation", c.id]];
-  const set = useAct((body: { ai_consent?: boolean; call_consent?: boolean; muted?: boolean; april_enabled?: boolean }) => ok(api.PATCH("/api/v1/conversations/{conversation_id}/settings", { ...at, body })), { refresh });
+  const [q, setQ] = useState(""), [adding, setAdding] = useState(false), refresh = [["conversations"], ["conversation", c.id]], t = useT();
+  const set = useAct((body: { ai_consent?: boolean; call_consent?: boolean; muted?: boolean; april_enabled?: boolean; auto_translate_text?: boolean; auto_translate_voice?: boolean }) => ok(api.PATCH("/api/v1/conversations/{conversation_id}/settings", { ...at, body })), { refresh: [...refresh, ["messages", c.id]] });
   const privacy = useQuery({ queryKey: ["privacy"], enabled: open && !group, queryFn: () => ok(api.GET("/api/v1/privacy")) }).data;
   const allow = useAct((body: components["schemas"]["PrivacyView"]) => ok(api.PUT("/api/v1/privacy", { body })), { refresh: [["privacy"]] });
   const sum = useAct(() => ok(api.POST("/api/v1/april/catch-up/{conversation_id}", at)));
@@ -34,6 +35,9 @@ export function ChatDetails({ c, open, onClose, onJump }: { c: Conversation; ope
           {group && <Toggle label="April can be asked in this chat" hint={admin ? "Anyone can write @April. She answers only from what this chat and family share." : "Only an admin can change this."} checked={c.april_enabled} disabled={!admin || set.isPending} onChange={(april_enabled) => set.mutate({ april_enabled })} />}
           {!group && privacy && <Toggle label="Check in with me after a tense chat" hint="Covers every one-to-one chat April may read. Only you are told." checked={privacy.conflict_checkins} disabled={allow.isPending} onChange={(conflict_checkins) => allow.mutate({ ...privacy, conflict_checkins })} />}
           <Toggle label="Mute notifications" checked={c.muted} disabled={set.isPending} onChange={(muted) => set.mutate({ muted })} /></section>
+        <section aria-label="Translation in this chat" className="divide-y divide-line rounded-card bg-sunken px-5 py-1">
+          <Toggle label={t("Translate chat messages automatically")} hint="Only in this chat, for people who let their messages be translated. When this is off, choose Translate from a message's menu." checked={c.my_auto_translate_text} disabled={set.isPending} onChange={(auto_translate_text) => set.mutate({ auto_translate_text })} />
+          <Toggle label={t("Translate voice messages automatically")} hint="Only in this chat. When this is off, you hear the original until you choose Translate." checked={c.my_auto_translate_voice} disabled={set.isPending} onChange={(auto_translate_voice) => set.mutate({ auto_translate_voice })} /></section>
         <section aria-label="People"><div className="mb-1 flex items-center justify-between"><h3 className="text-[1.1rem]">{c.members.length} people</h3>{c.type === "GROUP" && admin && <Button size="sm" tone="soft" icon={UserPlus} onClick={() => setAdding(!adding)}>Add</Button>}</div>
           {adding && <ul className="mb-3 rounded-control bg-sunken p-1.5">{tree?.nodes.filter((n) => n.user_id && !inside.has(n.user_id)).map((n) => <li key={n.id}><button type="button" onClick={() => add.mutate(n.user_id!)} className="flex w-full items-center gap-3 rounded-xl p-1.5 text-left hover:bg-tint"><Avatar id={n.id} name={n.name} url={n.avatar_url} size={34} />{n.name}</button></li>)}</ul>}
           <ul>{c.members.map((m) => <li key={m.user.id} className="flex items-center gap-3 py-1.5"><Avatar id={m.user.id} name={m.user.name} url={m.user.avatar_url} online={m.online} size={40} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{m.user.id === me.id ? "You" : m.user.name}</span>{(m.ai_consent || m.call_consent) && <span className="text-[0.93rem] text-muted">Shares {[m.ai_consent && "messages", m.call_consent && "calls"].filter(Boolean).join(" and ")} with April</span>}</span>{m.role === "ADMIN" && c.type === "GROUP" && <Badge>Admin</Badge>}{c.type === "GROUP" && admin && m.user.id !== me.id && <IconButton label={`Remove ${m.user.name}`} icon={X} onClick={() => leave.mutate(m.user.id)} />}</li>)}</ul></section>

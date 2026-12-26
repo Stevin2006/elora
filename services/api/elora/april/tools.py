@@ -11,16 +11,16 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import select, true
+from sqlalchemy import and_, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..authz import require_person
+from ..authz import not_blocked, person_visible, require_person
 from ..errors import ApiError, invalid
 from ..infra import audit, rate_limit
 from ..kinship.labels import english, explain
 from ..models import ConsentRecord, Memory, Person, UserProfile, VoiceAuthorization, VoiceProfile
 from ..security import now
-from ..views import KinLookup, kin_lookup
+from ..views import KinLookup, friend_ids, kin_lookup
 from . import briefing, retrieval
 from .retrieval import Evidence, Filters, Scope
 
@@ -31,11 +31,21 @@ class Ctx:
     user_id: uuid.UUID
     scope: Scope
     _kin: KinLookup | None = None
+    _friends: list[Person] | None = None
 
     async def kin(self) -> KinLookup:
         if self._kin is None:
             self._kin = await kin_lookup(self.db, self.user_id, cross_network=self.scope.conversation_id is None)
         return self._kin
+
+    async def friends(self) -> list[Person]:
+        """Accepted friends outside the family. April may know who they are; briefings stay a family matter."""
+        if self._friends is None:
+            family = (await self.kin()).people
+            self._friends = [p for p in await self.db.scalars(select(Person).where(
+                Person.user_id.in_(friend_ids(self.user_id)), not_blocked(self.user_id, Person.user_id))
+                .order_by(Person.display_name).limit(40)) if p.id not in family]
+        return self._friends
 
 
 class In(BaseModel):
@@ -60,6 +70,10 @@ class SearchArg(In):
 
 class CommitmentArg(In):
     person_ids: list[uuid.UUID] = []
+
+
+class TreeArg(In):
+    person_ids: list[uuid.UUID] = Field([], description="Also say how others are related to these people")
 
 
 class ReminderArg(In):
@@ -134,6 +148,59 @@ async def _graph(c: Ctx, a: SearchArg) -> EvidenceOut:
     return EvidenceOut(items=out[:a.limit])
 
 
+async def _tree(c: Ctx, a: TreeArg) -> EvidenceOut:
+    """The tree as one source, by side of the family: everyone I may know of, how they are related to me, and their
+    closest links. Every relation is worked out by the kinship engine, also between two others when they are named."""
+    kin, own = await c.kin(), (await kin_lookup(c.db, c.user_id)).people
+    g, names = kin.graph, {i: p.display_name for i, p in kin.people.items()}
+    if not kin.me or len(names) < 2:
+        return EvidenceOut(items=[Evidence(ref="", type="RELATIONSHIP", id=kin.me or c.user_id, title="Family tree", score=2,
+                                           link="/tree", text="Nobody else is in their family tree yet. They can add "
+                                                              "relatives in Family.")])
+    found = {i: r[0] for i in names if i != kin.me and (r := g.relationships(kin.me, i, limit=1))}
+    order = [*sorted(found, key=lambda i: (len(found[i].path), names[i])), *(i for i in names if i != kin.me and i not in found)][:80]
+
+    def line(i: uuid.UUID) -> str:
+        p, rel = kin.people[i], kin.person(i)
+        bits = [rel.label + (f" ({rel.native_label})" if rel.native_label else "")] if rel else []
+        for kind, word in (("U", "child of"), ("P", "married to")):
+            if near := [names[s.to] for s in g.adj[i] if s.kind == kind]:
+                bits.append(f"{word} {' and '.join(near)}")
+        if i not in own:
+            bits.append("in a relative's other family")  # found through someone, so no birthday
+        elif p.birth_date:
+            bits.append(f"born {p.birth_date:%d %B %Y}" if i in a.person_ids else f"born in {p.birth_date.year}")
+        if p.is_deceased:
+            bits.append("has died")
+        return f"- {names[i]}: {'; '.join(bits)}"
+
+    def side(i: uuid.UUID) -> str:
+        label = kin.person(i).label if i in found else ""
+        return ("Relation not known" if not label else "Father's side" if "paternal" in label else
+                "Mother's side" if "maternal" in label else "Closest family, and others by marriage")
+    groups: dict[str, list[str]] = {}
+    for i in order:
+        groups.setdefault(side(i), []).append(line(i))
+    lines = [f"{names[kin.me]} is asking. {len(names) - 1} others are in the tree."]
+    for who in [i for i in a.person_ids if i in names and i != kin.me][:3]:
+        everyone = [kin.me, *order]
+        theirs = {i: english(r[0]).replace("your ", "their ") for i in everyone if i != who and (r := g.relationships(who, i, limit=1))}
+        lines.append(f"To {names[who]}: " + "; ".join(f"{names[i]} is the {label}" for i, label in theirs.items()) + ".")
+        if none := [names[i] for i in everyone if i != who and i not in theirs]:  # said outright, or she works one out herself
+            lines.append(f"Not related to {names[who]} by any name the tree has: {', '.join(none)}.")
+    counted = []
+    for word in KIN_WORDS:  # counted here, because she miscounts a long list
+        if who := [names[i] for i in order if i in found and _is_kin(kin.person(i).label, word)]:
+            counted.append(f"{word}: {len(who)} ({', '.join(who)})")
+    if counted:
+        lines.append("Counted: " + "; ".join(counted) + ".")
+    for head in ("Closest family, and others by marriage", "Father's side", "Mother's side", "Relation not known"):
+        if head in groups:
+            lines += [f"{head} ({len(groups[head])}):", *groups[head]]
+    return EvidenceOut(items=[Evidence(ref="", type="RELATIONSHIP", id=kin.me, title="Family tree", score=2,
+                                       text="\n".join(lines), link="/tree")])
+
+
 def _searcher(types: set[str]) -> Callable[[Ctx, SearchArg], Awaitable[EvidenceOut]]:
     async def run(c: Ctx, a: SearchArg) -> EvidenceOut:
         return EvidenceOut(items=await retrieval.search(c.db, c.scope, a.query, Filters(
@@ -179,7 +246,8 @@ async def _reminder(c: Ctx, a: ReminderArg) -> Proposal:
 
 
 async def _reachable(c: Ctx, person_id: uuid.UUID) -> Person:
-    p = await require_person(c.db, c.user_id, person_id)
+    p = await require_person(c.db, c.user_id, person_id, or_(person_visible(c.user_id), and_(
+        Person.user_id.in_(friend_ids(c.user_id)), not_blocked(c.user_id, Person.user_id))))
     if not p.user_id or p.user_id == c.user_id:
         raise invalid(f"{p.display_name} isn't on Elora yet")
     return p
@@ -214,6 +282,7 @@ class Tool:
 TOOLS: dict[str, Tool] = {
     "get_user_profile": Tool(PersonArg, ProfileOut, _profile),
     "get_family_relationship": Tool(PersonArg, EvidenceOut, _relationship),
+    "get_family_tree": Tool(TreeArg, EvidenceOut, _tree),
     "search_family_graph": Tool(SearchArg, EvidenceOut, _graph),
     "search_family_posts": Tool(SearchArg, EvidenceOut, _searcher({"POST", "COMMENT"}), group_safe=True),
     "search_authorized_messages": Tool(SearchArg, EvidenceOut, _searcher({"MESSAGE"}), group_safe=True),
@@ -273,22 +342,25 @@ def _sound(word: str) -> str:
     return re.sub(r"([a-z])\1+", r"\1", word)
 
 
+def _is_kin(label: str, word: str) -> bool:
+    return bool(re.search(rf"\b{word}\b", label)) and "in-law" not in label and not label.startswith("spouse")
+
+
 SPOKEN = {kin: {_sound(w) for w in alts} for kin, alts in KIN_WORDS.items()}
 
 
-def mentioned(kin: KinLookup, text: str) -> list[Person]:
+def mentioned(kin: KinLookup, text: str, friends: list[Person] = ()) -> list[Person]:
     """People named, or referred to by a kinship word, that this user is allowed to know about."""
     words = set(re.findall(r"[^\W_]+", text.casefold(), re.UNICODE)) | {w.strip("?.,!'’") for w in text.split()}
     sounds = {_sound(w) for w in words}
     kins = {k for k, alts in SPOKEN.items() if alts & sounds}
     out, by_kin = [], []
-    for p in kin.people.values():
+    for p in [*kin.people.values(), *friends]:
         if p.id == kin.me:
             continue
         names = p.display_name.casefold().split()
         if names and names[0] in words:
             out.append(p)
-        elif kins and (rel := kin.person(p.id)) and any(re.search(rf"\b{k}\b", rel.label) for k in kins) \
-                and "in-law" not in rel.label and not rel.label.startswith("spouse"):
+        elif kins and (rel := kin.person(p.id)) and any(_is_kin(rel.label, k) for k in kins):
             by_kin.append(p)
     return out or by_kin

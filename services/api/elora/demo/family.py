@@ -593,7 +593,7 @@ class Seed:
         await self.event("iyer", "meenakshi", "Thatha's birthday lunch", "Surprise album at dessert. Keep it quiet.",
                          self.ahead(12, 12, 30), "BIRTHDAY", "Srirangam", ("ananya", "suresh"))
         await self.event("iyer", "suresh", "Family trip to Coonoor", "Friday night train, toy train on Saturday. Two "
-                         "nights in Coonoor, one in Ooty.", self.ahead(22, 21), "TRIP", "Coonoor", ("ananya", "latha", "raghavan"))
+                         "nights in Coonoor, one in Ooty.", self.ahead(19 + (4 - self.today.weekday() - 19) % 7, 21), "TRIP", "Coonoor", ("ananya", "latha", "raghavan"))
         await self.event("menon", "rajeev", "Family lunch at the tharavad", "Ammini is cooking. Bring boxes.",
                          self.ahead(26, 12), place="Thrissur", yes=("radha", "ananya", "karthik"))
         await self.event("sharma", "vikram", "Block printing day for the cousins", "Old clothes, please.", self.ahead(15, 10),

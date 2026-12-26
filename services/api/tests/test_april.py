@@ -411,3 +411,60 @@ async def test_what_is_coming_up_includes_my_own_plans_but_not_in_a_group(family
     async with db.session() as s:
         group = retrieval.Scope(uuid.UUID(a.id), uuid.uuid4())
         assert await retrieval.upcoming_events(s, group) == []
+
+
+async def test_the_family_tree_reaches_april_worked_out_and_in_any_language(family, signup, stub):
+    fam, (a, b) = await family("Asha", "Bala")
+    for name, anchor, relation in (("Mohan", a.person, "PARENT"), ("Devan", a.person, "SPOUSE")):
+        await a.post("/relationships", {"family_id": fam["id"], "anchor_person_id": anchor, "relation": relation,
+                                        "new_person": {"name": name, "gender": "MALE"}})
+    outsider = await signup("Zubin")
+    stub.plans = [{"want": "TREE"}, {"want": "FIND"}, {"want": "TREE", "who": "Mohan"}]
+    r = await a.post("/april/ask", {"text": "என் வீட்டுல யார் யார் இருக்காங்க?"})
+    seen = json.dumps(stub.chats[-1])
+    assert "Mohan: " in seen and "Devan: " in seen and "married to Asha" in seen and "3 others" in seen
+    assert "father: 1 (Mohan)" in seen
+    assert "Zubin" not in seen and outsider.id not in seen and r["sources"][0]["link"] == "/tree"
+    await a.post("/april/ask", {"text": "Tell me about my family tree"})  # the quick model got it wrong
+    assert "3 others" in json.dumps(stub.chats[-1])
+    await a.post("/april/ask", {"text": "How is everyone related to Mohan?"})
+    seen = json.dumps(stub.chats[-1])
+    assert "To Mohan: Asha is the" in seen and "Not related to Mohan" in seen and "Bala" in seen
+
+
+async def test_small_talk_and_feelings_bring_up_nothing_old(family, stub):
+    _, (a, b) = await family("Asha", "Bala")
+    conv = await dm(a, b)
+    await b.patch(f"/conversations/{conv}/settings", {"ai_consent": True})
+    await say(b, conv, "My phone was off yesterday")
+    await drain()
+    stub.plans = [{"want": "CHAT", "who": "someone"}, {"want": "FEELING", "who": "Bala"}, {"want": "FEELING", "who": "Farah"}]
+    for text in ("Hello, can you hear me?", "I like Bala a lot", "I am in love with Farah"):
+        r = await a.post("/april/ask", {"text": text})
+        assert "phone was off" not in json.dumps(stub.chats[-1]) and not r["sources"], text
+
+
+async def test_how_to_tell_someone_gets_help_even_if_the_app_does_not_know_them(family, stub):
+    _, (a, b) = await family("Asha", "Bala")
+    for plan in ({"want": "ADVICE", "who": "Farah"}, {"want": "REHEARSE", "who": "Farah"}):
+        stub.plans = [plan]
+        r = await a.post("/april/ask", {"text": "நான் அதை எப்படி சொல்றது?"})
+        assert not r["proposal"] and "very words" in json.dumps(stub.chats[-1])
+    stub.plans = [{"want": "REHEARSE", "who": "my boss", "text": "asking for leave"}]
+    assert (await a.post("/april/ask", {"text": "Let me practise asking my boss for leave"}))["proposal"]
+
+
+async def test_april_can_prepare_a_message_to_a_friend_but_not_to_a_stranger(signup, stub):
+    a, b = await signup("Asha"), await signup("Farah")
+    ask = {"want": "MESSAGE", "who": "Farah", "text": "Lunch?"}
+    stub.plans = [ask]
+    assert not (await a.post("/april/ask", {"text": "write to Farah"}))["proposal"]
+    await a.put(f"/friends/{b.id}")
+    stub.plans = [ask]
+    assert not (await a.post("/april/ask", {"text": "write to Farah"}))["proposal"]  # only asked, not accepted
+    await b.post(f"/friends/{a.id}/accept")
+    stub.plans = [ask]
+    assert (await a.post("/april/ask", {"text": "write to Farah"}))["proposal"]["action"] == "SEND_MESSAGE"
+    await b.put(f"/privacy/blocks/{a.id}")
+    stub.plans = [ask]
+    assert not (await a.post("/april/ask", {"text": "write to Farah"}))["proposal"]

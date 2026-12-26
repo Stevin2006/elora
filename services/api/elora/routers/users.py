@@ -8,6 +8,7 @@ from pydantic import Field, field_validator
 from sqlalchemy import delete, inspect, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
+from .. import translation
 from ..april import briefing, provider
 from ..authz import can_contact, friend_pair
 from ..config import get_settings
@@ -36,7 +37,6 @@ from ..models import (
     Reminder,
     Report,
     Story,
-    TranslationRequest,
     User,
     UserBlock,
     UserDevice,
@@ -227,11 +227,8 @@ async def put_languages(body: LanguagesIn, me: Me, db: DB):
         if (on := getattr(body, key)) is not None:
             mine[key] = on
             changed = changed or on and not getattr(now_, key)
-            if on:  # single requests have done their job; switching it off again starts afresh
-                voice = Message.kind == "VOICE"
-                await db.execute(delete(TranslationRequest).where(
-                    TranslationRequest.user_id == me.id, TranslationRequest.message_id == Message.id,
-                    voice if key == "auto_translate_voice" else ~voice))
+            if on:
+                await translation.forget_requests(db, me.id, voice=key == "auto_translate_voice")
     for scope, on in wanted.items():
         have = await active(db, me.id, scope)
         if on and not have:

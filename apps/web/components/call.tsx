@@ -177,7 +177,7 @@ export function CallSheet({ open, onClose, user, conversationId, title }: { open
   const [busy, setBusy] = useState(false);
   const go = async (kind: "AUDIO" | "VIDEO") => {
     setBusy(true);
-    try { const id = conversationId ?? (await openDirect(user!.id)).id; onClose(); await startCall(id, kind); } catch (e) { failed(e); } finally { setBusy(false); }
+    try { const id = conversationId ?? (await openDirect(user!.id)).id; onClose(); void startCall(id, kind); /* not awaited: a call declined early can leave its camera waiting, and these buttons with it */ } catch (e) { failed(e); } finally { setBusy(false); }
   };
   return (
     <Dialog open={open} onClose={onClose} title={`Call ${user?.name ?? title}`}>

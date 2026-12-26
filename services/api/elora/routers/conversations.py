@@ -68,6 +68,8 @@ class ConversationView(Model):
     my_ai_consent: bool
     my_call_consent: bool
     muted: bool
+    my_auto_translate_text: bool = Field(description="Messages from others here are translated for me by themselves")
+    my_auto_translate_voice: bool = Field(description="The same for voice messages")
     april_enabled: bool
     unread: int
     last_message: str | None
@@ -149,6 +151,8 @@ class SettingsIn(Model):
     ai_consent: bool | None = None
     call_consent: bool | None = None
     muted: bool | None = None
+    auto_translate_text: bool | None = Field(None, description="Only for this chat; other chats keep my general choice")
+    auto_translate_voice: bool | None = None
     april_enabled: bool | None = Field(None, description="Admins only: let members summon @April")
 
 
@@ -187,6 +191,8 @@ async def present_conversations(db: DB, me: uuid.UUID, convs: list[Conversation]
         Conversation, (Conversation.id == Message.conversation_id) & (Conversation.last_seq == Message.seq)).where(
         Conversation.id.in_(ids), message_visible(me)))}
     said = await translations(db, me, [m.id for m in last.values()])
+    text_on, voice_on = (await db.execute(select(UserProfile.auto_translate_text, UserProfile.auto_translate_voice)
+                                          .where(UserProfile.user_id == me))).one()
     out = []
     for c in convs:
         mine = next(m for m in members[c.id] if m.user_id == me)
@@ -200,6 +206,8 @@ async def present_conversations(db: DB, me: uuid.UUID, convs: list[Conversation]
         out.append(ConversationView(
             id=c.id, type=c.type, title=title, family_id=c.family_network_id, my_role=mine.role,
             my_ai_consent=mine.ai_consent, my_call_consent=mine.call_consent, muted=mine.muted, april_enabled=c.april_enabled, unread=unread,
+            my_auto_translate_text=text_on if mine.auto_translate_text is None else mine.auto_translate_text,
+            my_auto_translate_voice=voice_on if mine.auto_translate_voice is None else mine.auto_translate_voice,
             last_message=_preview(lm, cards, me, said.get(lm.id)) if lm else None, last_message_at=c.last_message_at, last_seq=c.last_seq,
             members=[MemberView(user=cards[m.user_id], role=m.role, online=m.user_id in on, ai_consent=m.ai_consent,
                                 call_consent=m.call_consent)
@@ -355,6 +363,15 @@ async def settings(conversation_id: uuid.UUID, body: SettingsIn, me: Me, db: DB)
         conv.april_enabled = body.april_enabled
     if body.muted is not None:
         member.muted = body.muted
+    switched_on = False
+    for key in ("auto_translate_text", "auto_translate_voice"):
+        if (on := getattr(body, key)) is not None:
+            setattr(member, key, on)
+            if on:
+                switched_on = True
+                await translation.forget_requests(db, me.id, key == "auto_translate_voice", conv.id)
+    if switched_on:
+        await enqueue(db, "messages.translate_recent", {"user_id": me.id, "conversation_id": conv.id})
     if body.call_consent is not None and body.call_consent != member.call_consent:
         member.call_consent = body.call_consent
         audit(db, me.id, "conversation.call_consent", "conversation", conv.id, granted=body.call_consent)

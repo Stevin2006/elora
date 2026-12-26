@@ -3035,6 +3035,16 @@ export interface components {
             muted: boolean;
             /** My Ai Consent */
             my_ai_consent: boolean;
+            /**
+             * My Auto Translate Text
+             * @description Messages from others here are translated for me by themselves
+             */
+            my_auto_translate_text: boolean;
+            /**
+             * My Auto Translate Voice
+             * @description The same for voice messages
+             */
+            my_auto_translate_voice: boolean;
             /** My Call Consent */
             my_call_consent: boolean;
             /** My Role */
@@ -4643,6 +4653,13 @@ export interface components {
              * @description Admins only: let members summon @April
              */
             april_enabled?: boolean | null;
+            /**
+             * Auto Translate Text
+             * @description Only for this chat; other chats keep my general choice
+             */
+            auto_translate_text?: boolean | null;
+            /** Auto Translate Voice */
+            auto_translate_voice?: boolean | null;
             /** Call Consent */
             call_consent?: boolean | null;
             /** Muted */

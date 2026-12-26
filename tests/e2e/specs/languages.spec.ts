@@ -1,5 +1,7 @@
 import { expect, settle, signedIn, test } from "../fixtures";
 // Each demo person has a small sign-in allowance, and Ananya's is used up by the other files.
+// Three tests change or read Karthik's translation choices, so this file runs one test at a time.
+test.describe.configure({ mode: "default" });
 test("a relative's Tamil is shown in English, with the original one press away", async ({ browser }) => {
   const ctx = await signedIn(browser, "karthik"), p = await ctx.newPage(), english = p.getByText("Yes, the house with the veranda is good. Thatha will like it.");
   await p.goto("/messages"); await settle(p);
@@ -23,6 +25,17 @@ test("with automatic translation off, one message is translated from its menu", 
     await tamil.hover(); await tamil.getByRole("button", { name: "Message options" }).click(); await p.getByRole("menuitem", { name: "Translate" }).click();
     await expect(english).toBeVisible(); await p.reload(); await expect(english).toBeVisible();
   } finally { await auto(true); }
+  await ctx.close();
+});
+test("automatic translation can be switched off in one chat only", async ({ browser }) => {
+  const ctx = await signedIn(browser, "karthik"), p = await ctx.newPage(), english = p.getByText("Yes, the house with the veranda is good. Thatha will like it."), text = p.getByRole("switch", { name: "Translate chat messages automatically" });
+  await p.goto("/messages"); await settle(p);
+  await p.locator("a[href^='/messages/']").filter({ hasText: "Iyer Family" }).first().click(); await expect(english).toBeVisible();
+  const details = async () => { await p.getByRole("button", { name: "Chat details" }).click(); await expect(text).toBeVisible(); };
+  await details(); await expect(p.getByRole("switch", { name: "Translate voice messages automatically" })).toBeChecked();
+  await text.click(); await expect(text).not.toBeChecked(); await p.keyboard.press("Escape");
+  await expect(english).toHaveCount(0); await p.reload(); await expect(p.getByText(/வராண்டா உள்ள வீடு நல்லது/)).toBeVisible(); await expect(english).toHaveCount(0);
+  await details(); await text.click(); await expect(text).toBeChecked(); await p.keyboard.press("Escape"); await expect(english).toBeVisible();
   await ctx.close();
 });
 test("app language and communication language are chosen separately", async ({ browser }) => {

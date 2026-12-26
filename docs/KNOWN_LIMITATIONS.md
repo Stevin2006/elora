@@ -15,6 +15,7 @@
 
 - She can mishear names and dishes. In one test "her knee" became "Herney"; she said she couldn't find it.
 - Reading handwriting can miss or change a word. The photos stay with the story, and whoever added it can correct the words.
+- She can still misstate how two *other* people are related, mostly aloud. In one of six tries she named a relation where the tree has none. The tree page is always right.
 - She can get details wrong when translating. Check a recipe or a date in its source.
 - Noticing a tense chat is a guess. It can be wrong and can miss things.
 - Rehearsal shows one way a talk might go. It can't predict a person, and the partner may still invent a detail or mix up who did what.
@@ -26,7 +27,7 @@
 
 ## Translated chats
 
-- Nothing is translated until the author allows it, not even when a reader chooses Translate. Older messages catch up only for the last 20 messages in the last 10 chats.
+- Nothing is translated until the author allows it, not even when a reader chooses Translate. Older messages catch up only for the last 20 messages in the last 10 chats, or the last 20 in a chat where you switch it on.
 - Translations contain mistakes, most often in short messages and in Tamil or Hindi typed in English letters. The original is one press away.
 - Translations are more formal than April's own words, because Sarvam's more exact translator offers only a formal style.
 - The translator doesn't know who is older. From English it often picks the informal "you" (நீ), even to a grandparent, and it can mishear names such as Paatti.
