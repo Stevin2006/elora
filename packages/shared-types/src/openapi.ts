@@ -4122,6 +4122,14 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** PhraseIn */
+        PhraseIn: {
+            /**
+             * Language
+             * @description Empty: the language they use with April
+             */
+            language?: ("en-IN" | "hi-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "bn-IN" | "pa-IN" | "od-IN") | null;
+        };
         /** PhraseOut */
         PhraseOut: {
             /**
@@ -9048,7 +9056,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PhraseIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

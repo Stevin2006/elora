@@ -3550,6 +3550,37 @@
     "title": "PersonPatch",
     "type": "object"
    },
+   "PhraseIn": {
+    "properties": {
+     "language": {
+      "anyOf": [
+       {
+        "enum": [
+         "en-IN",
+         "hi-IN",
+         "ta-IN",
+         "te-IN",
+         "kn-IN",
+         "ml-IN",
+         "mr-IN",
+         "gu-IN",
+         "bn-IN",
+         "pa-IN",
+         "od-IN"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Empty: the language they use with April",
+      "title": "Language"
+     }
+    },
+    "title": "PhraseIn",
+    "type": "object"
+   },
    "PhraseOut": {
     "properties": {
      "expires_at": {
@@ -12718,6 +12749,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PhraseIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {

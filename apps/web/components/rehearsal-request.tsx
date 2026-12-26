@@ -1,13 +1,14 @@
 "use client";
-import type { Message } from "@elora/shared-types";
+import { translateFor } from "@elora/core";
+import type { Message, SpokenLanguage } from "@elora/shared-types";
 import { AudioLines } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { api, ok, useAct } from "@/lib/data";
-import { clock, fullDate } from "@/lib/format";
-import { useT } from "@/lib/i18n";
+import { api, ok, useAct, useMe } from "@/lib/data";
+import { clock, fullDate, SPOKEN_LANGUAGES } from "@/lib/format";
+import { useLang, useT } from "@/lib/i18n";
 import { Recorder } from "./recorder";
-import { Button, buttonClass, Dialog } from "./ui";
+import { Button, buttonClass, Dialog, Field, Select } from "./ui";
 interface Asked { consent_id?: string; status?: string; expires_at?: string }
 /** The question "may I use a copy of your voice?", and its answer, where both people can see them. */
 export function RehearsalRequest({ m, onDelete }: { m: Message; onDelete: () => void }) {
@@ -32,16 +33,18 @@ export function RehearsalRequest({ m, onDelete }: { m: Message; onDelete: () => 
 const POINTS = ["{name} practises a talk with a computer that plays you, and hears it in a copy of your voice.", "It is always marked as simulated, and only {name} can use it. It can't be used in calls or messages.", "To make it, your recording is sent to Sarvam AI each time a line is spoken. Elora keeps the recording encrypted.", "It ends after 90 days, or as soon as you tap Stop sharing my voice in this chat."];
 /** Saying yes is done by voice: a sentence written just now, read aloud, which is also what the copy is made from. */
 function Answer({ id, name, refresh, onClose }: { id: string; name: string; refresh: string[][]; onClose: () => void }) {
-  const t = useT(), say = (s: string) => t(s).replaceAll("{name}", name), at = { params: { path: { consent_id: id } } }, [audio, setAudio] = useState<Blob | null>(null);
-  const phrase = useAct(() => ok(api.POST("/api/v1/rehearsal-voice/{consent_id}/phrase", at)), { onDone: () => setAudio(null) }), p = phrase.data;
+  const t = useT(), menus = useLang(), mine = useMe().data?.communication_language, [chosen, setChosen] = useState<SpokenLanguage | null>(null), lang = chosen ?? mine ?? "en-IN";
+  const own = (s: string) => translateFor(s, lang, menus), say = (s: string) => own(s).replaceAll("{name}", name), at = { params: { path: { consent_id: id } } }, [audio, setAudio] = useState<Blob | null>(null);
+  const phrase = useAct((language: SpokenLanguage) => ok(api.POST("/api/v1/rehearsal-voice/{consent_id}/phrase", { ...at, body: { language } })), { onDone: () => setAudio(null) }), p = phrase.data;
   const agree = useAct(async () => {
     try { const m = await api.upload({ data: audio!, type: audio!.type, name: "Consent sentence" }); return await ok(api.POST("/api/v1/rehearsal-voice/{consent_id}/accept", { ...at, body: { media_id: m.id, i_consent: true } })); }
-    catch (e) { phrase.mutate(); throw e; } // each sentence can be tried once
+    catch (e) { phrase.mutate(lang); throw e; } // each sentence can be tried once
   }, { refresh, done: "Your voice is shared", onDone: onClose });
+  const pick = <Field label={t("Language to read in")}>{(f) => <Select {...f} value={lang} disabled={phrase.isPending || agree.isPending} onChange={(e) => { const next = e.target.value as SpokenLanguage; setChosen(next); if (p) phrase.mutate(next); }}>{SPOKEN_LANGUAGES.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</Select>}</Field>;
   return (
-    <Dialog open onClose={onClose} title={p ? t("Read this aloud") : say("Let {name} rehearse with your voice?")}>
-      {p ? <div className="grid gap-5"><p lang={p.language} className="display rounded-card bg-tint p-5 text-[1.25rem] leading-snug text-on-tint">{p.text}</p><p className="text-muted">{t("Read it in your usual voice, somewhere quiet. Reading it is your permission.")}</p><Recorder value={audio} onChange={setAudio} max={28} disabled={agree.isPending || phrase.isPending} /><Button busy={agree.isPending || phrase.isPending} disabled={!audio} onClick={() => agree.mutate()}>Share my voice</Button></div>
-        : <div className="grid gap-5"><ul className="grid list-disc gap-2 pl-5">{POINTS.map((x) => <li key={x}>{say(x)}</li>)}</ul><p className="text-muted">{say("You won't see what {name} rehearses. Saying no is fine too.")}</p><Button busy={phrase.isPending} onClick={() => phrase.mutate()}>Continue to the sentence</Button></div>}
+    <Dialog open onClose={onClose} title={p ? own("Read this aloud") : say("Let {name} rehearse with your voice?")}>
+      {p ? <div className="grid gap-5">{pick}<p lang={p.language} className="display rounded-card bg-tint p-5 text-[1.25rem] leading-snug text-on-tint">{p.text}</p><p className="text-muted">{own("Read it in your usual voice, somewhere quiet. Reading it is your permission.")}</p><Recorder value={audio} onChange={setAudio} max={28} disabled={agree.isPending || phrase.isPending} /><Button busy={agree.isPending || phrase.isPending} disabled={!audio} onClick={() => agree.mutate()}>Share my voice</Button></div>
+        : <div className="grid gap-5"><ul className="grid list-disc gap-2 pl-5">{POINTS.map((x) => <li key={x}>{say(x)}</li>)}</ul><p className="text-muted">{say("You won't see what {name} rehearses. Saying no is fine too.")}</p>{pick}<Button busy={phrase.isPending} onClick={() => phrase.mutate(lang)}>Continue to the sentence</Button></div>}
     </Dialog>
   );
 }

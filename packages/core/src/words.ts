@@ -1,4 +1,4 @@
-import type { Language } from "@elora/shared-types";
+import type { Language, SpokenLanguage } from "@elora/shared-types";
 
 /**
  * Navigation and the most-used actions, keyed by the English text so a missing entry falls back to English.
@@ -120,6 +120,7 @@ const WORDS: Record<string, [ta: string, ml: string, hi: string]> = {
   "See what this means": ["இது என்னன்னு பார்", "ഇത് എന്താണെന്ന് നോക്കൂ", "देखें इसका मतलब क्या है"],
   "Not now": ["இப்போ வேண்டாம்", "ഇപ്പോൾ വേണ്ട", "अभी नहीं"],
   "Continue to the sentence": ["வாக்கியத்துக்குப் போ", "വാക്യത്തിലേക്ക് പോകൂ", "वाक्य पर जाएँ"],
+  "Language to read in": ["எந்த மொழியில படிக்கணும்", "വായിക്കേണ്ട ഭാഷ", "किस भाषा में पढ़ें"],
   "Read this aloud": ["இதை சத்தமாப் படிங்க", "ഇത് ഉറക്കെ വായിക്കൂ", "इसे ज़ोर से पढ़ें"],
   "Share my voice": ["என் குரலைப் பகிர்", "എന്റെ ശബ്ദം പങ്കിടൂ", "मेरी आवाज़ साझा करें"],
   "Stop sharing my voice": ["என் குரலைப் பகிர்வதை நிறுத்து", "എന്റെ ശബ്ദം പങ്കിടുന്നത് നിർത്തൂ", "मेरी आवाज़ साझा करना बंद करें"],
@@ -172,3 +173,5 @@ const WORDS: Record<string, [ta: string, ml: string, hi: string]> = {
 };
 const COLUMN: Partial<Record<Language, number>> = { "ta-IN": 0, "ml-IN": 1, "hi-IN": 2 };
 export const translate = (s: string, lang: Language = "en-IN") => WORDS[s]?.[COLUMN[lang] ?? -1] ?? s;
+/** For words someone must understand before agreeing: the language they chose, or their menu language where Elora has no translation. */
+export const translateFor = (s: string, chosen: SpokenLanguage, menus: Language) => (chosen === "en-IN" ? s : WORDS[s]?.[COLUMN[chosen as Language] ?? -1] ?? translate(s, menus));

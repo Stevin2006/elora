@@ -40,6 +40,7 @@
 | Stories from photographed pages | Partly | Backend. Real Sarvam in a browser on an invented Tamil recipe card, tilted, blurred and set in a slanted font: every word right, ready in 9 seconds, then translated. Not tried on real handwriting, or on a phone |
 | Story translation | Partly | Backend with the stand-in only |
 | Rehearsal | Works | Browser; real Sarvam in text. Spoken rehearsal only with the stand-in |
+| Saying yes to a rehearsal voice in 11 languages | Partly | Backend and Android tests. Real Sarvam spoke each sentence with a stock voice and recognised it: every code right, match 0.89 to 1.0 (0.6 is needed). Not tried with real people. The seven newest sentences had no native reviewer |
 | Asking for a partner's voice, agreeing aloud, hearing it, stopping | Works | Backend. Real Sarvam in a browser with a computer-made voice as the speaker: the copy said the line, and stopping refused the next one. Not tried with a person's voice, or spoken live in that voice |
 | Plans from chats on your own calendar | Works | Backend, browser. Real Sarvam on seven short invented chats in English, Tamil, Malayalam and Hindi |
 | Writing down only your own side of calls | Partly | Backend; browser with two people: both are told, and one press stops it. A real spoken call hasn't been transcribed |

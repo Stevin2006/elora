@@ -41,7 +41,7 @@ Code: `routers/rehearsal_voice.py`.
 
 1. You ask from the rehearsal screen. A request appears in your one-to-one chat. It never says what you want to rehearse.
 2. Your partner sees what it means, in their app language, and can say no. After a no you can't ask again for seven days. An unanswered request closes after 14 days.
-3. To say yes they read a new sentence aloud. It names both of you, the use and the 90 days, and starts with a 4-digit code. The code must be heard exactly and the words must be close. Each sentence works once, for five minutes, and an earlier recording is refused.
+3. To say yes they read a new sentence aloud. It is in the language they use with April, and they can pick another of the 11 before or while reading. It names both of you, the use and the 90 days, and starts with a 4-digit code. The code must be heard exactly and the words must be close. Each sentence works once, for five minutes, and an earlier recording is refused.
 4. That recording is the only thing their voice is copied from. Elora keeps up to 14 seconds of it, encrypted, and deletes the upload. It is sent to Sarvam with each line; Sarvam isn't asked to save a voice.
 
 - Only the person who asked can use it, only for lines of their own rehearsal, typed or spoken. No request can supply other text.
