@@ -51,7 +51,7 @@
 | Taking back permission | Works | Browser: April shut out of a chat. Backend: her index is cleared |
 | Voice enrolment | Partly | Consent steps tested with a development-only check |
 | Voice cloning | Off | No dependable check of who is speaking |
-| Push when the app is closed | Off | Needs a Firebase project |
+| Push when the app is closed | Off | Backend, with a stand-in for Google. Needs a Firebase project, then a try on a real phone |
 | Codes by SMS, recording a story on video | Missing | |
 
 ## Speed of April Voice
@@ -70,6 +70,8 @@ Three short conversations, from recognised question to first sound: 1.0, 1.4, 1.
 | A reminder "on 2 January" lost its date | Dates like that are understood |
 | A Tamil or Malayalam reader's home page was half in English | Main screens and April's short lines are translated |
 | April failed for real sign-ups in India, whose browsers say "Asia/Calcutta", a name missing from the server's image. Voice then stayed on "Thinking" | All old names are included and checked at build time; voice reports the error and listens again |
+| On the live server the Android app had no live connection: April's voice, spoken rehearsals, incoming calls and new messages as they arrive. The server took the phone's address for another site and refused it | The API's own address is accepted, other sites still aren't. A test now runs with a live server's rules |
+| Someone who was called got no "Missed call" when the caller hung up first | They do now |
 | Old messages catching up after someone switches translation on delayed new ones by up to 40 seconds | Catch-up jobs are spaced out; new messages go first |
 
 | April brought up old chats during small talk, and couldn't help someone tell a person they love them | Small talk and feelings come without evidence; she offers words to say. Tried with real Sarvam in Tamil and English |

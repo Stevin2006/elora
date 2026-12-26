@@ -24,7 +24,9 @@ from ..models import (
     ConversationMember,
     MediaAsset,
     TranscriptSegment,
+    UserProfile,
 )
+from ..notify import notify
 from ..observability import CALLS
 from ..security import now
 from ..views import Model, Ok, UserCard, decode_cursor, encode_cursor, kin_lookup, user_cards
@@ -295,6 +297,14 @@ async def leave(call_id: uuid.UUID, me: Me, db: DB):
     return Ok()
 
 
+async def missed(db: DB, call: Call, part: CallParticipant) -> None:
+    """It rang out, or the caller gave up first. On a closed phone this replaces "is calling"."""
+    part.status = "MISSED"
+    name = await db.scalar(select(UserProfile.display_name).where(UserProfile.user_id == call.initiated_by))
+    await notify(db, part.user_id, "MISSED_CALL", f"Missed call from {name}", "", f"/messages/{call.conversation_id}",
+                 dedupe=f"missed:{call.id}")
+
+
 async def finish(db: DB, call: Call, status: str) -> None:
     """Closes a call and writes its line into the chat. Caller commits through post_message."""
     if call.status not in ("RINGING", "ACTIVE"):
@@ -302,7 +312,7 @@ async def finish(db: DB, call: Call, status: str) -> None:
     call.status, call.ended_at = status, now()
     for p in await db.scalars(select(CallParticipant).where(CallParticipant.call_id == call.id)):
         if p.status == "RINGING":
-            p.status = "MISSED"
+            await missed(db, call, p)
         elif p.status == "JOINED":
             p.status, p.left_at = "LEFT", now()
     CALLS.labels(status.lower()).inc()

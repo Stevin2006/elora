@@ -40,7 +40,7 @@
 | Part | Why |
 |---|---|
 | A saved copy of a voice for stories | Nothing reliable to check who is speaking. Rehearsal can use a partner's voice after they agree in the chat, with [the same limit](VOICE_CONSENT_PROTOCOL.md#rehearsing-with-someones-voice) |
-| Push when the app is closed | Needs a Firebase project |
+| Push when the app is closed | Built, but needs a Firebase project: `scripts/set-up-push.sh`. A call then shows a notification that sounds once and vibrates; it doesn't fill the screen or keep ringing. If you answer on another device, the notification stays until you tap or swipe it away |
 | SMS codes | Needs a paid sender |
 | Email codes | Written, untried. Until then codes are in the API log |
 | Video call recording, stories on video | Not built |

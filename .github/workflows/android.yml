@@ -40,6 +40,11 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "build-tools;36.0.0" "ndk;27.1.12297006" "cmake;3.22.1" >/dev/null
       - run: pnpm install --frozen-lockfile
+      - name: Firebase settings, so calls and messages reach a closed app
+        env: { FIREBASE: "${{ secrets.FIREBASE_APP_CONFIG }}" }
+        run: |
+          [ -n "$FIREBASE" ] || { echo "::warning::No Firebase settings yet, so this app is only reached while it's open. See scripts/set-up-push.sh."; exit 0; }
+          printf %s "$FIREBASE" > apps/mobile/google-services.json
       - run: scripts/build-android.sh arm64-v8a,armeabi-v7a
       - name: Sign
         env: { KEY: "${{ secrets.ANDROID_KEYSTORE }}", KS_PASS: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" }

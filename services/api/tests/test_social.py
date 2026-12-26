@@ -4,6 +4,7 @@ import json
 import uuid
 from contextlib import asynccontextmanager
 
+import pytest
 import websockets
 from PIL import Image
 
@@ -413,3 +414,25 @@ async def test_the_choice_can_be_dropped_for_one_call_or_for_good(family):
     await a.patch(f"/conversations/{conv}/settings", {"call_consent": False})
     r = (await a.post(f"/calls/{call}/join"))["call"]["recording"]
     assert r["by_choice"] == [b.id] and not r["mine"]
+
+
+@pytest.mark.parametrize("path", ["/ws", "/ws/april-voice"])
+async def test_a_live_server_answers_the_website_and_the_phone_but_no_other_site(family, monkeypatch, path):
+    """Android sends the address it calls as its origin. That is the API's own name, not the website's."""
+    from elora.config import get_settings
+    _, (a,) = await family("Asha")
+    st = get_settings()
+    monkeypatch.setattr(st, "elora_env", "production")
+    monkeypatch.setattr(st, "web_origin", "https://elora.example")
+    host = f"127.0.0.1:{API_PORT}"
+
+    async def first(origin):
+        async with websockets.connect(f"ws://{host}{path}", origin=origin) as s:
+            await s.send(json.dumps({"token": a.token, "language": "ta-IN"}))
+            return json.loads(await s.recv())["type"]
+    for origin in ("https://elora.example", f"https://{host}", None):
+        assert await first(origin) == "ready"
+    for origin in ("https://evil.example", f"https://{host}.evil.example", f"http://{host}", "null"):
+        with pytest.raises(websockets.InvalidStatus) as refused:
+            await first(origin)
+        assert refused.value.response.status_code == 403

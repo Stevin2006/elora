@@ -83,7 +83,7 @@ The phone must be on the same Wi-Fi, and a firewall must allow ports 8000, 9010,
 
 For live reloading while developing, use `pnpm dev:android`. Expo reads `EXPO_PUBLIC_*` from the shell or `apps/mobile/.env`, not the root `.env`.
 
-Push notifications also need a Firebase project and an Expo project id. Without them, calls and messages arrive only while the app is open.
+Calls and messages reach a closed app only with a Firebase project. For the family server see [there](FAMILY_SERVER.md#calls-and-messages-when-the-app-is-closed). For your own build, put `google-services.json` in `apps/mobile` and the private key, in base64, in `FIREBASE_SERVICE_ACCOUNT`.
 
 **On an NTFS drive** Linux sometimes lists package links as plain files. `apps/mobile/metro.config.js` works around it, so the Android build needs no extra step. `scripts/check-links.mjs --fix` repairs the links for other tools, but only until the drive's cache is cleared. The web app uses `--webpack` for a similar reason.
 

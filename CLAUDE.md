@@ -63,6 +63,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Don't run the browser and Android tests at the same time: they share the sign-in limit.
 - `sarvam-105b` thinks before answering and that counts towards `max_tokens`; `provider.py` adds `THINKING_ROOM`.
 - Playwright needs `E2E_CHANNEL=chrome` to use an installed Chrome.
+- Android sends the API's own address as the origin of a live connection. `known_origin` in `routers/ws.py` must let it in; development servers skip that check, so only a test in production mode notices.
 
 ## Design
 

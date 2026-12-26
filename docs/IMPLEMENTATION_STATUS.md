@@ -51,7 +51,7 @@ This isn't a load test.
 | Sarvam in tests | Local copy of its documented responses |
 | Sign-in codes | Printed in the API log in development; email needs SMTP, which hasn't been tried |
 | Phone number codes (SMS) | Not built |
-| Push notifications | Code present; need Firebase and an Expo project; untested |
+| Push notifications | Server and app are ready; need a Firebase project (`scripts/set-up-push.sh`); never tried on a phone |
 | Video call recording | Not built; audio only |
 
 Security and privacy limits are in `SECURITY_MODEL.md` and `PRIVACY_MODEL.md`. Decisions are in `ARCHITECTURE_DECISIONS.md`.
@@ -71,7 +71,7 @@ Security and privacy limits are in `SECURITY_MODEL.md` and `PRIVACY_MODEL.md`. D
 |---|---|
 | April's writing, voice, transcription | `SARVAM_API_KEY` (paid) |
 | Email codes | An SMTP account |
-| Android push | Firebase project and Expo project id |
+| Android push | Firebase project |
 | Production | Server, domain, certificate |
 
 ## Next

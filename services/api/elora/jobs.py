@@ -32,6 +32,7 @@ from .models import (
     CallTranscript,
     ConsentRecord,
     Conversation,
+    ConversationMember,
     FamilyEvent,
     FamilyMembership,
     MediaAsset,
@@ -50,7 +51,6 @@ from .models import (
     StoryMedia,
     TranscriptSegment,
     User,
-    UserDevice,
     UserProfile,
     VoiceAuthorization,
     VoiceProfile,
@@ -58,6 +58,7 @@ from .models import (
 )
 from .notify import notify, nudge
 from .observability import JOB_LATENCY
+from .phones import push
 from .security import decrypt, now
 
 log = logging.getLogger("elora.jobs")
@@ -170,17 +171,14 @@ def voice_sample(raw: bytes, seconds: int = 14) -> bytes | None:
 
 # ---------------------------------------------------------------- calls
 async def call_timeout(db: AsyncSession, p: dict) -> None:
-    from .routers.calls import finish
+    from .routers.calls import finish, missed
     call = await db.scalar(select(Call).where(Call.id == uuid.UUID(p["call_id"])).with_for_update())
     if not call or call.status not in ("RINGING", "ACTIVE"):
         return
     ringing = list(await db.scalars(select(CallParticipant).where(CallParticipant.call_id == call.id,
                                                                   CallParticipant.status == "RINGING")))
     for part in ringing:
-        part.status = "MISSED"
-        name = await db.scalar(select(UserProfile.display_name).where(UserProfile.user_id == call.initiated_by))
-        await notify(db, part.user_id, "MISSED_CALL", f"Missed call from {name}", "",
-                     f"/messages/{call.conversation_id}", dedupe=f"missed:{call.id}")
+        await missed(db, call, part)
     if call.status == "RINGING":
         await finish(db, call, "MISSED")
     await db.commit()
@@ -515,32 +513,21 @@ async def notify_deliver(db: AsyncSession, p: dict) -> None:
     n = await db.get(Notification, uuid.UUID(p["notification_id"]))
     if n and not n.dismissed_at:
         await publish([n.user_id], "notification.new", {"id": n.id, "title": n.title, "body": n.body, "link": n.link})
-        await push(db, [n.user_id], n.title, n.body, n.link)
-
-
-async def push(db: AsyncSession, users, title: str, body: str, link: str, category: str = "default") -> None:
-    """Expo push service, which relays to FCM. Bodies stay generic for chats, so lock screens don't leak them."""
-    import httpx
-    tokens = list(await db.scalars(select(UserDevice.push_token).where(
-        UserDevice.user_id.in_(users), UserDevice.push_token.startswith("ExponentPushToken"))))
-    if not tokens:
-        return
-    async with httpx.AsyncClient(timeout=10) as c:
-        r = await c.post("https://exp.host/--/api/v2/push/send", json=[
-            {"to": t, "title": title, "body": body, "data": {"link": link}, "channelId": category,
-             "priority": "high" if category == "calls" else "default"} for t in tokens])
-        for t, res in zip(tokens, r.json().get("data", []), strict=False):
-            if res.get("details", {}).get("error") == "DeviceNotRegistered":
-                await db.execute(delete(UserDevice).where(UserDevice.push_token == t))
+        # "Missed call" takes the place of "is calling", which would otherwise stay on the screen.
+        tag = f"call-{n.dedupe_key.removeprefix('missed:')}" if n.kind == "MISSED_CALL" and n.dedupe_key else f"notice-{n.id}"
+        await push(db, [n.user_id], n.title, n.body, n.link, tag=tag)
 
 
 async def push_message(db: AsyncSession, p: dict) -> None:
-    from .infra import redis_client
-    users = [uuid.UUID(u) for u in p["user_ids"]]
-    if users:
-        here = await redis_client().mget([f"presence:{u}" for u in users])
-        away = [u for u, h in zip(users, here, strict=True) if not h]
-        await push(db, away, p["title"], "Sent you a message", f"/messages/{p['conversation_id']}")
+    """A moment after the message, so that someone already reading the chat, here or on a computer, isn't disturbed."""
+    cid = uuid.UUID(p["conversation_id"])
+    if not (seq := p.get("seq")) or await db.scalar(select(Message.id).where(
+            Message.conversation_id == cid, Message.seq == seq, Message.deleted_at.is_not(None))):
+        return
+    users = list(await db.scalars(select(ConversationMember.user_id).where(
+        ConversationMember.conversation_id == cid, ConversationMember.user_id.in_([uuid.UUID(u) for u in p["user_ids"]]),
+        ConversationMember.left_at.is_(None), ConversationMember.muted.is_(False), ConversationMember.last_read_seq < seq)))
+    await push(db, users, p["title"], "Sent you a message", f"/messages/{cid}", kind="message", tag=f"chat-{cid}")
 
 
 async def push_call(db: AsyncSession, p: dict) -> None:
@@ -549,7 +536,8 @@ async def push_call(db: AsyncSession, p: dict) -> None:
         name = await db.scalar(select(UserProfile.display_name).where(UserProfile.user_id == call.initiated_by))
         users = list(await db.scalars(select(CallParticipant.user_id).where(
             CallParticipant.call_id == call.id, CallParticipant.status == "RINGING")))
-        await push(db, users, f"{name} is calling", "Tap to answer", f"/call/{call.id}", "calls")
+        await push(db, users, f"{name} is calling", "Tap to answer", f"/call/{call.id}", kind="call", tag=f"call-{call.id}",
+                   seconds=40)
 
 
 async def graph_sync(db: AsyncSession, p: dict) -> None:

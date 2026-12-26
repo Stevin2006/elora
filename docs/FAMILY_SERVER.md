@@ -14,6 +14,18 @@ For a small family test at `elora.jerrycomputers.com`, beside two existing apps 
 
 `.github/workflows/android.yml` builds it on GitHub when the app's code changes on `main`, and replaces the file at `releases/download/android/elora.apk`. Run `scripts/make-android-key.sh` once first: it makes the signing key in `~/elora-android-key` and stores it in the repository's secrets. Losing that key means everyone must uninstall before updating.
 
+## Calls and messages when the app is closed
+
+Google delivers these, so they need a Firebase project of your own. It is free.
+
+1. At console.firebase.google.com, create a project. Analytics isn't needed.
+2. Add an Android app with the package name `app.elora.family` and download `google-services.json`.
+3. In Project settings, Service accounts, choose Generate new private key. Whoever has this file can send notifications as Elora, so keep it private.
+4. `scripts/set-up-push.sh google-services.json private-key.json root@server`. It checks both files, stores them, and starts a new build of the app.
+5. Install the new app, sign in and allow notifications.
+
+Google sees who wrote or called, never the words of a message.
+
 ## Let people try it without an account
 
 "Try the demo" on the welcome page opens a private copy of the invented family. It is hidden until you switch it on. In `/opt/elora/.env` on the server, set `DEMO_VISITS_PER_DAY=60`, then run `docker compose up -d` there. Set it back to 0 to hide it.

@@ -165,7 +165,7 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **user_blocks**: `blocker_id` (key) → users, `blocked_id` (key) → users, `created_at`
 
-**user_devices**: `id` (key), `user_id` → users, `platform`, `push_token`, `created_at`
+**user_devices**: `id` (key), `user_id` → users, `platform`, `push_token`, `session_id` → auth_sessions, `created_at`
 
 **user_profiles**: `user_id` (key) → users, `display_name`, `username`, `bio`, `avatar_media_id` → media_assets, `preferred_language`, `communication_language`, `second_language`, `auto_translate_text`, `auto_translate_voice`, `languages_chosen`, `time_zone`, `onboarded`
 
