@@ -65,14 +65,17 @@ async function connect(info: JoinInfo) {
     if (get().room !== room) return void room.disconnect();
     set({ phase: get().call?.status === "ACTIVE" ? "live" : "ringing" });
   } catch {
+    if (get().room !== room) return; // declined or ended while connecting: nothing went wrong
     problem("The call couldn't connect. Check your connection and try again.");
     return hangUp();
   }
   try {
     await room.localParticipant.setMicrophoneEnabled(true);
   } catch {
+    if (get().room !== room) return;
     set({ mic: false }); problem("Elora can't use your microphone. Allow it in your browser's site settings, then turn the microphone on.");
   }
+  if (get().room !== room) return;
   if (info.call.kind === "VIDEO") await room.localParticipant.setCameraEnabled(true).catch(() => set({ camera: false }));
   bump();
 }

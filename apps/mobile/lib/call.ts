@@ -80,13 +80,17 @@ async function connect(info: JoinInfo) {
     await room.connect(info.url, info.token);
     if (get().room !== room) return void room.disconnect();
     set({ phase: get().call?.status === "ACTIVE" ? "live" : "ringing" });
-  } catch { problem("The call couldn't connect. Check your connection and try again."); return hangUp(); }
+  } catch {
+    if (get().room !== room) return; // declined or ended while connecting: nothing went wrong
+    problem("The call couldn't connect. Check your connection and try again."); return hangUp();
+  }
   if ((await requestRecordingPermissionsAsync()).granted) {
     if (get().room !== room) return;
     stayOn(info.call);
     await room.localParticipant.setMicrophoneEnabled(true).catch(() => set({ mic: false }));
   }
   else { set({ mic: false }); problem("Elora can't use your microphone. Allow it in your phone's settings for Elora."); }
+  if (get().room !== room) return;
   if (video) await room.localParticipant.setCameraEnabled(true).catch(() => set({ camera: false }));
   bump();
   // Android hides the "still on" notice until notifications are allowed. Asked once the call is already running.
