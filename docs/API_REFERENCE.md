@@ -34,6 +34,8 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `POST` | `/api/v1/auth/login/code` | Login Code | `CodeCheck` | `Tokens` |
 | `POST` | `/api/v1/auth/login` | Login | `Login` | `Tokens` |
 | `POST` | `/api/v1/auth/recover` | Recover | `Recover` | `Tokens` |
+| `GET` | `/api/v1/auth/demo` | Demo Offer |  | `DemoOffer` |
+| `POST` | `/api/v1/auth/demo` | Makes a private copy of the invented family and signs the visitor in as Ananya. It is deleted a day later, or when |  | `Tokens` |
 | `POST` | `/api/v1/auth/refresh` | Rotates on every use. Replaying a rotated token ends the session, since it may have been stolen. | `RefreshIn` | `Tokens` |
 | `POST` | `/api/v1/auth/password` | Signs out every other device, in case the old password was known to someone. | `PasswordChange` | `Ok` |
 | `POST` | `/api/v1/auth/logout` | Logout |  | `Ok` |

@@ -11,6 +11,7 @@
 | Script injection on the web | Refresh token in an httpOnly, SameSite=Strict cookie; access token only in memory |
 | Password guessing | Argon2id; 10 tries per account and 60 per address in 15 minutes; same reply and timing for unknown accounts |
 | Leaked invitation link | Random token stored only as a keyed hash; kept after `#` so servers don't log it; expires, limited uses, can be revoked; the family's name is hidden until sign-in |
+| Someone misusing the open demo | Each visitor has a separate copy. `authz.profile_visible` keeps demo and real accounts apart, `deps.OwnAccount` refuses invitations, voice copies and account changes, and copies a day, uploads and Sarvam requests are limited |
 | Hostile upload | Type checked from content, size limits, links valid for 10 minutes. Photos and videos are re-encoded, which removes location and other metadata |
 | Voice impersonation | `VOICE_CONSENT_PROTOCOL.md`; enrolment is off |
 | Unwanted contact | Blocking applies to posts, chats, calls, search, relationships and April |

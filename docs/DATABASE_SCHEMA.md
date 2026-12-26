@@ -169,7 +169,7 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **user_profiles**: `user_id` (key) → users, `display_name`, `username`, `bio`, `avatar_media_id` → media_assets, `preferred_language`, `communication_language`, `second_language`, `auto_translate_text`, `auto_translate_voice`, `languages_chosen`, `time_zone`, `onboarded`
 
-**users**: `id` (key), `email`, `phone`, `password_hash`, `email_verified_at`, `phone_verified_at`, `birth_date`, `status`, `created_at`
+**users**: `id` (key), `email`, `phone`, `password_hash`, `email_verified_at`, `phone_verified_at`, `birth_date`, `status`, `demo_id`, `created_at`
 
 **voice_authorizations**: `id` (key), `voice_profile_id` → voice_profiles, `recipient_id` → users, `purpose`, `consent_id` → consent_records, `created_at`
 

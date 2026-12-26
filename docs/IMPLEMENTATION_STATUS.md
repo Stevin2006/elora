@@ -79,6 +79,6 @@ Security and privacy limits are in `SECURITY_MODEL.md` and `PRIVACY_MODEL.md`. D
 1. Put the new Android build on a real phone; try Bluetooth and mobile data.
 2. Native-speaker review of Tamil, Malayalam and Hindi, and translate settings and error messages.
 3. Try translation, long transcripts and a shared talk with the real service.
-4. A separate demo server for judges.
+4. Switch on "Try the demo" on the public server (`FAMILY_SERVER.md`).
 5. Android ringing when the app is closed (needs Firebase).
 6. Legal review before any real family uses it.

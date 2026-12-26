@@ -119,6 +119,8 @@ Open http://localhost:3000. For April's writing and speech, put a [Sarvam AI](ht
 
 The shared password is in [`demo_accounts.json`](database/seeds/demo_accounts.json). All 20 people are invented.
 
+To let people look around without an account, set `DEMO_VISITS_PER_DAY` in `.env`. The welcome page then shows **Try the demo**, which opens a private copy of this family for a day.
+
 <details><summary><b>Settings</b></summary><br>
 
 `.env.example` explains every setting. The ones you may need:
@@ -225,7 +227,7 @@ flowchart LR
 | `services/api/elora` | API, April, calls, jobs |
 | `apps/web`, `apps/mobile` | The two apps |
 | `packages` | Shared colours, types, words and logic |
-| `database`, `tests` | Migrations, demo family, security and browser tests |
+| `database`, `tests` | Migrations, shared demo accounts, security and browser tests |
 
 [System architecture](docs/SYSTEM_ARCHITECTURE.md) · [Decisions](docs/ARCHITECTURE_DECISIONS.md) · [April](docs/APRIL_ARCHITECTURE.md) · [Search](docs/RAG_PIPELINE.md) · [Family graph](docs/FAMILY_GRAPH.md) · [Voice](docs/VOICE_PIPELINE.md) · [Rehearsal](docs/SIMULATION_ENGINE.md) · [Reconnect](docs/RECONCILIATION_ENGINE.md) · [Database](docs/DATABASE_SCHEMA.md) · [API](docs/API_REFERENCE.md)
 

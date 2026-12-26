@@ -60,7 +60,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with: { python-version: "3.12" }
       - name: Settings, with an address browsers can reach for calls
-        run: cp .env.example .env && echo "LIVEKIT_NODE_IP=$(hostname -I | cut -d' ' -f1)" >> .env
+        run: cp .env.example .env && echo "LIVEKIT_NODE_IP=$(hostname -I | cut -d' ' -f1)" >> .env && sed -i 's/^DEMO_VISITS_PER_DAY=.*/DEMO_VISITS_PER_DAY=20/' .env
       - run: docker compose up -d --build --wait api worker web livekit
       - run: uv sync --frozen
         working-directory: services/api
