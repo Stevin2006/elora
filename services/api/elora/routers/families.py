@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import aliased
 
 from ..authz import person_visible, require_family
-from ..deps import DB, Me
+from ..deps import DB, Me, OwnAccount
 from ..errors import ApiError, conflict, forbidden, invalid, not_found
 from ..familyops import add_member, claim_person, create_family, remove_member
 from ..infra import audit, enqueue, publish, rate_limit
@@ -226,7 +226,7 @@ async def edit_person(family_id: uuid.UUID, person_id: uuid.UUID, body: PersonPa
 
 # ---------------------------------------------------------------- invitations
 @router.post("/{family_id}/invitations", response_model=InviteOut, status_code=201)
-async def invite(family_id: uuid.UUID, body: InviteIn, me: Me, db: DB):
+async def invite(family_id: uuid.UUID, body: InviteIn, me: OwnAccount, db: DB):
     await require_family(db, me.id, family_id)
     if body.person_id:
         await _membership(db, family_id, body.person_id)
@@ -280,7 +280,7 @@ async def _open_invite(db: DB, token: str, lock: bool = False) -> FamilyInvitati
 
 
 @router.post("/invitations/preview", response_model=InvitePreview)
-async def preview(body: TokenIn, me: Me, db: DB):
+async def preview(body: TokenIn, me: OwnAccount, db: DB):
     await rate_limit(f"invite:{me.id}", 30, 900)
     inv = await _open_invite(db, body.token)
     fam = await db.get(FamilyNetwork, inv.family_network_id)
@@ -292,7 +292,7 @@ async def preview(body: TokenIn, me: Me, db: DB):
 
 
 @router.post("/invitations/accept", response_model=FamilyView)
-async def accept(body: TokenIn, me: Me, db: DB):
+async def accept(body: TokenIn, me: OwnAccount, db: DB):
     await rate_limit(f"invite:{me.id}", 30, 900)
     inv = await _open_invite(db, body.token, lock=True)
     user = await db.get(User, me.id)

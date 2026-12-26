@@ -2,8 +2,8 @@
 import hashlib
 import uuid
 
-from sqlalchemy import delete, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import get_settings
@@ -78,6 +78,35 @@ async def index(db: AsyncSession, kind: str, sid: uuid.UUID) -> None:
               "embedding_model": model if vector else None}
     await db.execute(insert(SearchDocument).values(id=uuid.uuid4(), source_type=kind, source_id=sid, **values)
                      .on_conflict_do_update(index_elements=["source_type", "source_id"], set_=values))
+
+
+async def index_many(db: AsyncSession, docs: list[tuple[str, uuid.UUID]]) -> None:
+    """Many new sources at once, for a copy of the invented family. Words are searchable straight away; a vector is taken
+    from an equal text when there is one, so most copies cost no requests at all."""
+    found = [(kind, sid, *got) for kind, sid in docs if (got := await _content(db, kind, sid))]
+    rows = [(kind, sid, text, ts, hashlib.sha256(text.encode()).hexdigest()) for kind, sid, text, ts in found]
+    model = get_settings().sarvam_embedding_model
+
+    async def known(digests) -> dict:
+        return dict((await db.execute(select(SearchDocument.content_hash, SearchDocument.embedding).ext(
+            distinct_on(SearchDocument.content_hash)).where(SearchDocument.content_hash.in_(digests),
+                                               SearchDocument.embedding_model == model))).all())
+    have = await known({r[4] for r in rows})
+    for kind, sid, text, ts, digest in rows:
+        vector = have.get(digest)
+        values = {"content": text, "content_hash": digest, "source_timestamp": ts, "embedding": vector,
+                  "embedding_model": model if vector is not None else None}
+        await db.execute(insert(SearchDocument).values(id=uuid.uuid4(), source_type=kind, source_id=sid, **values)
+                         .on_conflict_do_update(index_elements=["source_type", "source_id"], set_=values))
+    await db.commit()
+    missing = list({r[4]: r[2] for r in rows if r[4] not in have}.items()) if provider.enabled() else []
+    for i in range(0, len(missing), 32):
+        part = missing[i:i + 32]
+        for (digest, _), vector in zip(part, await provider.embed([t for _, t in part]), strict=True):
+            await db.execute(update(SearchDocument).where(SearchDocument.content_hash == digest,
+                                                          SearchDocument.embedding.is_(None)).values(
+                embedding=vector, embedding_model=model))
+        await db.commit()
 
 
 async def remove(db: AsyncSession, kind: str, sid: uuid.UUID) -> None:

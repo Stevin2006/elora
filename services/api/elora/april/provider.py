@@ -16,7 +16,7 @@ import httpx
 
 from ..config import get_settings
 from ..errors import ApiError, unavailable
-from ..infra import redis_client
+from ..infra import DEMO, redis_client
 from ..observability import AI_CALLS, AI_LATENCY, AI_TOKENS
 
 log = logging.getLogger("elora.ai")
@@ -57,17 +57,26 @@ def next_day() -> datetime:
     return datetime.combine(datetime.now(INDIA).date() + timedelta(days=1), clock(), INDIA)
 
 
-async def reserve(op: str) -> None:
-    """Counts one request to Sarvam before it is sent, for everyone together. This is what keeps a public link from
-    running up a bill, so every paid request must come through here, background jobs included."""
-    limit = get_settings().server_daily_ai_limit
-    if not limit:
-        return
-    key, r = f"ai-server:{datetime.now(INDIA).date()}", redis_client()
+async def _count(who: str) -> int:
+    key, r = f"ai-{who}:{datetime.now(INDIA).date()}", redis_client()
     n = await r.incr(key)
     if n == 1:
         await r.expire(key, 100_000)
-    if n > limit:
+    return n
+
+
+async def reserve(op: str) -> None:
+    """Counts one request to Sarvam before it is sent, for everyone together. This is what keeps a public link from
+    running up a bill, so every paid request must come through here, background jobs included."""
+    st = get_settings()
+    if DEMO.get() and await _count("demo") > st.demo_daily_ai_limit:
+        AI_CALLS.labels(op, "demo_limit").inc()
+        raise ApiError(429, SERVER_LIMIT, "April has reached today's limit for the demo. She's back tomorrow. "
+                                          "You can still look around, or create your own account.")
+    limit = st.server_daily_ai_limit
+    if not limit:
+        return
+    if (n := await _count("server")) > limit:
         if n == limit + 1:
             log.warning("server's daily AI limit reached", extra={"fields": {"limit": limit}})
         AI_CALLS.labels(op, "server_limit").inc()

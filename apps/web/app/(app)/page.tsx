@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Composer } from "@/components/composer";
+import { DemoGuide } from "@/components/demo";
 import { Garland } from "@/components/garland";
 import { Sparkle } from "@/components/marks";
 import { Feed, type Kind } from "@/components/feed";
@@ -26,6 +27,7 @@ export default function HomePage() {
     <div className="mx-auto max-w-[66rem] px-4 pb-14 pt-3 sm:px-6 lg:pt-9">
       <h1 className="mb-5 text-center text-[1.35rem] text-muted sm:text-[1.5rem]">{t(hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening")}, {me.display_name.split(" ")[0]}</h1>
       <Garland />
+      <DemoGuide />
       <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <aside className="grid content-start gap-10 lg:order-last lg:pt-1" aria-label="At a glance"><AskApril /><div className="grid gap-10 max-lg:hidden"><Upcoming limit={4} /><KnowYourFamily /></div></aside>
         <div className="min-w-0"><Composer />

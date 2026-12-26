@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import time
 import uuid
@@ -12,6 +13,7 @@ from sqlalchemy import text
 
 from . import db, graph, storage
 from .config import get_settings
+from .demo.family import draw_all
 from .errors import ApiError
 from .infra import close_redis, redis_client
 from .observability import HTTP_LATENCY, configure_logging, setup_tracing
@@ -48,7 +50,10 @@ async def lifespan(_: FastAPI):
     db.configure()
     await storage.ensure_bucket()
     await graph.ensure_schema()
+    drawing = asyncio.create_task(asyncio.to_thread(draw_all)) if st.demo_visits_per_day else None  # so the first visitor doesn't wait
     yield
+    if drawing:
+        await drawing
     await graph.close()
     await close_redis()
     await db.engine().dispose()

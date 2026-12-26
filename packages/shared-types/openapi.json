@@ -1114,6 +1114,20 @@
     "title": "DeleteAccount",
     "type": "object"
    },
+   "DemoOffer": {
+    "properties": {
+     "available": {
+      "description": "This server lets people try an invented family without an account",
+      "title": "Available",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "available"
+    ],
+    "title": "DemoOffer",
+    "type": "object"
+   },
    "DeviceIn": {
     "properties": {
      "platform": {
@@ -2324,6 +2338,19 @@
       "title": "Communication Language",
       "type": "string"
      },
+     "demo_until": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Set while trying the invented family: when this copy is deleted",
+      "title": "Demo Until"
+     },
      "display_name": {
       "title": "Display Name",
       "type": "string"
@@ -2445,7 +2472,8 @@
      "languages_chosen",
      "time_zone",
      "onboarded",
-     "is_minor"
+     "is_minor",
+     "demo_until"
     ],
     "title": "MeView",
     "type": "object"
@@ -7023,6 +7051,47 @@
      }
     },
     "summary": "Request Code",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/demo": {
+   "get": {
+    "operationId": "demo_offer_api_v1_auth_demo_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DemoOffer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Demo Offer",
+    "tags": [
+     "auth"
+    ]
+   },
+   "post": {
+    "description": "Makes a private copy of the invented family and signs the visitor in as Ananya. It is deleted a day later, or when\nthey leave. Copies can't reach each other or any real account.",
+    "operationId": "try_demo_api_v1_auth_demo_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Tokens"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Try Demo",
     "tags": [
      "auth"
     ]

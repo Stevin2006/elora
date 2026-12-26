@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     translation_daily_limit: int = 500  # messages per author, counted apart from April
     server_daily_ai_limit: int = 0  # requests to Sarvam a day for everyone together, by the Indian day; 0 means no limit
 
+    demo_visits_per_day: int = 0  # private copies of the invented family anyone may open without an account; 0 is off
+    demo_hours: int = 24  # how long each copy lives
+    demo_daily_ai_limit: int = 500  # requests to Sarvam a day for all demo visitors together, inside the server's limit
+
     voice_cloning_provider: str = "disabled"
     voice_cloning_api_key: str = ""
 

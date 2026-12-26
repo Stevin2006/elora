@@ -1,0 +1,20 @@
+import { expect, problems, settle, test } from "../fixtures";
+test("someone without an account steps into the invented family and leaves again", async ({ page }) => {
+  const found = problems(page);
+  await page.goto("/welcome");
+  const open = page.getByRole("button", { name: "Try the demo" });
+  await expect(page.getByRole("link", { name: "Create your account" })).toBeVisible();
+  const { available } = await (await page.request.get(`${process.env.E2E_API_URL ?? "http://localhost:8000"}/api/v1/auth/demo`)).json() as { available: boolean };
+  test.skip(!available, "Start the API with DEMO_VISITS_PER_DAY above 0");
+  await open.click();
+  await expect(page.getByText(/Good (morning|afternoon|evening), Ananya/)).toBeVisible(); await settle(page);
+  const guide = page.getByRole("region", { name: "Things to try" });
+  await expect(guide.getByText(/a family we made up/)).toBeVisible();
+  await expect(page.getByText(/We have keys/)).toBeVisible();
+  await guide.getByRole("link", { name: /See how everyone is related/ }).click();
+  await expect(page.getByText("Kamala Raghavan").first()).toBeVisible();
+  await page.goto("/");
+  await guide.getByRole("button", { name: "Leave the demo" }).click();
+  await expect(open).toBeVisible();
+  expect(found).toEqual([]);
+});

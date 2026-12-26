@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 from zoneinfo import available_timezones
 
@@ -10,8 +10,9 @@ from sqlalchemy.exc import IntegrityError
 
 from ..april import briefing, provider
 from ..authz import can_contact, friend_pair
+from ..config import get_settings
 from ..consent import active, revoke
-from ..deps import DB, Me
+from ..deps import DB, Me, OwnAccount
 from ..errors import ApiError, conflict, forbidden, invalid, not_found
 from ..infra import audit, enqueue, publish
 from ..models import (
@@ -68,6 +69,7 @@ class MeView(Model):
     time_zone: str
     onboarded: bool
     is_minor: bool
+    demo_until: datetime | None = Field(description="Set while trying the invented family: when this copy is deleted")
 
 
 class ProfilePatch(Model):
@@ -150,7 +152,8 @@ async def me_view(db: DB, user_id: uuid.UUID) -> MeView:
                   birth_date=u.birth_date, avatar_url=presign_get(media.thumb_key or media.object_key) if media else None,
                   preferred_language=p.preferred_language, communication_language=p.communication_language,
                   second_language=p.second_language, languages_chosen=p.languages_chosen, time_zone=p.time_zone, onboarded=p.onboarded,
-                  is_minor=is_minor(u.birth_date))
+                  is_minor=is_minor(u.birth_date),
+                  demo_until=u.created_at + timedelta(hours=get_settings().demo_hours) if u.demo_id else None)
 
 
 @router.get("/users/me", response_model=MeView)
@@ -209,6 +212,8 @@ async def get_languages(me: Me, db: DB):
 async def put_languages(body: LanguagesIn, me: Me, db: DB):
     """Languages, and what may be done with this person's own messages so that relatives can follow them."""
     now_ = await _languages(db, me.id)
+    if body.translate_voice and me.demo:
+        raise forbidden("Your voice can't be copied in the demo. Create your own account to use this.")
     if body.translate_voice and not now_.translate_voice and not now_.voice_available:
         raise forbidden("Your voice can't be used for this. It needs a voice service on this server, and an adult")
     wanted = {"CHAT_TRANSLATION": body.translate_messages,
@@ -345,7 +350,7 @@ async def export_data(me: Me, db: DB) -> dict:
 
 
 @router.post("/users/me/delete", response_model=Ok)
-async def delete_account(body: DeleteAccount, me: Me, db: DB):
+async def delete_account(body: DeleteAccount, me: OwnAccount, db: DB):
     user = await db.get(User, me.id)
     if not verify_password(body.password, user.password_hash):
         raise ApiError(403, "invalid_credentials", "That password isn't right")

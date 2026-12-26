@@ -74,6 +74,9 @@ async def start_upload(body: UploadIn, me: Me, db: DB):
         raise invalid("That kind of file can't be shared here. Try a photo, video, audio file or PDF.",
                       "unsupported_media")
     kind, limit = ALLOWED[ctype]
+    if me.demo:  # anyone can open one without an account, so a copy can't be used to fill the disk
+        await rate_limit(f"demo-upload:{me.id}", 20, 86_400)
+        limit = min(limit, 15)
     if body.size_bytes > limit * MB:
         raise invalid(f"That file is too large. The limit is {limit} MB.", "too_large")
     m = MediaAsset(id=uuid.uuid4(), owner_id=me.id, object_key=f"media/{uuid.uuid4().hex}", kind=kind,
