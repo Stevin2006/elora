@@ -37,7 +37,7 @@
 | April Voice | Works | Real Sarvam in a browser with recorded speech: answers aloud, stops when interrupted. Not judged with a person speaking |
 | Before-call briefings | Works | Backend, browser |
 | Stories: write, record, play | Works | Browser: one relative writes, another reads. Recording in backend tests |
-| Stories from photographed pages | Partly | Backend. Real Sarvam on an invented Tamil recipe card, tilted and blurred, set in a slanted font: right except the clipped end of one line. Not tried on real handwriting, or on a phone |
+| Stories from photographed pages | Partly | Backend. Real Sarvam in a browser on an invented Tamil recipe card, tilted, blurred and set in a slanted font: every word right, ready in 9 seconds, then translated. Not tried on real handwriting, or on a phone |
 | Story translation | Partly | Backend with the stand-in only |
 | Rehearsal | Works | Browser; real Sarvam in text. Spoken rehearsal only with the stand-in |
 | Asking for a partner's voice, agreeing aloud, hearing it, stopping | Works | Backend. Real Sarvam in a browser with a computer-made voice as the speaker: the copy said the line, and stopping refused the next one. Not tried with a person's voice, or spoken live in that voice |

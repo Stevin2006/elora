@@ -60,6 +60,8 @@ Every one-to-one chat has Rehearse. The partner is simulated and labelled on eve
 
 Record a grandparent, write it down, or photograph the page: a recipe card, a letter, a diary. Elora types out the words, translates them and keeps them with the teller's name, next to the original.
 
+<img src="docs/screenshots/from-paper.webp" alt="A photographed recipe card in Tamil, typed out below, with the choice to read it in another language" width="560">
+
 <img src="docs/screenshots/stories.webp" alt="Family stories, including a recipe in Tamil" width="820">
 </details>
 
