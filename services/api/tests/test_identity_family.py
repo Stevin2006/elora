@@ -1,6 +1,10 @@
+import uuid
 from datetime import date
 
 import httpx
+
+from elora import db, old_links
+from elora.models import RelationshipClaim
 
 from .conftest import PASSWORD, dm, drain, join, say, sql
 
@@ -172,6 +176,31 @@ async def test_a_link_that_was_worked_out_can_be_removed_and_stays_removed(famil
     await a.delete(f"/relationships/{couple['id']}")
     await add(a, fam, a.person, "CHILD", "Kid")
     assert ("Father", "SPOUSE_OF", "Mother") not in await links(a, fam)
+
+
+async def test_links_from_before_are_completed_once(family):
+    fam, (a,) = await family("Asha")
+    father = await add(a, fam, a.person, "PARENT", "Father")
+    await add(a, fam, a.person, "PARENT", "Mother")
+    await add(a, fam, a.person, "SIBLING", "Bala")
+    await add(a, fam, father, "SIBLING", "Uncle")
+    whole = await links(a, fam)
+    # As it was before: the brother has only a father, and nobody recorded the couple.
+    for e in (await a.get("/relationships/tree"))["edges"]:
+        if e["verification_status"] == "UNVERIFIED" and e["type"] in ("PARENT_OF", "SPOUSE_OF"):
+            async with db.session() as s:
+                if (await s.get(RelationshipClaim, uuid.UUID(e["id"]))).provenance == "WORKED_OUT":
+                    await a.delete(f"/relationships/{e['id']}")
+    before = await links(a, fam)
+    assert before < whole
+    async with db.session() as s:
+        shown = await old_links.run(s, False, uuid.UUID(fam["id"]))
+    assert shown and await links(a, fam) == before  # only looking changes nothing
+    async with db.session() as s:
+        await old_links.run(s, True, uuid.UUID(fam["id"]))
+    assert await links(a, fam) == whole
+    async with db.session() as s:
+        assert await old_links.run(s, True, uuid.UUID(fam["id"])) == []
 
 
 async def test_contradictions_are_refused(family):

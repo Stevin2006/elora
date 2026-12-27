@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { memo, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { AddRelative } from "@/components/add-relative";
+import { FamilyRequests } from "@/components/family-requests";
 import { PersonActions } from "@/components/person-actions";
 import { RelationshipPath } from "@/components/relationship";
 import { Avatar, Badge, Button, buttonClass, Empty, IconButton, Loaded, Select, Skeleton } from "@/components/ui";
@@ -44,7 +45,7 @@ function TreeView() {
     return { nodes, edges, behind: new Map(nodes.map((n) => [n.id, beyond(n.id, root, nodes, edges)])) };
   }, [q.data, side, root]);
   const shown = useMemo(() => { const gone = new Set([...folded].flatMap((id) => [...(base.behind.get(id) ?? [])])); return base.nodes.filter((n) => !gone.has(n.id)); }, [base, folded]);
-  const plan = useMemo(() => layout(shown, base.edges), [shown, base]);
+  const plan = useMemo(() => layout(shown, base.edges, root), [shown, base, root]);
   const needle = find.trim().toLocaleLowerCase(), hits = useMemo(() => new Set(needle ? shown.filter((n) => `${n.name} ${n.relationship?.label ?? ""} ${n.relationship?.native_label ?? ""}`.toLocaleLowerCase().includes(needle)).map((n) => n.id) : []), [shown, needle]);
   const nodes = useMemo<Node<Data>[]>(() => {
     const by = new Map(shown.map((n) => [n.id, n]));
@@ -66,6 +67,7 @@ function TreeView() {
         <Button icon={UserPlus} onClick={() => setAdding(true)} className="max-sm:px-3.5"><span className="max-sm:sr-only">Add relative</span></Button>
       </header>
       <SubNav className="shrink-0 px-4 sm:px-6" />
+      <FamilyRequests todo />
       <div className="relative min-h-0 flex-1">
         <Loaded query={q} loading={<div className="grid h-full place-items-center"><Skeleton className="h-2/3 w-2/3" /></div>}>{(tree) => !tree.nodes.length ? <Empty title="Your tree starts with you" action={<Link href="/families" className={buttonClass()}>Create a family</Link>}>Create a family, then add your parents, siblings and children.</Empty>
           : view === "list" ? <div className="h-full overflow-y-auto px-4 pb-8 pt-4 sm:px-6">{plan.rows.map((r) => <section key={r.generation} className="mb-6"><h2 className="mb-1.5 text-[1.15rem]">{generationName(r.generation)}</h2><ul className="grid gap-1 sm:grid-cols-2 xl:grid-cols-3">{shown.filter((n) => n.generation === r.generation && (!needle || hits.has(n.id))).map((n) => <li key={n.id}><button type="button" onClick={() => setPicked(n.id)} className={cn("flex w-full items-center gap-3 rounded-control p-2.5 text-left hover:bg-sunken", picked === n.id && "bg-tint")}><Avatar id={n.id} name={n.name} url={n.avatar_url} faded={n.is_deceased} /><span className="min-w-0"><span className="block truncate font-semibold">{n.name}</span><span className="block truncate text-muted">{n.id === root ? "You" : n.relationship?.label ?? "Not linked to you yet"}{n.relationship?.native_label && ` · ${n.relationship.native_label}`}</span></span></button></li>)}</ul></section>)}</div>

@@ -31,6 +31,10 @@ Someone can belong to several networks. A married couple often connects two.
 - A relative who shares one of your families can be asked to join another. The link you state is kept with the request and enters the tree only when they accept. It then counts as confirmed if it is between the two of you. If the tree has changed and the link no longer fits, they join without it.
 - If someone blocks you, they disappear from your paths.
 
+## Drawing the tree
+
+`packages/core/src/tree-layout.ts` places people for the website and Android. Each generation is a row. Starting from you, it fills the rows branch by branch, tries a few orders and keeps the one where relatives stand closest and the fewest lines cross. Brothers and sisters whose parents aren't in the tree are held together by their own link.
+
 ## Neo4j
 
 The worker copies people, memberships and links into Neo4j: ids only, no names or dates. When reading, PostgreSQL first decides which links the viewer may use and Neo4j is asked for exactly those ids. If the count differs, the copy is behind and PostgreSQL is used. A stale copy can therefore never reveal anything.

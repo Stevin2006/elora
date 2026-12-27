@@ -24,7 +24,7 @@
 | Staying signed in | Works | Browser: refresh, and eight tabs opened together |
 | Create a family, invite, join in an exact place | Works | Browser: a new person invites a parent, who joins |
 | Relationships and tree | Works | Backend over many relations; browser. Linking brothers, parents and couples automatically: backend tests only, not yet on a phone |
-| Asking a husband or wife to join your other family | Partly | Backend: asking, accepting, declining, taking back, blocking, leaving, private links. A browser test is written but hasn't run yet, and nobody has looked at it on a phone |
+| Asking a husband or wife to join your other family | Partly | Backend: asking, accepting, declining, taking back, blocking, leaving, private links. Browser with two people. The same request on the tree page is new, and nobody has looked at either on a phone |
 | Relatives in other families | Works | Browser: found and named, but can't be messaged or read |
 | Posts, comments, reactions, photos | Works | Browser with two people; a post reaches only those chosen |
 | Direct and family chats, live | Works | Browser with two and three people; survives a lost connection |

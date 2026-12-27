@@ -6,6 +6,9 @@ test("a husband is asked to join his wife's family, and is in it only once he ac
   const hers = suresh.locator("#main").getByRole("link", { name: /^Menon Tharavad/ }), line = (text: string) => radha.getByRole("listitem").filter({ hasText: text });
   await expect(hers).toHaveCount(0);
   const hint = line("Suresh Raghavan is your husband, but isn't in Menon Tharavad."), ask = /Ask to join|ചേരാൻ ആവശ്യപ്പെടൂ/;
+  await radha.goto("/tree"); await expect(hint.getByRole("button", { name: ask })).toBeVisible(); // on the tree too, where she would look for him
+  if (process.env.E2E_SHOTS) { await settle(radha); await radha.screenshot({ path: `${process.env.E2E_SHOTS}/tree-request.png` }); }
+  await radha.goto("/families"); await settle(radha);
   await hint.getByRole("button", { name: ask }).click();
   const request = suresh.getByRole("listitem").filter({ hasText: "Radha Suresh asks you to join Menon Tharavad as Radha Suresh's husband." });
   await expect(request).toBeVisible(); await expect(hers).toHaveCount(0); // arrives without a reload, and opens nothing yet
