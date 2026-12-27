@@ -16,6 +16,21 @@ describe("layout", () => {
   it("handles nobody, and people who aren't linked yet", () => { expect(layout([], []).placed).toEqual([]); expect(layout([n("a", 0), n("b", 0)], []).placed.every((q) => Number.isFinite(q.x))).toBe(true); });
   it("lays out a large family quickly", () => { const big = Array.from({ length: 300 }, (_, i) => n(`x${i}`, -Math.floor(i / 60))), t = performance.now(); layout(big, big.slice(60).map((q, i) => p(`x${i}`, q.id))); expect(performance.now() - t).toBeLessThan(500); });
 });
+describe("a tree of two families", () => {
+  // My wife's mother has a brother and a sister, each with a partner and child; nobody knows their parents.
+  const b = (x: string, y: string) => ({ from_person_id: x, to_person_id: y, type: "SIBLING_OF" as const });
+  const hers = ["father-in-law", "mother-in-law", "her aunt", "her aunt's husband", "her uncle", "her uncle's wife"], ours = ["mum", "dad", "uncle", "cousin once removed", "his wife"];
+  const all = [...["grandfather", "grandmother", "great-aunt"].map((i) => n(i, 2)), ...[...hers, ...ours].map((i) => n(i, 1)), ...["me", "wife", "her sister", "brother", "her cousin", "her other cousin"].map((i) => n(i, 0))];
+  const ties = [m("grandfather", "grandmother"), b("grandmother", "great-aunt"), p("grandfather", "mum"), p("grandmother", "mum"), p("grandfather", "uncle"), p("grandmother", "uncle"), p("great-aunt", "cousin once removed"), m("cousin once removed", "his wife"),
+    m("mum", "dad"), p("mum", "me"), p("dad", "me"), p("mum", "brother"), p("dad", "brother"), m("me", "wife"), m("father-in-law", "mother-in-law"), p("father-in-law", "wife"), p("mother-in-law", "wife"), p("father-in-law", "her sister"), p("mother-in-law", "her sister"),
+    b("mother-in-law", "her aunt"), b("mother-in-law", "her uncle"), m("her aunt", "her aunt's husband"), m("her uncle", "her uncle's wife"), p("her aunt", "her cousin"), p("her aunt's husband", "her cousin"), p("her uncle", "her other cousin"), p("her uncle's wife", "her other cousin")];
+  for (const [how, list] of [["", all], [", in any order", [...all].reverse()]] as const) it(`keeps each family together${how}`, () => {
+    const x = new Map(layout(list, ties, "me").placed.map((q) => [q.id, q.x])), row = [...hers, ...ours].sort((i, j) => x.get(i)! - x.get(j)!), where = hers.map((i) => row.indexOf(i));
+    expect(Math.max(...where) - Math.min(...where)).toBe(hers.length - 1);
+    expect(x.get(row.at(-1)!)! - x.get(row[0]!)!).toBeLessThan(row.length * (CARD.w + CARD.gap) * 1.25);
+    expect(Math.abs(x.get("me")! - x.get("brother")!)).toBeLessThan(2.5 * CARD.w);
+  });
+});
 describe("beyond", () => {
   it("folds only what hangs off that person", () => { expect([...beyond("aunt", "me", nodes, edges)].sort()).toEqual(["cousin", "uncle"]); expect([...beyond("mum", "me", nodes, edges)].sort()).toEqual(["mf", "mm"]); });
   it("folds nothing for the root or a leaf", () => { expect(beyond("me", "me", nodes, edges).size).toBe(0); expect(beyond("sis", "me", nodes, edges).size).toBe(0); });

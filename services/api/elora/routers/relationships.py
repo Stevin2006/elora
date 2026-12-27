@@ -279,7 +279,7 @@ async def _family_graph(db: DB, family_id: uuid.UUID) -> tuple[FamilyGraph, Fami
         if c.visibility == "NETWORK" and c.verification_status != "DISPUTED"])
 
 
-async def _link(db: DB, by: uuid.UUID, family_id: uuid.UUID, e: Edge, **kw) -> None:
+async def _link(db: DB, by: uuid.UUID | None, family_id: uuid.UUID, e: Edge, **kw) -> None:
     claim = RelationshipClaim(id=uuid.uuid4(), family_network_id=family_id, from_person_id=e.source, to_person_id=e.target,
                               type=e.type, created_by=by, **kw)
     db.add(claim)
@@ -305,10 +305,27 @@ async def record(db: DB, by: uuid.UUID, family_id: uuid.UUID, graph: FamilyGraph
         return
     graph.add(new)
     known.add(new)
+    await _add_what_follows(db, by, family_id, graph, known, new, child_added=child_added)
+
+
+async def _add_what_follows(db: DB, by: uuid.UUID | None, family_id: uuid.UUID, graph: FamilyGraph, known: FamilyGraph,
+                            new: Edge, *, child_added: bool = False) -> list[Edge]:
+    out = []
     for e in known.follows(new, child_added=child_added):
         if not graph.linked(e.source, e.target) and not graph.problems_with(e):
             graph.add(e)
             await _link(db, by, family_id, e, provenance="WORKED_OUT")
+            out.append(e)
+    return out
+
+
+async def complete(db: DB, c: RelationshipClaim, graph: FamilyGraph, known: FamilyGraph) -> list[Edge]:
+    """Adds what follows from a link that is already there; see `old_links`."""
+    out = await _add_what_follows(db, c.created_by, c.family_network_id, graph, known,
+                                  Edge(c.from_person_id, c.to_person_id, c.type))
+    for e in out:
+        known.add(e)
+    return out
 
 
 async def _ask_to_join(db: DB, me: Me, family_id: uuid.UUID, person: Person, anchor: uuid.UUID, relation: str,
