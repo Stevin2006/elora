@@ -109,6 +109,92 @@
     "title": "AddRelative",
     "type": "object"
    },
+   "Added": {
+    "properties": {
+     "asked": {
+      "default": false,
+      "description": "They're in another family of mine, so they were asked to join this one first",
+      "title": "Asked",
+      "type": "boolean"
+     },
+     "avatar_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Avatar Url"
+     },
+     "birth_date": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Birth Date"
+     },
+     "claimed": {
+      "default": false,
+      "title": "Claimed",
+      "type": "boolean"
+     },
+     "gender": {
+      "title": "Gender",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "is_deceased": {
+      "default": false,
+      "title": "Is Deceased",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "relationship": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Kin"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Id"
+     }
+    },
+    "required": [
+     "id",
+     "user_id",
+     "name",
+     "gender"
+    ],
+    "title": "Added",
+    "type": "object"
+   },
    "ApologyIn": {
     "properties": {
      "person_id": {
@@ -1518,6 +1604,94 @@
     "title": "FamilyIn",
     "type": "object"
    },
+   "FamilyRequestView": {
+    "properties": {
+     "anchor_is_requester": {
+      "title": "Anchor Is Requester",
+      "type": "boolean"
+     },
+     "anchor_name": {
+      "title": "Anchor Name",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "family_name": {
+      "title": "Family Name",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "member_count": {
+      "title": "Member Count",
+      "type": "integer"
+     },
+     "person": {
+      "$ref": "#/components/schemas/UserCard"
+     },
+     "relation": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Relation"
+     }
+    },
+    "required": [
+     "id",
+     "family_name",
+     "member_count",
+     "person",
+     "anchor_name",
+     "anchor_is_requester",
+     "relation",
+     "created_at"
+    ],
+    "title": "FamilyRequestView",
+    "type": "object"
+   },
+   "FamilyRequestsView": {
+    "properties": {
+     "incoming": {
+      "items": {
+       "$ref": "#/components/schemas/FamilyRequestView"
+      },
+      "title": "Incoming",
+      "type": "array"
+     },
+     "outgoing": {
+      "items": {
+       "$ref": "#/components/schemas/FamilyRequestView"
+      },
+      "title": "Outgoing",
+      "type": "array"
+     },
+     "suggested": {
+      "items": {
+       "$ref": "#/components/schemas/JoinSuggestion"
+      },
+      "title": "Suggested",
+      "type": "array"
+     }
+    },
+    "required": [
+     "incoming",
+     "outgoing",
+     "suggested"
+    ],
+    "title": "FamilyRequestsView",
+    "type": "object"
+   },
    "FamilyView": {
     "properties": {
      "chat_history_policy": {
@@ -1998,6 +2172,30 @@
      "token"
     ],
     "title": "JoinInfo",
+    "type": "object"
+   },
+   "JoinSuggestion": {
+    "description": "My husband or wife in one family, who isn't in another of mine.",
+    "properties": {
+     "family_id": {
+      "format": "uuid",
+      "title": "Family Id",
+      "type": "string"
+     },
+     "family_name": {
+      "title": "Family Name",
+      "type": "string"
+     },
+     "person": {
+      "$ref": "#/components/schemas/UserCard"
+     }
+    },
+    "required": [
+     "family_id",
+     "family_name",
+     "person"
+    ],
+    "title": "JoinSuggestion",
     "type": "object"
    },
    "Kin": {
@@ -9620,6 +9818,177 @@
     ]
    }
   },
+  "/api/v1/families/requests": {
+   "get": {
+    "operationId": "list_requests_api_v1_families_requests_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FamilyRequestsView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Requests",
+    "tags": [
+     "families"
+    ]
+   }
+  },
+  "/api/v1/families/requests/{request_id}": {
+   "delete": {
+    "operationId": "take_back_api_v1_families_requests__request_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Take Back",
+    "tags": [
+     "families"
+    ]
+   }
+  },
+  "/api/v1/families/requests/{request_id}/accept": {
+   "post": {
+    "operationId": "accept_api_v1_families_requests__request_id__accept_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Accept",
+    "tags": [
+     "families"
+    ]
+   }
+  },
+  "/api/v1/families/requests/{request_id}/decline": {
+   "post": {
+    "description": "They aren't told.",
+    "operationId": "decline_api_v1_families_requests__request_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Decline",
+    "tags": [
+     "families"
+    ]
+   }
+  },
   "/api/v1/families/{family_id}": {
    "get": {
     "operationId": "get_family_api_v1_families__family_id__get",
@@ -12945,6 +13314,7 @@
   },
   "/api/v1/relationships": {
    "post": {
+    "description": "Adds someone new, links two people in this family, or asks a relative from another of my families to join.",
     "operationId": "add_relative_api_v1_relationships_post",
     "requestBody": {
      "content": {
@@ -12961,7 +13331,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/PersonCard"
+         "$ref": "#/components/schemas/Added"
         }
        }
       },

@@ -45,6 +45,7 @@
 | Copies of the demo reuse the meaning vectors of equal texts | Only the first copy costs requests to Sarvam | A lookup by text hash when a copy is made |
 | Only friends in common are shown, never a full list | A list of someone's friends says a lot about them | None |
 | Adding a relative also links who follows from it: full brothers and sisters share both parents, a child belongs to both partners, two parents are a couple | People expected it, and a tree with one link per person looked broken | It can be wrong, so these links are marked as worked out, stay "not confirmed", and can be removed. Nothing is worked out from private or questioned links, halves, steps or adoption |
+| A husband or wife from another family joins by request, not automatically | A place in a family opens its posts, stories and chat, and lets its members call. Being related must not do that by itself | One extra tap on each side. After a refusal nobody in that family can ask again for a month |
 | The server sends phone notifications to Firebase itself, not through Expo | One account to make instead of two, and one company fewer sees who writes to whom | We handle Google's sign-in and dead addresses ourselves |
 
 ## Changing the design safely

@@ -11,6 +11,7 @@ from .models import (
     ConversationMember,
     FamilyMembership,
     FamilyNetwork,
+    FamilyRequest,
     Memory,
     Person,
     PersonPreference,
@@ -92,6 +93,7 @@ async def claim_person(db: AsyncSession, user_id: uuid.UUID, target: Person) -> 
         await db.execute(insert(StoryTag).values(story_id=tag, person_id=mine.id).on_conflict_do_nothing())
     for mem in await db.scalars(select(Memory).where(Memory.related_person_ids.contains([old]))):
         mem.related_person_ids = [mine.id if p == old else p for p in mem.related_person_ids]
+    await db.execute(update(FamilyRequest).where(FamilyRequest.anchor_person_id == old).values(anchor_person_id=mine.id))
     await db.execute(delete(PersonPreference).where(PersonPreference.person_id == old))
     await db.delete(target)
     await enqueue(db, "graph.sync", {"kind": "person", "id": old})

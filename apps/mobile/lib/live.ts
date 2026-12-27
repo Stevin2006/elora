@@ -52,7 +52,7 @@ export function startLive(me: string) {
         case "call.incoming": case "call.changed": useLive.setState((s) => ({ call: { id: e.data.call_id, n: (s.call?.n ?? 0) + 1 } })); refresh(["calls"], ["call", e.data.call_id]); break;
         case "feed.changed": refresh(["feed"]); break;
         case "post.changed": refresh(["feed"], ["post", e.data.post_id], ["comments", e.data.post_id]); break;
-        case "family.changed": refresh(["families"], ["tree"], ["family"], ["conversations"]); break;
+        case "family.changed": refresh(["families"], ["tree"], ["family"], ["conversations"], ["person"]); break;
         case "media.ready": refresh(["feed"], ["messages"], ["stories"], ["story"]); break;
         case "story.ready": refresh(["stories"], ["story", e.data.story_id]); break;
         case "mediation.changed": refresh(["mediation"]); break;

@@ -14,7 +14,8 @@
 ## Family tree
 
 - Links added before 27 December 2026 are not completed by themselves. Add the missing one, such as a brother as your mother's child.
-- A husband or wife who is in another of your families doesn't appear in this one by themselves, and can't be picked from the list there: the server refuses people who aren't in the family.
+- A husband or wife from another of your families isn't added by itself: you ask with one tap, and they join once they accept. Only husbands and wives are suggested. For anyone else, choose them under Add a relative.
+- Someone without an account can't be asked, so a relative from another family who isn't on Elora has to be added again as someone new.
 - Two parents are taken for a couple when neither has another partner. Remove the link if that is wrong.
 
 ## April

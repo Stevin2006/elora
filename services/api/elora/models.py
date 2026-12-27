@@ -243,6 +243,24 @@ class FamilyInvitation(Base):
     created_at: Mapped[datetime] = now_col()
 
 
+class FamilyRequest(Base):
+    """Someone in this family asked a relative, who has an account but isn't in it, to join. Nothing opens until they
+    accept. One row per person and family; DECLINED stays, so they aren't asked again straight away."""
+
+    __tablename__ = "family_requests"
+    id: Mapped[uuid.UUID] = pk()
+    family_network_id: Mapped[uuid.UUID] = fk("family_networks.id")
+    requester_id: Mapped[uuid.UUID] = fk("users.id")
+    user_id: Mapped[uuid.UUID] = fk("users.id")  # who is asked
+    anchor_person_id: Mapped[uuid.UUID] = fk("persons.id")  # they are this relative's <relation>
+    relation: Mapped[str] = s(20)
+    is_private: Mapped[bool] = flag()
+    status: Mapped[str] = s(10, "PENDING")  # PENDING | ACCEPTED | DECLINED
+    created_at: Mapped[datetime] = now_col()
+    responded_at: Mapped[datetime | None]
+    __table_args__ = (UniqueConstraint("family_network_id", "user_id"),)
+
+
 class RelationshipClaim(Base):
     """Canonical graph edge. Kinship beyond these types is always derived, never stored."""
 

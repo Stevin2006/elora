@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Ban, Ellipsis, Flag, UserMinus, UserPlus } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { FamilyRequests } from "@/components/family-requests";
 import { FriendStep, MutualFriends, useFriendAct } from "@/components/friends";
 import { PersonActions } from "@/components/person-actions";
 import { Confirm, PostCard } from "@/components/post";
@@ -30,6 +31,7 @@ export default function PersonPage() {
           {x.bio && <p className="max-w-[60ch] whitespace-pre-line">{x.bio}</p>}
           {x.can_contact && <PersonActions person={p} />}
           {user && user !== me?.id && <FriendStep profile={x} />}
+          {user && user !== me?.id && <FamilyRequests user={user} />}
           {relationships.length > 0 && <section aria-label="How you're related" className="card grid grid-cols-[minmax(0,1fr)] gap-6 p-5">{relationships.map((r) => <RelationshipPath key={r.path.map((s) => s.person.id).join()} r={r} />)}</section>}
           <MutualFriends people={x.mutual_friends} />
           {user && user !== me?.id && in_my_networks && <section className="card divide-y divide-line px-5 py-1" aria-label="April and this person"><Toggle label="Suggest when to reach out" hint="April may remind you about birthdays, promises and long gaps." checked={prefs.nudges} onChange={(nudges) => pref.mutate({ ...prefs, nudges })} /><Toggle label="Show a briefing before calls" checked={prefs.briefings} onChange={(briefings) => pref.mutate({ ...prefs, briefings })} /></section>}
