@@ -14,6 +14,10 @@ describe("connection", () => {
       for (const q of at) { expect(q.x).toBeGreaterThan(0); expect(q.x).toBeLessThan(width); expect(q.y).toBeGreaterThan(0); expect(q.y).toBeLessThan(height); }
     }
   });
+  it("narrows its columns to fit a phone, but never too far", () => {
+    const five = path("parent", "parent", "sibling", "child");
+    expect(connection(five, 330).width).toBeLessThanOrEqual(330); expect(connection(five, 100).column).toBe(LINK.min); expect(connection(five, 2000).column).toBe(LINK.w);
+  });
   it("marks only couples", () => { expect(connection(path("spouse", "parent")).lines.map((l) => !!l.couple)).toEqual([true, false]); });
 });
 it("describes someone in a list", () => {

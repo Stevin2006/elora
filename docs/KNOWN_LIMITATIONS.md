@@ -11,6 +11,12 @@
 - **Friends have no feed.** They can call and write, but there's no way to share a post with friends only.
 - No moderation screen, second sign-in step or virus scan.
 
+## Family tree
+
+- Links added before 27 December 2026 are not completed by themselves. Add the missing one, such as a brother as your mother's child.
+- A husband or wife who is in another of your families doesn't appear in this one by themselves, and can't be picked from the list there: the server refuses people who aren't in the family.
+- Two parents are taken for a couple when neither has another partner. Remove the link if that is wrong.
+
 ## April
 
 - She can mishear names and dishes. In one test "her knee" became "Herney"; she said she couldn't find it.
@@ -19,6 +25,7 @@
 - She can get details wrong when translating. Check a recipe or a date in its source.
 - Noticing a tense chat is a guess. It can be wrong and can miss things.
 - Rehearsal shows one way a talk might go. It can't predict a person, and the partner may still invent a detail or mix up who did what.
+- Asked what you promised, she can miss one or take the question for an ordinary search, mostly when it is worded unusually.
 - She can misread what you want or whom you mean. Messages, reminders and calls always wait for you to confirm.
 - Plans she puts on your calendar can have the wrong day or miss one. Remove what's wrong.
 - She needs a Sarvam key and credits. Where people allow it, noticing and note-taking also use credits in the background.
@@ -40,7 +47,7 @@
 | Part | Why |
 |---|---|
 | A saved copy of a voice for stories | Nothing reliable to check who is speaking. Rehearsal can use a partner's voice after they agree in the chat, with [the same limit](VOICE_CONSENT_PROTOCOL.md#rehearsing-with-someones-voice) |
-| Push when the app is closed | Built, but needs a Firebase project: `scripts/set-up-push.sh`. A call then shows a notification that sounds once and vibrates; it doesn't fill the screen or keep ringing. If you answer on another device, the notification stays until you tap or swipe it away |
+| A full ring when the app is closed | A call shows a notification that sounds once and vibrates; it doesn't fill the screen or keep ringing. A server without a Firebase project (`scripts/set-up-push.sh`) sends nothing to a closed app. If you answer on another device, the notification stays until you tap or swipe it away |
 | SMS codes | Needs a paid sender |
 | Email codes | Written, untried. Until then codes are in the API log |
 | Video call recording, stories on video | Not built |

@@ -64,25 +64,61 @@ class FamilyGraph:
         self.adj: dict[UUID, list[Step]] = defaultdict(list)
         self.parents: dict[UUID, dict[UUID, str]] = defaultdict(dict)
         self.children: dict[UUID, dict[UUID, str]] = defaultdict(dict)
-        seen: set[tuple] = set()
+        self._seen: set[tuple] = set()
         for e in edges:
-            if e.source not in self.nodes or e.target not in self.nodes:
-                continue
-            key = (e.type, *(sorted((e.source, e.target), key=str) if e.type in SYMMETRIC else (e.source, e.target)))
-            if key in seen:  # the same fact may be stated in two networks
-                continue
-            seen.add(key)
-            if e.type in PARENTAL:
-                link = PARENTAL[e.type]
-                self.adj[e.source].append(Step("D", link, e.target, e.verified))
-                self.adj[e.target].append(Step("U", link, e.source, e.verified))
-                self.parents[e.target][e.source] = link
-                self.children[e.source][e.target] = link
-            else:
-                kind, link = {"SPOUSE_OF": ("P", "MARRIAGE"), "SIBLING_OF": ("S", "FULL"),
-                              "HALF_SIBLING_OF": ("S", "HALF")}[e.type]
-                self.adj[e.source].append(Step(kind, link, e.target, e.verified))
-                self.adj[e.target].append(Step(kind, link, e.source, e.verified))
+            self.add(e)
+
+    def add(self, e: Edge) -> None:
+        if e.source not in self.nodes or e.target not in self.nodes:
+            return
+        key = (e.type, *(sorted((e.source, e.target), key=str) if e.type in SYMMETRIC else (e.source, e.target)))
+        if key in self._seen:  # the same fact may be stated in two networks
+            return
+        self._seen.add(key)
+        if e.type in PARENTAL:
+            link = PARENTAL[e.type]
+            self.adj[e.source].append(Step("D", link, e.target, e.verified))
+            self.adj[e.target].append(Step("U", link, e.source, e.verified))
+            self.parents[e.target][e.source] = link
+            self.children[e.source][e.target] = link
+        else:
+            kind, link = {"SPOUSE_OF": ("P", "MARRIAGE"), "SIBLING_OF": ("S", "FULL"),
+                          "HALF_SIBLING_OF": ("S", "HALF")}[e.type]
+            self.adj[e.source].append(Step(kind, link, e.target, e.verified))
+            self.adj[e.target].append(Step(kind, link, e.source, e.verified))
+
+    # ---------------------------------------------------------------- what one new link brings with it
+    def linked(self, a: UUID, b: UUID, kind: str | None = None) -> bool:
+        """Whether they are tied directly, in either direction: at all, or by this kind of link."""
+        return any({a, b} == {x, y} and kind in (None, k) for k, x, y in self._seen)
+
+    def _birth_parents(self, x: UUID) -> list[UUID]:
+        return [p for p, link in self.parents[x].items() if link == "BIOLOGICAL"]
+
+    def _spouses(self, x: UUID) -> list[UUID]:
+        return [s.to for s in self.adj[x] if s.kind == "P"]
+
+    def follows(self, e: Edge, *, child_added: bool = False) -> list[Edge]:
+        """The links a family expects along with a new one: full brothers and sisters have the same two parents, someone's
+        child is also their only partner's, and two parents who have no other partner are a couple. Half-siblings,
+        step-parents and adoption have their own links, so nothing is assumed from those."""
+        if e.type not in ("PARENT_OF", "SIBLING_OF"):
+            return []
+        group, todo = {e.target}, [e.target]
+        while todo:
+            for s in self.adj[todo.pop()]:
+                if s.kind == "S" and s.link == "FULL" and s.to not in group:
+                    group.add(s.to)
+                    todo.append(s.to)
+        parents = list(dict.fromkeys(p for x in sorted(group, key=str) for p in self._birth_parents(x)))
+        if child_added and len(parents) == 1 and len(partners := self._spouses(e.source)) == 1:
+            parents += partners
+        if len(parents) > 2:  # they can't all be right, so leave it to the family
+            return []
+        out = [Edge(p, x, "PARENT_OF") for p in parents for x in sorted(group, key=str) if p not in self.parents[x]]
+        if len(parents) == 2 and not any(self._spouses(p) for p in parents):
+            out.append(Edge(parents[0], parents[1], "SPOUSE_OF"))
+        return out
 
     # ---------------------------------------------------------------- path discovery
     def paths(self, start: UUID, end: UUID, limit: int = 5, depth: int = MAX_DEPTH) -> list[list[Step]]:

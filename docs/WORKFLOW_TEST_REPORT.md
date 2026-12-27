@@ -6,7 +6,7 @@
 
 | Check | Result |
 |---|---|
-| Backend | 221 passed |
+| Backend | 236 passed (27 December) |
 | Security boundaries on the running stack | 28 passed |
 | Browser | 42 passed |
 | Android screens against the live API | 39 passed |
@@ -23,7 +23,7 @@
 | Sign up, code, sign in, sign out | Works | Browser: new person, wrong password, sign-out closes every page. Codes are printed in the log; email sending is untried |
 | Staying signed in | Works | Browser: refresh, and eight tabs opened together |
 | Create a family, invite, join in an exact place | Works | Browser: a new person invites a parent, who joins |
-| Relationships and tree | Works | Backend over many relations; browser |
+| Relationships and tree | Works | Backend over many relations; browser. Linking brothers, parents and couples automatically: backend tests only, not yet on a phone |
 | Relatives in other families | Works | Browser: found and named, but can't be messaged or read |
 | Posts, comments, reactions, photos | Works | Browser with two people; a post reaches only those chosen |
 | Direct and family chats, live | Works | Browser with two and three people; survives a lost connection |
@@ -51,7 +51,7 @@
 | Taking back permission | Works | Browser: April shut out of a chat. Backend: her index is cleared |
 | Voice enrolment | Partly | Consent steps tested with a development-only check |
 | Voice cloning | Off | No dependable check of who is speaking |
-| Push when the app is closed | Off | Backend, with a stand-in for Google. Needs a Firebase project, then a try on a real phone |
+| Push when the app is closed | Works | Backend, with a stand-in for Google. On the live server a message and a call arrived on one real phone with the app closed, as its owner reported. Other makes of phone, which may block closed apps, not tried |
 | Codes by SMS, recording a story on video | Missing | |
 
 ## Speed of April Voice
@@ -91,6 +91,17 @@ Invented words between two fictional accounts, with a stock voice as the speaker
 Not tried: a real person's voice, how alike the copy sounds to a relative, other languages, and the new Android screens on a phone.
 
 **Two languages with April Voice.** Three computer-spoken lines (English, Tamil, English) went through the real live recognition on one connection. Each was heard in the right language with the right words. Not tried: real people, short answers such as "yes", two similar languages, and mixing languages within a sentence.
+
+## April and promises with the real Sarvam service, 27 December 2026
+
+An invented family. Each question was asked several times, because her answers vary.
+
+| Asked | Result |
+|---|---|
+| What I promised a grandmother, in Tamil, Tamil in English letters, Hindi and English | Both promises named in 28 of 28 answers |
+| What she promised me | Not mixed up with my own promises, 4 of 4 |
+| "Tell Amma I reached" and four more messages to pass on | Understood as a message 25 of 25 times; 20 of 25 before |
+| Promise questions in wordings she wasn't prepared for, six wordings | Recognised as such 15 of 18 times. "Did I offer to help Appa?" is often still taken as an ordinary question |
 
 ## Friends, 25 December 2026
 

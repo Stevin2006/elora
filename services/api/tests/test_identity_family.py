@@ -120,6 +120,60 @@ async def test_tree_claim_and_viewer_relative_labels(family, signup):
     await a.post(f"/families/{fam['id']}/invitations", {"person_id": guest.person}, expect=409)
 
 
+async def links(u, fam) -> set[tuple]:
+    """Every link in this family's tree, by name. A couple is in alphabetical order."""
+    t = await u.get("/relationships/tree", family_id=fam["id"])
+    name = {n["id"]: n["name"] for n in t["nodes"]}
+    out = [(name[e["from_person_id"]], e["type"], name[e["to_person_id"]]) for e in t["edges"]]
+    return {(min(a, b), k, max(a, b)) if k in ("SPOUSE_OF", "SIBLING_OF") else (a, k, b) for a, k, b in out}
+
+
+async def test_brothers_and_parents_are_linked_with_each_other(family):
+    for first in ("brother", "parents"):  # the order they are added in makes no difference
+        fam, (a,) = await family("Asha")
+        steps = [("SIBLING", "Bala"), ("PARENT", "Father"), ("PARENT", "Mother")]
+        for relation, name in steps if first == "brother" else steps[1:] + steps[:1]:
+            await add(a, fam, a.person, relation, name)
+        assert await links(a, fam) == {("Asha", "SIBLING_OF", "Bala"), ("Father", "SPOUSE_OF", "Mother"),
+                                       *((p, "PARENT_OF", c) for p in ("Father", "Mother") for c in ("Asha", "Bala"))}, first
+
+
+async def test_a_child_belongs_to_both_partners(family):
+    fam, (a,) = await family("Asha")
+    father = await add(a, fam, a.person, "PARENT", "Father")
+    await add(a, fam, a.person, "PARENT", "Mother")
+    await add(a, fam, father, "CHILD", "Bala")
+    assert {("Father", "PARENT_OF", "Bala"), ("Mother", "PARENT_OF", "Bala")} <= await links(a, fam)
+
+
+async def test_nothing_is_assumed_for_halves_steps_second_partners_or_private_links(family):
+    fam, (a,) = await family("Asha")
+    father = await add(a, fam, a.person, "PARENT", "Father")
+    await add(a, fam, father, "SPOUSE", "Second wife")
+    await add(a, fam, a.person, "PARENT", "Mother")
+    await add(a, fam, a.person, "HALF_SIBLING", "Half")
+    await add(a, fam, a.person, "STEP_PARENT", "Step")
+    await add(a, fam, a.person, "SIBLING", "Secret", is_private=True)
+    got = await links(a, fam)
+    assert ("Father", "SPOUSE_OF", "Mother") not in got and not {x for x in got if x[1] == "PARENT_OF" and x[2] != "Asha"}
+    # A brother added by somebody else must not be worked out from what only I can see.
+    fam, (a, b) = await family("Asha", "Bala")
+    await add(a, fam, a.person, "PARENT", "Hidden parent", is_private=True)
+    await a.post("/relationships", {"family_id": fam["id"], "anchor_person_id": a.person, "relation": "SIBLING", "person_id": b.person})
+    assert await links(b, fam) == {("Asha", "SIBLING_OF", "Bala")}
+
+
+async def test_a_link_that_was_worked_out_can_be_removed_and_stays_removed(family):
+    fam, (a,) = await family("Asha")
+    await add(a, fam, a.person, "PARENT", "Father")
+    await add(a, fam, a.person, "PARENT", "Mother")
+    couple = next(e for e in (await a.get("/relationships/tree"))["edges"] if e["type"] == "SPOUSE_OF")
+    assert couple["verification_status"] == "UNVERIFIED"
+    await a.delete(f"/relationships/{couple['id']}")
+    await add(a, fam, a.person, "CHILD", "Kid")
+    assert ("Father", "SPOUSE_OF", "Mother") not in await links(a, fam)
+
+
 async def test_contradictions_are_refused(family):
     fam, (a,) = await family("Asha")
     kid = await add(a, fam, a.person, "CHILD", "Kid", birth="2015-01-01")

@@ -202,12 +202,12 @@ async def test_translating_does_not_let_april_read_the_chat(family, stub):
     await allow(a)
     await allow(b, "ta-IN")
     conv = await dm(a, b)
-    await say(a, conv, "The surprise party is on Sunday")
+    await say(a, conv, "The surprise party is at the boathouse")
     await drain()
     assert (await last(b, conv))["translation"]
     assert not (await b.get(f"/conversations/{conv}"))["members"][0]["ai_consent"]
     await b.post("/april/ask", {"text": "When is the surprise party?"})
-    assert not any("Sunday" in str(c) for c in stub.chats)
+    assert not any("boathouse" in str(c) for c in stub.chats)
 
 
 @pytest.mark.parametrize("language,name", [("te-IN", "Telugu"), ("ta-IN", "Tamil")])

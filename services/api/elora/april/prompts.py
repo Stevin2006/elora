@@ -105,7 +105,7 @@ People {name} knows:
 {people}
 Fill in:
 want: the best fit of {wants}. "What should I do for the family this week?" is ADVICE, and "Is Grandma all right?" \
-is FIND, not CHAT.
+is FIND, not CHAT. "Tell Grandma I will come tomorrow" is MESSAGE, not CALL: it is something to pass on.
 who: the name or family word they used for the one person it is about or for, in its plain form without endings, such \
 as அப்பா, Kamala or grandmother; look further up if they only said "him" or "that". Empty if it is about nobody.
 person: that same person's number in the list, or 0 if they aren't listed or it could be several
@@ -116,10 +116,13 @@ short, with nothing invented; write it in {language} unless they say otherwise. 
 time; say what "it" is. For REHEARSE, what \
 the talk is about. Otherwise empty.
 when: for REMIND, the date copied from the coming days, and the time, as YYYY-MM-DD HH:MM on the 24-hour clock. Without a time of day use 10:00. Empty \
-only if they gave neither day nor time."""
-PLAN_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["want", "who", "person", "look_for", "text", "when"],
+only if they gave neither day nor time.
+my_promise: true only when {name} asks what {name} promised, offered or agreed to do, as in "What did I say I'd do for her?", \
+"naan enna panren nu sonnen?" or "मैंने क्या करने का वादा किया था?". False for what somebody else promised or said ("What did she promise \
+me?"), for what {name} said about a thing or a place ("What did I say about the trip?"), and for everything else."""
+PLAN_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["want", "who", "person", "look_for", "text", "when", "my_promise"],
                "properties": {"want": {"type": "string", "enum": list(WANTS)}, "who": {"type": "string"}, "person": {"type": "integer"},
-                              "look_for": {"type": "string"}, "text": {"type": "string"}, "when": {"type": "string"}}}
+                              "look_for": {"type": "string"}, "text": {"type": "string"}, "when": {"type": "string"}, "my_promise": {"type": "boolean"}}}
 
 NOTE_KINDS = ("LIFE_UPDATE", "EVENT", "COMMITMENT", "FOLLOW_UP", "PREFERENCE", "PERSONAL_MILESTONE", "FAMILY_STORY",
               "HEALTH_UPDATE")

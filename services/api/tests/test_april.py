@@ -444,6 +444,43 @@ async def test_small_talk_and_feelings_bring_up_nothing_old(family, stub):
         assert "phone was off" not in json.dumps(stub.chats[-1]) and not r["sources"], text
 
 
+async def test_asking_what_i_promised_finds_my_promises_in_any_language(family, stub):
+    _, (a, b) = await family("Asha", "Bala")
+    await a.post("/memories", {"memory_type": "COMMITMENT", "content": "You promised Bala the scanned photos", "person_ids": [b.person]})
+    await b.post("/memories", {"memory_type": "COMMITMENT", "content": "Bala privately promised a surprise", "person_ids": [a.person]})
+    for plan, text in (({"want": "FIND", "who": "Bala", "my_promise": True}, "Bala kitta naan enna panren nu sonnen?"),
+                       ({"want": "CHAT", "my_promise": True}, "நான் என்ன செய்யறேன்னு சொன்னேன்?"),
+                       ({"want": "CHAT"}, "What did I promise recently?"),  # taken for small talk
+                       ({"want": "FIND", "who": "Bala"}, "நான் என்ன செய்யறேன்னு சொன்னேன்?")):  # the form missed it
+        stub.plans = [plan]
+        await a.post("/april/ask", {"text": text})
+        seen = json.dumps(stub.chats[-1])
+        assert "scanned photos" in seen and "privately promised" not in seen, plan
+        assert ("Go through each of those notes" in seen) == plan.get("my_promise", False)
+
+
+async def test_a_message_to_pass_on_is_not_mistaken_for_a_promise(family, stub):
+    _, (a, b) = await family("Asha", "Bala")
+    stub.plans = [{"want": "MESSAGE", "who": "Bala", "text": "I will call you tonight", "my_promise": True}]
+    r = await a.post("/april/ask", {"text": "Tell Bala I will call tonight"})
+    assert r["proposal"]["action"] == "SEND_MESSAGE"
+
+
+async def test_the_word_used_tells_two_grandmothers_apart(signup):
+    from types import SimpleNamespace
+
+    from elora import db
+    from elora.april import tools
+    kamala, ammini = [SimpleNamespace(user_id=uuid.UUID((await signup(n)).id)) for n in ("Kamala", "Ammini")]
+    for p, lang in ((kamala, "ta-IN"), (ammini, "ml-IN")):
+        await sql("update user_profiles set communication_language=:l where user_id=:u", l=lang, u=p.user_id)
+    both = [kamala, ammini]
+    async with db.session() as s:
+        for text, who in (("What did I tell Paatti?", [kamala]), ("Paattikku enna sonnen?", [kamala]), ("பாட்டிக்கு என்ன சொன்னேன்?", [kamala]),
+                          ("How is Ammamma?", [ammini]), ("How is my grandmother?", both), ("Paatti or Ammamma?", both)):
+            assert await tools.called(SimpleNamespace(db=s), text, both) == who, text
+
+
 async def test_how_to_tell_someone_gets_help_even_if_the_app_does_not_know_them(family, stub):
     _, (a, b) = await family("Asha", "Bala")
     for plan in ({"want": "ADVICE", "who": "Farah"}, {"want": "REHEARSE", "who": "Farah"}):
