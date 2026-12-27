@@ -4,7 +4,8 @@
 <p align="center"><b>Closer hearts. Timeless bonds.</b><br>A private place for one family, across homes, cities and languages. Built for "Call Family More".</p>
 <p align="center"><a href="https://elora.jerrycomputers.com/welcome"><b>Try the demo</b></a> · <a href="https://github.com/Stevin2006/elora/releases/download/android/elora.apk"><b>Download for Android</b></a></p>
 <p align="center">No account needed: open the link and press <b>Try the demo</b>. You get your own copy of an invented family for a day.</p>
-<p align="center"><a href="#the-problem">Problem</a> · <a href="#a-walk-through-elora">Walk through</a> · <a href="#get-the-app">Get the app</a> · <a href="#start-it-yourself">Start</a> · <a href="#april-and-sarvam-ai">April and Sarvam</a> · <a href="#privacy-and-consent">Privacy</a> · <a href="#how-its-built">Architecture</a> · <a href="#testing">Testing</a> · <a href="docs/HACKATHON_DEMO.md">Demo and pitch</a> · <a href="docs/KNOWN_LIMITATIONS.md">Limits</a></p>
+<p align="center"><b>Works in 10 Indian languages and English:</b><br>தமிழ் · हिन्दी · മലയാളം · తెలుగు · ಕನ್ನಡ · বাংলা · मराठी · ગુજરાતી · ਪੰਜਾਬੀ · ଓଡ଼ିଆ · English</p>
+<p align="center"><a href="#the-problem">Problem</a> · <a href="#a-walk-through-elora">Walk through</a> · <a href="#languages">Languages</a> · <a href="#get-the-app">Get the app</a> · <a href="#start-it-yourself">Start</a> · <a href="#april-and-sarvam-ai">April and Sarvam</a> · <a href="#privacy-and-consent">Privacy</a> · <a href="#how-its-built">Architecture</a> · <a href="#testing">Testing</a> · <a href="docs/HACKATHON_DEMO.md">Demo and pitch</a> · <a href="docs/KNOWN_LIMITATIONS.md">Limits</a></p>
 
 ## The problem
 
@@ -84,6 +85,32 @@ Record a grandparent, write it down, or photograph the page: a recipe card, a le
 | Search and alerts | Invitations into an exact place in the tree | Rehearsals, check-ins and shared talks | Saved stories |
 
 [docs/WORKFLOW_TEST_REPORT.md](docs/WORKFLOW_TEST_REPORT.md) says how each was tested and what isn't finished.
+
+## Languages
+
+**Elora works in 10 Indian languages and English.** Each person chooses their own, so a grandmother can write in Tamil and her grandson can read it in Hindi.
+
+| Language | Write to April | Talk with April and hear her | Chats translated, voice messages too | Rehearse a hard talk | Menus, family words and stories |
+|---|:-:|:-:|:-:|:-:|:-:|
+| **Tamil** · தமிழ் | Yes | Yes | Yes | Yes | Yes |
+| **Hindi** · हिन्दी | Yes | Yes | Yes | Yes | Yes |
+| **Malayalam** · മലയാളം | Yes | Yes | Yes | Yes | Yes |
+| **Telugu** · తెలుగు | Yes | Yes | Yes | Yes | – |
+| **Kannada** · ಕನ್ನಡ | Yes | Yes | Yes | Yes | – |
+| **Bengali** · বাংলা | Yes | Yes | Yes | Yes | – |
+| **Marathi** · मराठी | Yes | Yes | Yes | Yes | – |
+| **Gujarati** · ગુજરાતી | Yes | Yes | Yes | Yes | – |
+| **Punjabi** · ਪੰਜਾਬੀ | Yes | Yes | Yes | Yes | – |
+| **Odia** · ଓଡ଼ିଆ | Yes | Yes | Yes | Yes | – |
+| **English** | Yes | Yes | Yes | Yes | Yes |
+
+- **Two choices per person.** One language for the menus, another for April and chats. Someone can keep English menus and still talk with April in Telugu.
+- **Tamil typed in English letters works too**, such as "Paatti enna sonnanga?" Chats written this way are translated, and April understands questions.
+- **Spoken, not bookish.** April is told to write the way people talk at home, and has a voice for each language.
+- **Family words stay.** The tree shows அத்தை beside "paternal aunt", and does the same in Malayalam and Hindi.
+- **Only with the writer's permission.** Chats are translated once their author allows it, and the original stays one press away.
+
+Set yours under **Settings**, or when you sign up. Tamil has been tested most. Which checks were done in which language is in the [workflow report](docs/WORKFLOW_TEST_REPORT.md).
 
 ## Get the app
 
@@ -166,8 +193,6 @@ The installable file appears in `apps/mobile/apk`. The phone must be on the same
 | Document AI | `/doc-ai/v1/job/parse` | Reads photographed recipe cards, letters and diaries into stories the family can search and translate |
 | Prism (Decisions API) | `sarvam-prism` | Before April says a chat went badly, Prism gives the odds that it didn't. She speaks up only if both agree, so there are fewer false alarms |
 | Voice cloning | `/voices/clone` with a sample | Translated voice messages in the sender's own voice, if they allow it. No voice is saved |
-
-**Languages.** April, chat translation and her voices work in ten Indian languages and English: Hindi, Tamil, Malayalam, Telugu, Kannada, Bengali, Marathi, Gujarati, Punjabi and Odia. Menus are in English, Tamil, Malayalam and Hindi.
 
 All of it goes through one file, [`provider.py`](services/api/elora/april/provider.py).
 
