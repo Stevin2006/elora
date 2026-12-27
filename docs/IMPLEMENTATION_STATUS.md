@@ -31,7 +31,7 @@ This isn't a load test.
 ## Finished
 
 - Accounts, sessions, onboarding, profiles, data export, account deletion
-- Several families, invitations, tree, kinship in four languages, discovery across families
+- Several families, invitations, asking a relative from one family to join another, tree, kinship in four languages, discovery across families
 - Posts, comments, reactions, polls, events, reminders, notifications, search
 - Chats with live updates, receipts and offline resend
 - Chats translated into each reader's language, voice messages included, with the author's permission: automatically, or one message at a time. Each chat has its own switches for messages and voice messages

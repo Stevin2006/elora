@@ -25,6 +25,7 @@ from .routers import (
     conversations,
     events,
     families,
+    family_requests,
     friends,
     media,
     mediation,
@@ -122,7 +123,7 @@ async def metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
-for r in (auth, users, families, relationships, posts, media, conversations, calls, consents, memories, stories,
+for r in (auth, users, family_requests, families, relationships, posts, media, conversations, calls, consents, memories, stories,
           voice_profiles, rehearsal_voice, simulations, mediation, april, friends, events, notifications,
           search):
     app.include_router(r.router, prefix="/api/v1")

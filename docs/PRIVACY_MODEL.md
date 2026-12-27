@@ -9,6 +9,7 @@ This was designed with India's Digital Personal Data Protection Act in mind. It 
 | Relatives outside your families can find you | Off |
 | People who aren't relatives can find you, by your exact username | On. Under 18 it's off and can't be switched on |
 | Someone may call or write to you from outside your families | Only after one asks to be friends and the other accepts |
+| Being added to another family by a relative who already shares one with you | Only after you accept. Until then neither side sees anything new, and a refusal isn't announced |
 | April may use your posts | On |
 | April may read your messages in a chat | Off, per chat |
 | Sarvam may translate what you write and say in chats | Off |

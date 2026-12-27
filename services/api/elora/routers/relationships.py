@@ -1,19 +1,21 @@
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Query
 from pydantic import Field
 from sqlalchemy import func, select
 
-from ..authz import are_friends, can_contact, profile_visible, require_family
+from ..authz import are_friends, can_contact, person_visible, profile_visible, request_open, require_family
 from ..deps import DB, Me
-from ..errors import ApiError, forbidden, invalid, not_found
+from ..errors import ApiError, conflict, forbidden, invalid, not_found
 from ..graph import viewer_graph
-from ..infra import audit, enqueue, rate_limit
+from ..infra import audit, enqueue, publish, rate_limit
 from ..kinship.engine import Edge, FamilyGraph, Node
 from ..kinship.labels import english, explain, native
-from ..models import FamilyMembership, Person, RelationshipClaim, UserProfile
+from ..models import FamilyMembership, FamilyNetwork, FamilyRequest, Person, RelationshipClaim, UserProfile
+from ..notify import notify
+from ..security import now
 from ..views import (
     FriendState,
     KinLookup,
@@ -79,6 +81,10 @@ class AddRelative(Model):
     is_private: bool = False
 
 
+class Added(PersonCard):
+    asked: bool = Field(False, description="They're in another family of mine, so they were asked to join this one first")
+
+
 class EdgeView(Model):
     id: uuid.UUID
     from_person_id: uuid.UUID
@@ -132,6 +138,7 @@ class Profile(Discovery):
     mutual_friends: list[UserCard] = []
 
 
+ASK_AGAIN = timedelta(days=30)
 STEP_WORD = {"U": "parent", "D": "child", "S": "sibling", "P": "spouse"}
 
 
@@ -272,25 +279,79 @@ async def _family_graph(db: DB, family_id: uuid.UUID) -> tuple[FamilyGraph, Fami
         if c.visibility == "NETWORK" and c.verification_status != "DISPUTED"])
 
 
-async def _link(db: DB, me: Me, family_id: uuid.UUID, e: Edge, **kw) -> None:
+async def _link(db: DB, by: uuid.UUID, family_id: uuid.UUID, e: Edge, **kw) -> None:
     claim = RelationshipClaim(id=uuid.uuid4(), family_network_id=family_id, from_person_id=e.source, to_person_id=e.target,
-                              type=e.type, created_by=me.id, **kw)
+                              type=e.type, created_by=by, **kw)
     db.add(claim)
     await enqueue(db, "graph.sync", {"kind": "edge", "id": claim.id})
-    audit(db, me.id, "relationship.add", "relationship", claim.id, type=e.type)
+    audit(db, by, "relationship.add", "relationship", claim.id, type=e.type)
 
 
-@router.post("", response_model=PersonCard, status_code=201)
+def direct_edge(anchor: uuid.UUID, relation: str, person: uuid.UUID) -> Edge:
+    etype, anchor_first = DIRECT[relation]
+    return Edge(anchor, person, etype) if anchor_first else Edge(person, anchor, etype)
+
+
+async def lock_family(db: DB, family_id: uuid.UUID) -> None:
+    """Serialise additions per family so two people can't create a contradiction at the same moment."""
+    await db.execute(select(func.pg_advisory_xact_lock(family_id.int & 0x7FFFFFFFFFFFFFFF)))
+
+
+async def record(db: DB, by: uuid.UUID, family_id: uuid.UUID, graph: FamilyGraph, known: FamilyGraph, new: Edge, *,
+                 private: bool, child_added: bool, **kw) -> None:
+    """Stores a checked link and those that follow from it."""
+    await _link(db, by, family_id, new, visibility="PRIVATE" if private else "NETWORK", **kw)
+    if private:  # what follows from a private link would give it away
+        return
+    graph.add(new)
+    known.add(new)
+    for e in known.follows(new, child_added=child_added):
+        if not graph.linked(e.source, e.target) and not graph.problems_with(e):
+            graph.add(e)
+            await _link(db, by, family_id, e, provenance="WORKED_OUT")
+
+
+async def _ask_to_join(db: DB, me: Me, family_id: uuid.UUID, person: Person, anchor: uuid.UUID, relation: str,
+                       private: bool) -> None:
+    """Joining opens a family's posts and chat to them, and theirs to it, so they decide."""
+    old = await db.scalar(select(FamilyRequest).where(FamilyRequest.family_network_id == family_id,
+                                                      FamilyRequest.user_id == person.user_id).with_for_update())
+    if old and await db.scalar(select(FamilyRequest.id).where(FamilyRequest.id == old.id, request_open())):
+        raise conflict("They've already been asked to join this family", "already_asked")
+    if old and old.status == "DECLINED" and old.responded_at > now() - ASK_AGAIN:
+        raise conflict("They've already been asked. You can ask again after a month.", "asked_recently")
+    await rate_limit(f"family-ask:{me.id}", 30, 86_400)
+    if old:
+        await db.delete(old)
+        await db.flush()
+    r = FamilyRequest(id=uuid.uuid4(), family_network_id=family_id, requester_id=me.id, user_id=person.user_id,
+                      anchor_person_id=anchor, relation=relation, is_private=private)
+    db.add(r)
+    name = await db.scalar(select(UserProfile.display_name).where(UserProfile.user_id == me.id))
+    family = await db.scalar(select(FamilyNetwork.name).where(FamilyNetwork.id == family_id))
+    await notify(db, person.user_id, "FAMILY", f"{name} asks you to join {family}", link="/families",
+                 dedupe=f"family-ask:{r.id}")
+    audit(db, me.id, "family.ask", "user", person.user_id, family=family_id)
+    await db.commit()
+    await publish([me.id, person.user_id], "family.changed", {"family_id": family_id})
+
+
+@router.post("", response_model=Added, status_code=201)
 async def add_relative(body: AddRelative, me: Me, db: DB):
+    """Adds someone new, links two people in this family, or asks a relative from another of my families to join."""
     await require_family(db, me.id, body.family_id)
     if (body.person_id is None) == (body.new_person is None):
         raise invalid("Choose someone already in the family or add a new person")
-    # Serialise additions per family so two people can't create a contradiction at the same moment.
-    await db.execute(select(func.pg_advisory_xact_lock(body.family_id.int & 0x7FFFFFFFFFFFFFFF)))
+    await lock_family(db, body.family_id)
     graph, known = await _family_graph(db, body.family_id)
     anchor, relation = body.anchor_person_id, body.relation
-    if anchor not in graph.nodes or (body.person_id and body.person_id not in graph.nodes):
+    outsider = None
+    if body.person_id and body.person_id not in graph.nodes:
+        outsider = await db.scalar(select(Person).where(Person.id == body.person_id, person_visible(me.id)))
+    if anchor not in graph.nodes or (body.person_id and body.person_id not in graph.nodes and not outsider):
         raise not_found("Relative")
+    if outsider and not outsider.user_id:
+        raise invalid("They aren't in this family and have no account to ask. Add them as someone new.", "no_account")
     if relation in THROUGH:
         needed, relation = THROUGH[relation]
         via = body.via_person_id
@@ -312,24 +373,22 @@ async def add_relative(body: AddRelative, me: Me, db: DB):
         graph.nodes[person.id] = known.nodes[person.id] = Node(person.id, person.display_name, person.gender, person.birth_date)
         await enqueue(db, "graph.sync", {"kind": "person", "id": person.id})
     else:
-        person = await db.get(Person, body.person_id)
-    etype, anchor_first = DIRECT[relation]
-    a, b = (anchor, person.id) if anchor_first else (person.id, anchor)
-    if problems := graph.problems_with(Edge(a, b, etype)):
+        person = outsider or await db.get(Person, body.person_id)
+        if outsider:
+            graph.nodes[person.id] = Node(person.id, person.display_name, person.gender, person.birth_date)
+    new = direct_edge(anchor, relation, person.id)
+    if problems := graph.problems_with(new):
         raise ApiError(409, "contradiction", PROBLEMS[problems[0]], {"problems": problems})
-    if graph.linked(a, b, etype):
+    if graph.linked(new.source, new.target, new.type):
         raise ApiError(409, "already_related", "That relationship is already recorded")
-    new = Edge(a, b, etype)
-    await _link(db, me, body.family_id, new, visibility="PRIVATE" if body.is_private else "NETWORK")
-    if not body.is_private:  # what follows from a private link would give it away
-        graph.add(new)
-        known.add(new)
-        for e in known.follows(new, child_added=relation == "CHILD"):
-            if not graph.linked(e.source, e.target) and not graph.problems_with(e):
-                graph.add(e)
-                await _link(db, me, body.family_id, e, provenance="WORKED_OUT")
-    await db.commit()
-    return (await person_cards(db, [person], await kin_lookup(db, me.id)))[person.id]
+    if outsider:
+        await _ask_to_join(db, me, body.family_id, person, anchor, relation, body.is_private)
+    else:
+        await record(db, me.id, body.family_id, graph, known, new, private=body.is_private,
+                     child_added=relation == "CHILD")
+        await db.commit()
+    card = (await person_cards(db, [person], await kin_lookup(db, me.id)))[person.id]
+    return Added(**card.model_dump(), asked=bool(outsider))
 
 
 async def _claim(db: DB, me: Me, claim_id: uuid.UUID) -> tuple[RelationshipClaim, FamilyMembership]:

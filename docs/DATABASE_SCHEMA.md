@@ -93,6 +93,8 @@ scripts/dev.sh alembic -c database/alembic.ini upgrade head
 
 **family_networks**: `id` (key), `name`, `description`, `created_by` → users, `chat_history_policy`, `created_at`
 
+**family_requests**: `id` (key), `family_network_id` → family_networks, `requester_id` → users, `user_id` → users, `anchor_person_id` → persons, `relation`, `is_private`, `status`, `created_at`, `responded_at`
+
 **friendships**: `id` (key), `requester_id` → users, `addressee_id` → users, `status`, `created_at`, `responded_at`
 
 **media_assets**: `id` (key), `owner_id` → users, `object_key`, `thumb_key`, `kind`, `content_type`, `file_name`, `size_bytes`, `width`, `height`, `duration_ms`, `description`, `status`, `created_at`

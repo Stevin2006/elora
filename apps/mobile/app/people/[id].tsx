@@ -4,6 +4,7 @@ import { useLocalSearchParams } from "expo-router";
 import { Ban, Ellipsis, Flag, UserMinus, UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
+import { FamilyRequests } from "@/components/family-requests";
 import { FriendStep, MutualFriends, useFriendAct } from "@/components/friends";
 import { Path, PersonActions, ReportSheet } from "@/components/parts";
 import { PostCard } from "@/components/post";
@@ -19,6 +20,7 @@ export default function Person() {
     {!!x.bio && <T>{x.bio}</T>}
     {x.can_contact && <PersonActions person={p} />}
     {other && <FriendStep profile={x} />}
+    {other && <FamilyRequests user={user!} />}
     {relationships.length > 0 && <Card><H size={19}>How you're related</H>{relationships.map((r) => <Path key={r.path.map((s) => s.person.id).join()} r={r} />)}</Card>}
     <MutualFriends people={x.mutual_friends} />
     {other && near && <Card style={{ gap: 0 }}><Toggle label="Suggest when to reach out" hint="April may remind you about birthdays, promises and long gaps." value={prefs.nudges} onChange={(nudges) => pref.mutate({ ...prefs, nudges })} /><Toggle label="Show a briefing before calls" value={prefs.briefings} onChange={(briefings) => pref.mutate({ ...prefs, briefings })} /></Card>}

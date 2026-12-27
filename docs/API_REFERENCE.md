@@ -83,6 +83,10 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 
 | Method | Path | What it does | Body | Returns |
 |---|---|---|---|---|
+| `GET` | `/api/v1/families/requests` | List Requests |  | `FamilyRequestsView` |
+| `POST` | `/api/v1/families/requests/{request_id}/accept` | Accept |  | `Ok` |
+| `POST` | `/api/v1/families/requests/{request_id}/decline` | They aren't told. |  | `Ok` |
+| `DELETE` | `/api/v1/families/requests/{request_id}` | Take Back |  | `Ok` |
 | `GET` | `/api/v1/families` | List Families |  | list of `FamilyView` |
 | `POST` | `/api/v1/families` | Create | `FamilyIn` | `FamilyView` |
 | `GET` | `/api/v1/families/{family_id}` | Get Family |  | `FamilyView` |
@@ -213,7 +217,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `GET` | `/api/v1/relationships/tree` | The graph of everyone in my networks, or one of them, with generations relative to me. |  | `TreeView` |
 | `GET` | `/api/v1/relationships/search` | Relatives by name, including people outside my networks who opted in *and* have an authorised path to me. |  | list of `Discovery` |
 | `GET` | `/api/v1/relationships/with/{person_id}` | One person's page: how we're related, whether we're friends, and which friends we share. |  | `Profile` |
-| `POST` | `/api/v1/relationships` | Add Relative | `AddRelative` | `PersonCard` |
+| `POST` | `/api/v1/relationships` | Adds someone new, links two people in this family, or asks a relative from another of my families to join. | `AddRelative` | `Added` |
 | `POST` | `/api/v1/relationships/{claim_id}/verify` | Only the two people described may confirm or dispute it; an admin may act for profiles without an account. |  | `Ok` |
 | `DELETE` | `/api/v1/relationships/{claim_id}` | Remove |  | `Ok` |
 

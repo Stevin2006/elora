@@ -50,7 +50,7 @@ export function startLive(qc: QueryClient, me: string, navigate: (to: string) =>
           break;
         case "feed.changed": refresh(["feed"]); break;
         case "post.changed": refresh(["feed"], ["post", e.data.post_id], ["comments", e.data.post_id]); break;
-        case "family.changed": refresh(["families"], ["tree"], ["family"], ["conversations"]); break;
+        case "family.changed": refresh(["families"], ["tree"], ["family"], ["conversations"], ["person"]); break;
         case "media.ready": refresh(["feed"], ["messages"], ["stories"], ["story"]); break;
         case "story.ready": refresh(["stories"], ["story", e.data.story_id]); break;
         case "mediation.changed": refresh(["mediation"]); break;

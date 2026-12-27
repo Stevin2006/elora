@@ -1,4 +1,4 @@
-import type { Discovery } from "@elora/shared-types";
+import type { Discovery, FamilyRequest, JoinSuggestion } from "@elora/shared-types";
 
 /** Sizes for the small tree that shows how two people connect. `top` is where each photo's middle sits. */
 export const LINK = { w: 96, min: 62, h: 116, top: 40, face: 46 };
@@ -33,3 +33,11 @@ export function mutualNames(names: readonly string[]): string {
   if (rest) return `${few.join(", ")} and ${rest} others`;
   return few.length > 1 ? `${few.slice(0, -1).join(", ")} and ${few.at(-1)}` : few[0] ?? "";
 }
+
+/** What someone is asked, in one sentence, such as "Kumar asks you to join Our family as Kumar's wife." */
+export const askedToJoin = (r: FamilyRequest) =>
+  `${r.person.name} asks you to join ${r.family_name}${r.relation ? ` as ${r.anchor_name}'s ${r.relation}` : ""}.`;
+export const joiningMeans = (n: number) =>
+  `${n} ${n === 1 ? "person is" : "people are"} in it. If you accept, you see its posts, stories and chat, and its members can message and call you.`;
+export const notInYet = (s: JoinSuggestion) =>
+  `${s.person.name} is your ${s.person.relationship?.label ?? "husband or wife"}, but isn't in ${s.family_name}.`;

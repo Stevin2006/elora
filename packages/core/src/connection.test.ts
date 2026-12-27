@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { connection, LINK, mutualNames, mutuals, standing } from "./connection";
+import { askedToJoin, connection, joiningMeans, LINK, mutualNames, mutuals, standing } from "./connection";
 const path = (...steps: string[]) => [{ step: null }, ...steps.map((step) => ({ step }))];
 describe("connection", () => {
   it("puts parents above, children below and siblings and couples level", () => {
@@ -28,4 +28,11 @@ it("describes someone in a list", () => {
 it("counts and names mutual friends", () => {
   expect([0, 1, 2].map(mutuals)).toEqual(["", "1 mutual friend", "2 mutual friends"]);
   expect([[], ["Asha Rao"], ["Asha", "Bala"], ["A", "B", "C"], ["A", "B", "C", "D"]].map(mutualNames)).toEqual(["", "Asha", "Asha and Bala", "A, B and C", "A, B and 2 others"]);
+});
+
+it("a request to join a family says who asks, which family and as whom", () => {
+  const r = { person: { name: "Kumar" }, family_name: "Our family", anchor_name: "Kumar", relation: "wife" } as Parameters<typeof askedToJoin>[0];
+  expect(askedToJoin(r)).toBe("Kumar asks you to join Our family as Kumar's wife.");
+  expect(askedToJoin({ ...r, relation: null })).toBe("Kumar asks you to join Our family.");
+  expect(joiningMeans(1)).toMatch(/^1 person is in it/);
 });

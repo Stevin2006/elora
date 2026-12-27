@@ -16,6 +16,7 @@ from .models import (
     ConversationMember,
     FamilyEvent,
     FamilyMembership,
+    FamilyRequest,
     Friendship,
     Message,
     Person,
@@ -151,6 +152,16 @@ def profile_visible(user_id: uuid.UUID) -> ColumnElement[bool]:
                                FamilyMembership.status == "ACTIVE",
                                FamilyMembership.family_network_id.in_(family_ids(user_id)))))),
         not_blocked(user_id, Person.user_id))
+
+
+def request_open() -> ColumnElement[bool]:
+    """A request to join a family that still waits, and that both sides are still in a position to go through with."""
+    host, anchor = aliased(FamilyMembership), aliased(FamilyMembership)
+    return and_(FamilyRequest.status == "PENDING", not_blocked(FamilyRequest.requester_id, FamilyRequest.user_id),
+                exists().where(host.family_network_id == FamilyRequest.family_network_id, host.status == "ACTIVE",
+                               host.user_id == FamilyRequest.requester_id),
+                exists().where(anchor.family_network_id == FamilyRequest.family_network_id, anchor.status == "ACTIVE",
+                               anchor.person_id == FamilyRequest.anchor_person_id))
 
 
 def person_visible(user_id: uuid.UUID) -> ColumnElement[bool]:

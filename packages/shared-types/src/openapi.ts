@@ -1169,6 +1169,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/families/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Requests */
+        get: operations["list_requests_api_v1_families_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/families/requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take Back */
+        delete: operations["take_back_api_v1_families_requests__request_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/families/requests/{request_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept */
+        post: operations["accept_api_v1_families_requests__request_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/families/requests/{request_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline
+         * @description They aren't told.
+         */
+        post: operations["decline_api_v1_families_requests__request_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/feed": {
         parameters: {
             query?: never;
@@ -1980,7 +2051,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add Relative */
+        /**
+         * Add Relative
+         * @description Adds someone new, links two people in this family, or asks a relative from another of my families to join.
+         */
         post: operations["add_relative_api_v1_relationships_post"];
         delete?: never;
         options?: never;
@@ -2618,6 +2692,41 @@ export interface components {
              * Format: uuid
              */
             media_id: string;
+        };
+        /** Added */
+        Added: {
+            /**
+             * Asked
+             * @description They're in another family of mine, so they were asked to join this one first
+             * @default false
+             */
+            asked: boolean;
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /** Birth Date */
+            birth_date?: string | null;
+            /**
+             * Claimed
+             * @default false
+             */
+            claimed: boolean;
+            /** Gender */
+            gender: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Is Deceased
+             * @default false
+             */
+            is_deceased: boolean;
+            /** Name */
+            name: string;
+            relationship?: components["schemas"]["Kin"] | null;
+            /** User Id */
+            user_id: string | null;
         };
         /** AddRelative */
         AddRelative: {
@@ -3378,6 +3487,39 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** FamilyRequestsView */
+        FamilyRequestsView: {
+            /** Incoming */
+            incoming: components["schemas"]["FamilyRequestView"][];
+            /** Outgoing */
+            outgoing: components["schemas"]["FamilyRequestView"][];
+            /** Suggested */
+            suggested: components["schemas"]["JoinSuggestion"][];
+        };
+        /** FamilyRequestView */
+        FamilyRequestView: {
+            /** Anchor Is Requester */
+            anchor_is_requester: boolean;
+            /** Anchor Name */
+            anchor_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Family Name */
+            family_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Member Count */
+            member_count: number;
+            person: components["schemas"]["UserCard"];
+            /** Relation */
+            relation: string | null;
+        };
         /** FamilyView */
         FamilyView: {
             /** Chat History Policy */
@@ -3588,6 +3730,20 @@ export interface components {
             token: string;
             /** Url */
             url: string;
+        };
+        /**
+         * JoinSuggestion
+         * @description My husband or wife in one family, who isn't in another of mine.
+         */
+        JoinSuggestion: {
+            /**
+             * Family Id
+             * Format: uuid
+             */
+            family_id: string;
+            /** Family Name */
+            family_name: string;
+            person: components["schemas"]["UserCard"];
         };
         /** Kin */
         Kin: {
@@ -7440,6 +7596,119 @@ export interface operations {
             };
         };
     };
+    list_requests_api_v1_families_requests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyRequestsView"];
+                };
+            };
+        };
+    };
+    take_back_api_v1_families_requests__request_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_api_v1_families_requests__request_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_api_v1_families_requests__request_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     feed_api_v1_feed_get: {
         parameters: {
             query?: {
@@ -9194,7 +9463,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonCard"];
+                    "application/json": components["schemas"]["Added"];
                 };
             };
             /** @description Validation Error */
