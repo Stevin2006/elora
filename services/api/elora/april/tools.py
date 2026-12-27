@@ -337,6 +337,13 @@ KIN_WORDS = {
 }
 
 
+# Which language a word for a relative comes from, when several relatives fit it. Tamil and Malayalam script speak for themselves.
+WORD_LANGUAGE = {"ta-IN": {"appa", "paati", "thatha", "athai", "chithi", "chithappa", "periyappa", "akka", "thangai", "anna", "thambi"},
+                 "ml-IN": {"achan", "ammamma", "ammachi", "muthassi", "appooppan", "muthachan", "chechi", "chettan"},
+                 "hi-IN": {"dadi", "nani", "dada", "nana", "chacha", "mausi", "bua", "didi", "bhai"}}
+SCRIPTS = (("ta-IN", "\u0b80", "\u0bff"), ("ml-IN", "\u0d00", "\u0d7f"), ("hi-IN", "\u0900", "\u097f"))
+
+
 def _sound(word: str) -> str:
     """Paatti, paati and patti are one word: spellings in English letters differ mostly in doubled letters."""
     return re.sub(r"([a-z])\1+", r"\1", word)
@@ -364,3 +371,20 @@ def mentioned(kin: KinLookup, text: str, friends: list[Person] = ()) -> list[Per
         elif kins and (rel := kin.person(p.id)) and any(_is_kin(rel.label, k) for k in kins):
             by_kin.append(p)
     return out or by_kin
+
+
+async def called(c: Ctx, text: str, people: list[Person]) -> list[Person]:
+    """With a Tamil and a Malayali grandmother, "Paatti" is the first and "Ammamma" the second. The language each relative
+    uses decides; if it doesn't settle anything, everybody who fits is kept."""
+    if len(people) < 2:
+        return people
+    words = [w for x in text.casefold().split() if (w := _sound(x.strip("?.,!'’\"")))]
+    known = {_sound(w) for alts in KIN_WORDS.values() for w in alts}
+    # Endings are written onto the word: பாட்டிக்கு and Paattikku are both "to Paatti".
+    langs = {lang for lang, alts in WORD_LANGUAGE.items() if any(w.startswith(_sound(a)) for w in words for a in alts)}
+    langs |= {lang for w in words for lang, a, b in SCRIPTS if a <= w[0] <= b and any(w.startswith(k) for k in known)}
+    if len(langs) != 1:
+        return people
+    theirs = set(await c.db.scalars(select(UserProfile.user_id).where(
+        UserProfile.user_id.in_([p.user_id for p in people if p.user_id]), UserProfile.communication_language == langs.pop())))
+    return [p for p in people if p.user_id in theirs] or people

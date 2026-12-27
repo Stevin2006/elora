@@ -51,7 +51,7 @@ This isn't a load test.
 | Sarvam in tests | Local copy of its documented responses |
 | Sign-in codes | Printed in the API log in development; email needs SMTP, which hasn't been tried |
 | Phone number codes (SMS) | Not built |
-| Push notifications | Server and app are ready; need a Firebase project (`scripts/set-up-push.sh`); never tried on a phone |
+| Push notifications | On for the family server: a message and a call reached one real phone with the app closed (26 December 2026). Any other server needs its own Firebase project (`scripts/set-up-push.sh`) |
 | Video call recording | Not built; audio only |
 
 Security and privacy limits are in `SECURITY_MODEL.md` and `PRIVACY_MODEL.md`. Decisions are in `ARCHITECTURE_DECISIONS.md`.
@@ -71,7 +71,7 @@ Security and privacy limits are in `SECURITY_MODEL.md` and `PRIVACY_MODEL.md`. D
 |---|---|
 | April's writing, voice, transcription | `SARVAM_API_KEY` (paid) |
 | Email codes | An SMTP account |
-| Android push | Firebase project |
+| Android push | Firebase project (the family server has one) |
 | Production | Server, domain, certificate |
 
 ## Next
@@ -80,5 +80,5 @@ Security and privacy limits are in `SECURITY_MODEL.md` and `PRIVACY_MODEL.md`. D
 2. Native-speaker review of Tamil, Malayalam and Hindi, and translate settings and error messages.
 3. Try translation, long transcripts and a shared talk with the real service.
 4. Switch on "Try the demo" on the public server (`FAMILY_SERVER.md`).
-5. Android ringing when the app is closed (needs Firebase).
+5. A call that keeps ringing and fills the screen when the app is closed; now it is one notification.
 6. Legal review before any real family uses it.

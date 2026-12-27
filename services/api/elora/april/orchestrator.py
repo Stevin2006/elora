@@ -45,10 +45,10 @@ async def prepare(db: AsyncSession, user_id: uuid.UUID, question: str, *, conver
     kin = await ctx.kin()
     group = conversation_id is not None
     friends = [] if group else await ctx.friends()
-    named = people = tools.mentioned(kin, question, friends)
+    named = people = await tools.called(ctx, question, tools.mentioned(kin, question, friends))
     look_for = ""
     if not group:
-        if provider.enabled() and (p := await _plan(kin, friends, turn, history or [])):
+        if provider.enabled() and (p := await _plan(ctx, kin, friends, turn, history or [])):
             look_for = p["look_for"][:200]
             if len(people) == 1:  # named outright, so there is nothing to work out
                 p["person"] = people[0]
@@ -90,12 +90,17 @@ async def prepare(db: AsyncSession, user_id: uuid.UUID, question: str, *, conver
             found += (await tools.run(ctx, "search_everything", **about)).items[:4]
     elif group:
         found += (await tools.run(ctx, "search_everything", **about)).items
+    elif turn.want == "PROMISED":  # her notes of promises first, then the person's own words, not what others said
+        whom = [p.id for p in (people if len(people) == 1 else named)]
+        found += (await tools.run(ctx, "get_unresolved_commitments", person_ids=whom)).items
+        found += (await tools.run(ctx, "search_everything", **about, author_ids=[user_id])).items[:6]
+        found += (await tools.run(ctx, "search_everything", **about)).items[:4]
     elif turn.route != "RELATIONSHIP_QUERY":
         names = {"POST_QUERY": ["search_family_posts"], "MEDIA_QUERY": ["search_family_posts"],
                  "STORY_QUERY": ["search_family_stories"], "MESSAGE_QUERY": ["search_authorized_messages"],
                  "CALL_MEMORY_QUERY": ["search_call_memories"]}.get(turn.route, ["search_everything"])
-        if turn.route == "CALL_MEMORY_QUERY":
-            found += (await tools.run(ctx, "get_unresolved_commitments", person_ids=[p.id for p in people])).items
+        if turn.route == "CALL_MEMORY_QUERY" or len(people) == 1:  # in any language, what is still open with someone may be the answer
+            found += (await tools.run(ctx, "get_unresolved_commitments", person_ids=[p.id for p in people])).items[:4]
         for n in names:
             # What a named person wrote comes first, but the answer may be in somebody else's words about them.
             theirs = (await tools.run(ctx, n, **about, author_ids=authors)).items[:6] if authors else []
@@ -117,7 +122,7 @@ async def prepare(db: AsyncSession, user_id: uuid.UUID, question: str, *, conver
 
 
 # ---------------------------------------------------------------- what they are after
-async def _plan(kin, friends: list, turn: Turn, history: list[dict]) -> dict | None:
+async def _plan(ctx: tools.Ctx, kin, friends: list, turn: Turn, history: list[dict]) -> dict | None:
     """Asks the quick model what is wanted, in any language. It only fills in a form: the code below decides what may
     be done with it, through the same permission-checked tools. Without an answer the old rules are used."""
     people = [p for p in kin.people.values() if p.id != kin.me and not p.is_deceased][:60] + friends
@@ -141,12 +146,15 @@ async def _plan(kin, friends: list, turn: Turn, history: list[dict]) -> dict | N
         if re.search(r"april|ஏப்ரல்|ഏപ്രിൽ|एप्रिल|अप्रैल", p["who"], re.I):  # said to her, not about someone
             p["who"] = ""
         n, named = p["person"], [x for x in tools.mentioned(kin, p["who"], friends) if x in people]
+        named = await tools.called(ctx, f"{turn.question} {p['who']}", named)
         person = people[n - 1] if 0 < n <= len(people) else None
         if named and person not in named:  # it miscounts: the word used decides, and two aunts are a question to ask
             person = named[0] if len(named) == 1 else None
         want = p["want"] if p["want"] in prompts.WANTS else "FIND"
-        if want == "CHAT" and (person or named):
-            want = "FIND"
+        if p.get("my_promise") is True and want in ("FIND", "CHAT", "CALENDAR"):
+            want = "PROMISED"
+        if want == "CHAT" and (person or named or turn.route in ("CALL_MEMORY_QUERY", "EVENT_QUERY", "POST_QUERY")):
+            want = "FIND"  # taken for small talk, she would look nothing up
         if want == "REHEARSE" and not person and not PRACTISE.search(turn.question):
             want = "ADVICE"  # "how do I tell her" about someone the app doesn't know: words help, a rehearsal can't
         return {**p, "person": person, "want": want}
@@ -268,6 +276,10 @@ MISSING = {"ADVICE": "They want help with something, so give it now: a definite 
                    "Never work out a relation yourself: if it says two people are not related by any name, say they are only "
                    "connected through others. For a long list give the "
                    "closest ones and how many there are in all; don't comment on ages or compare people.",
+           "PROMISED": "They probably ask what {name} promised or offered to do. In EVIDENCE the notes called COMMITMENT and FOLLOW_UP, and "
+                       "lines written by {name}, hold it. Go through each of those notes and name everything {name} promised or "
+                       "offered, shortly; an offer to help counts too. Leave out what somebody else did. Say it was made to a person only if EVIDENCE shows that. If they ask what somebody else "
+                       "promised, answer that instead, and say so if EVIDENCE doesn't show it.",
            "MESSAGE": "They want a message for someone, but no card could be made: it isn't clear for whom, or that person "
                       "isn't on Elora. Write the message for them to copy if you can, or ask who it is for.",
            "REMIND": "They want a reminder, but the time is missing or already past. Ask when, in a few words. Do not say it is set.",
@@ -286,7 +298,7 @@ def messages_for(turn: Turn, history: list[dict], extra: str = "") -> list[dict]
                    + (f"Say that it is for {due.astimezone(ZoneInfo(turn.tz)):%A %d %B, %I:%M %p}. " if due else "") + "Do not say it is done or sent, do not repeat its words, and "
                    "do not say you couldn't find anything.")
     elif turn.want in MISSING:
-        system += "\n" + MISSING[turn.want]
+        system += "\n" + MISSING[turn.want].replace("{name}", turn.name)
     if turn.about:
         system += "\n" + turn.about
     return [{"role": "system", "content": system + "\n\n" + evidence_block(turn)}, *history[-10:],

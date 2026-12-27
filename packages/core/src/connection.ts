@@ -1,22 +1,23 @@
 import type { Discovery } from "@elora/shared-types";
 
 /** Sizes for the small tree that shows how two people connect. `top` is where each photo's middle sits. */
-export const LINK = { w: 96, h: 116, top: 40, face: 46 };
+export const LINK = { w: 96, min: 62, h: 116, top: 40, face: 46 };
 type Step = { step?: string | null };
 const RISE: Record<string, number> = { parent: -1, child: 1 };
 
 /** Places a path of relatives like a family tree: parents a row up, children a row down, brothers, sisters and couples side by side. */
-export function connection(path: readonly Step[]) {
+export function connection(path: readonly Step[], room = Infinity) {
+  const w = Math.max(LINK.min, Math.min(LINK.w, Math.floor(room / path.length))); // narrower columns before it has to scroll
   let row = 0;
   const rows = path.map((s, i) => (i ? (row += RISE[s.step ?? ""] ?? 0) : 0)), first = Math.min(0, ...rows);
-  const at = rows.map((r, i) => ({ x: i * LINK.w + LINK.w / 2, y: (r - first) * LINK.h + LINK.top }));
+  const at = rows.map((r, i) => ({ x: i * w + w / 2, y: (r - first) * LINK.h + LINK.top }));
   const lines = path.slice(1).map(({ step }, i) => {
     const a = at[i]!, b = at[i + 1]!, roof = a.y - LINK.face / 2 - 12;
     const d = step === "parent" ? `M${a.x} ${a.y}V${b.y}H${b.x}` : step === "child" ? `M${a.x} ${a.y}H${b.x}V${b.y}`
       : step === "sibling" ? `M${a.x} ${a.y}V${roof}H${b.x}V${b.y}` : `M${a.x} ${a.y}H${b.x}`;
     return { d, couple: step === "spouse" ? { x: (a.x + b.x) / 2, y: a.y } : null };
   });
-  return { width: path.length * LINK.w, height: (Math.max(0, ...rows) - first + 1) * LINK.h, at, lines };
+  return { column: w, width: path.length * w, height: (Math.max(0, ...rows) - first + 1) * LINK.h, at, lines };
 }
 
 /** One line on who someone is to me, for lists of people. */
