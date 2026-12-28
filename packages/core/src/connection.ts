@@ -1,4 +1,4 @@
-import type { Discovery, FamilyRequest, JoinSuggestion } from "@elora/shared-types";
+import type { Discovery, FamilyRequest, JoinSuggestion, Kin, Tree } from "@elora/shared-types";
 
 /** Sizes for the small tree that shows how two people connect. `top` is where each photo's middle sits. */
 export const LINK = { w: 96, min: 62, h: 116, top: 40, face: 46 };
@@ -41,3 +41,14 @@ export const joiningMeans = (n: number) =>
   `${n} ${n === 1 ? "person is" : "people are"} in it. If you accept, you see its posts, stories and chat, and its members can message and call you.`;
 export const notInYet = (s: JoinSuggestion) =>
   `${s.person.name} is your ${s.person.relationship?.label ?? "husband or wife"}, but isn't in ${s.family_name}.`;
+
+/** What I call a relative. With English menus, the word from my own language stands beside the English one. */
+export const kinName = (k: Kin | null | undefined, menus: string, short = false) =>
+  !k ? "" : menus !== "en-IN" ? k.native_label ?? k.label : k.native_label && !short ? `${k.label} · ${k.native_label}` : k.label;
+
+/** The children of `id` who have no second parent in the tree: a new husband or wife may be theirs too. */
+export function childrenOfOne(tree: Tree | undefined, id: string): string[] {
+  const up = (tree?.edges ?? []).filter((e) => e.type === "PARENT_OF");
+  return up.filter((e) => e.from_person_id === id && up.filter((x) => x.to_person_id === e.to_person_id).length === 1).map((e) => tree!.nodes.find((n) => n.id === e.to_person_id)?.name ?? "").filter(Boolean);
+}
+export const alsoParentOf = (names: readonly string[]) => `Also the parent of ${mutualNames(names)}`;

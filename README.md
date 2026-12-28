@@ -30,7 +30,7 @@ Your relatives hang on a garland, and April suggests one to call today, with the
 
 <details><summary><b>2. See how everyone is related</b></summary><br>
 
-The tree covers several families at once and follows marriages, adoption and step-relations. "Paternal aunt by marriage" is worked out by an algorithm, never guessed by a language model, and shown in English, Tamil, Malayalam or Hindi.
+The tree covers several families at once and follows marriages, adoption and step-relations. "Your maternal grandmother's sister's son's wife" is an aunt, மாமி in Tamil. That is worked out by an algorithm, never guessed by a language model, and shown in English, Tamil, Malayalam or Hindi.
 
 <img src="docs/screenshots/tree.webp" alt="Three generations of the Iyer and Menon families" width="820">
 

@@ -6,14 +6,14 @@ test("the rail opens every place, and each section and view has its own address"
   const ctx = await signedIn(browser, "ananya", wide), page = await ctx.newPage(), errors = problems(page);
   await page.goto("/");
   const rail = page.getByRole("navigation", { name: "Main" }), parts = page.getByRole("navigation", { name: "Sections" }), views = page.getByRole("navigation", { name: "Show" });
-  const all: [RegExp, string[]][] = [[/^April$/, ["Remembered", "Reminders"]], [/^Family$/, ["People", "Calendar", "Families", "Find a relation"]], [/^Memories$/, ["Timeline", "Echo", "Saved"]], [/^Chats/, []], [/^Home$/, []]];
+  const all: [RegExp, string[]][] = [[/^April$/, ["Remembered", "Reminders"]], [/^Family$/, ["People", "Calendar", "Families", "Invitations", "Find a relation"]], [/^Memories$/, ["Timeline", "Echo", "Saved"]], [/^Chats/, []], [/^Home$/, []]];
   for (const [place, subs] of all) {
     const link = rail.getByRole("link", { name: place });
     await link.click(); await expect(link).toHaveAttribute("aria-current", "page");
     for (const s of subs) { const l = parts.getByRole("link", { name: s, exact: true }); await l.click(); await expect(l).toHaveAttribute("aria-current", "page"); await expect(link).toHaveAttribute("aria-current", "page"); }
     await settle(page);
   }
-  for (const [path, names] of [["/calls", ["Missed", "Audio", "Video"]], ["/events", ["Month", "Past"]], ["/families", ["Invitations"]], ["/echo", ["Who may use my voice", "Permissions"]]] as const) {
+  for (const [path, names] of [["/calls", ["Missed", "Audio", "Video"]], ["/events", ["Month", "Past"]], ["/echo", ["Who may use my voice", "Permissions"]]] as const) {
     await page.goto(path);
     for (const n of names) { const l = views.getByRole("link", { name: n, exact: true }); await l.click(); await expect(l).toHaveAttribute("aria-current", "page"); }
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askedToJoin, connection, joiningMeans, LINK, mutualNames, mutuals, standing } from "./connection";
+import { alsoParentOf, askedToJoin, childrenOfOne, connection, kinName, joiningMeans, LINK, mutualNames, mutuals, standing } from "./connection";
 const path = (...steps: string[]) => [{ step: null }, ...steps.map((step) => ({ step }))];
 describe("connection", () => {
   it("puts parents above, children below and siblings and couples level", () => {
@@ -35,4 +35,14 @@ it("a request to join a family says who asks, which family and as whom", () => {
   expect(askedToJoin(r)).toBe("Kumar asks you to join Our family as Kumar's wife.");
   expect(askedToJoin({ ...r, relation: null })).toBe("Kumar asks you to join Our family.");
   expect(joiningMeans(1)).toMatch(/^1 person is in it/);
+});
+
+it("names a relative in the reader's language, or beside the English word", () => {
+  const k = { label: "maternal aunt", native_label: "மாமி" };
+  expect([kinName(k, "en-IN"), kinName(k, "en-IN", true), kinName(k, "ta-IN"), kinName({ label: "second cousin", native_label: null }, "ta-IN"), kinName(null, "en-IN")]).toEqual(["maternal aunt · மாமி", "maternal aunt", "மாமி", "second cousin", ""]);
+});
+it("finds the children a new husband or wife may also be the parent of", () => {
+  const e = (from_person_id: string, to_person_id: string) => ({ from_person_id, to_person_id, type: "PARENT_OF" }), nodes = ["Leela", "Dhruv", "Mala"].map((name) => ({ id: name, name }));
+  const tree = { nodes, edges: [e("mum", "Leela"), e("mum", "Dhruv"), e("mum", "Mala"), e("dad", "Mala")] } as never;
+  expect(childrenOfOne(tree, "mum")).toEqual(["Leela", "Dhruv"]); expect(childrenOfOne(undefined, "mum")).toEqual([]); expect(alsoParentOf(["Leela", "Dhruv"])).toBe("Also the parent of Leela and Dhruv");
 });

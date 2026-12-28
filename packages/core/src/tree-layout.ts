@@ -107,9 +107,9 @@ export function layout(nodes: N[], edges: E[], root: string | null = null): { pl
       const from = mean(ps.map((p) => x.get(p)!))!, to = x.get(child)!, g = by.get(child)!.generation, l = spans.get(g) ?? new Map<string, [number, number]>();
       far += Math.abs(from - to); l.set(child, [from, to]); spans.set(g, l);
     }
-    for (const m of spans.values()) { const l = [...m.values()]; for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) if ((l[i]![0] - l[j]![0]) * (l[i]![1] - l[j]![1]) < -1) crossed++; }
+    for (const m of spans.values()) { const l = [...m.values()]; const pairs = new Set<string>(); for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) if ((l[i]![0] - l[j]![0]) * (l[i]![1] - l[j]![1]) < -1) pairs.add(`${l[i]![0]} ${l[j]![0]}`); crossed += pairs.size; }
     for (const id of sibs.keys()) for (const s of orphans(id)) far += Math.abs(x.get(id)! - x.get(s)!) / 2;
-    return far + crossed * 2 * CARD.w;
+    return far + crossed * 4 * CARD.w;
   };
   // No single order suits every family, so a few are tried and the one that keeps relatives closest wins.
   const tries = [units, branches(false), branches(true)].flatMap((o) => [arrange(o, true), arrange(o, false)]);
@@ -123,12 +123,24 @@ export function layout(nodes: N[], edges: E[], root: string | null = null): { pl
     lines.push({ id: `c${a}${b}`, kind: "couple", dashed: false, people: [a, b], d: `M${X(a) + 36},${top(a) + FACE} L${X(b) - 36},${top(b) + FACE}` });
   }
   // One line per parent-set and child, leaving from between the parents, so siblings share a trunk.
-  const families = [...new Set([...parents].map(([, p]) => [...p].sort().join()))];
+  // Lines that would run over each other get a level of their own.
+  const spans = new Map<string, { g: number; from: number; to: number }>(), lanes = new Map<string, number>();
   for (const [child, ps] of parents) {
-    const key = [...ps].sort().join(), married = ps.length === 2 && partner.get(ps[0]!)?.includes(ps[1]!), groups = married ? [ps] : ps.map((p) => [p]);
+    const married = ps.length === 2 && partner.get(ps[0]!)?.includes(ps[1]!);
+    for (const g of married ? [ps] : ps.map((p) => [p])) {
+      const key = [...g].sort().join(), a = mean(g.map(X))!, b = X(child), s = spans.get(key) ?? { g: Math.max(...g.map(top)), from: a, to: a };
+      spans.set(key, { g: s.g, from: Math.min(s.from, b), to: Math.max(s.to, b) });
+    }
+  }
+  for (const [key, s] of [...spans].sort((a, b) => a[1].to - a[1].from - (b[1].to - b[1].from))) {
+    const taken = new Set([...spans].filter(([k, o]) => lanes.has(k) && o.g === s.g && o.from <= s.to + 8 && s.from <= o.to + 8).map(([k]) => lanes.get(k)!));
+    let n = 0; while (taken.has(n)) n++; lanes.set(key, n);
+  }
+  for (const [child, ps] of parents) {
+    const married = ps.length === 2 && partner.get(ps[0]!)?.includes(ps[1]!), groups = married ? [ps] : ps.map((p) => [p]);
     for (const g of groups) {
       const from = mean(g.map(X))!, y0 = Math.max(...g.map(top)) + (g.length === 2 ? FACE : CARD.h - 6), y1 = top(child) - 6;
-      const lane = Math.max(...g.map(top)) + CARD.h + 26 + (families.indexOf(key) % 4) * 13, to = X(child), r = Math.min(14, Math.abs(to - from) / 2), s = Math.sign(to - from);
+      const lane = Math.max(...g.map(top)) + CARD.h + 72 - (lanes.get([...g].sort().join())! % 5) * 13, to = X(child), r = Math.min(14, Math.abs(to - from) / 2), s = Math.sign(to - from);
       const kind = links.find((e) => e.to_person_id === child && e.from_person_id === g[0] && DOWN.has(e.type))!.type;
       lines.push({ id: `p${g.join()}${child}`, kind: "child", dashed: kind !== "PARENT_OF", people: [...g, child], d: r < 1 ? `M${from},${y0} L${to},${y1}` : `M${from},${y0} L${from},${lane - r} Q${from},${lane} ${from + s * r},${lane} L${to - s * r},${lane} Q${to},${lane} ${to},${lane + r} L${to},${y1}` });
     }

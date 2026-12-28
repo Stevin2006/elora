@@ -79,6 +79,7 @@ class AddRelative(Model):
     person_id: uuid.UUID | None = Field(None, description="Connect someone already in the family")
     new_person: NewPerson | None = None
     is_private: bool = False
+    also_parent: bool = Field(False, description="With SPOUSE: also the parent of the children who have only the anchor")
 
 
 class Added(PersonCard):
@@ -148,11 +149,11 @@ async def _describe(db: DB, kin: KinLookup, target: uuid.UUID) -> list[Relations
     rels = kin.graph.relationships(kin.me, target)
     cards = await person_cards(db, [kin.people[i] for i in {i for r in rels for i in r.path}])
     out = []
+    rels = list({english(r): r for r in reversed(rels)}.values())[::-1]  # one line per name, the closest way first
     for r in rels:
-        genders = [kin.graph.nodes[i].gender for i in r.path[1:]]
         out.append(RelationshipView(
             label=english(r), native_label=native(r, kin.language), code=r.code, side=r.side,
-            explanation=explain(cards[target].name, r, genders), cousin_degree=r.cousin_degree, removed=r.removed,
+            explanation=explain(cards[target].name, r, r.genders[1:]), cousin_degree=r.cousin_degree, removed=r.removed,
             generation=r.generation, verified=r.verified,
             path=[PathStep(person=cards[r.path[0]], step=None)] + [
                 PathStep(person=cards[i], step=STEP_WORD[k]) for i, k in zip(r.path[1:], r.steps, strict=True)]))
@@ -168,7 +169,7 @@ async def tree(me: Me, db: DB, family_id: uuid.UUID | None = None):
         await require_family(db, me.id, family_id)
         ids &= set(await db.scalars(select(FamilyMembership.person_id).where(
             FamilyMembership.family_network_id == family_id, FamilyMembership.status == "ACTIVE")))
-    level = kin.graph.neighbourhood(kin.me, depth=12) if kin.me else {}
+    level = kin.graph.rows(kin.me, ids)
     cards = await person_cards(db, [kin.people[i] for i in ids], kin)
     branch: dict[uuid.UUID, str] = {}
     for pid in ids:
@@ -346,7 +347,7 @@ async def _ask_to_join(db: DB, me: Me, family_id: uuid.UUID, person: Person, anc
     db.add(r)
     name = await db.scalar(select(UserProfile.display_name).where(UserProfile.user_id == me.id))
     family = await db.scalar(select(FamilyNetwork.name).where(FamilyNetwork.id == family_id))
-    await notify(db, person.user_id, "FAMILY", f"{name} asks you to join {family}", link="/families",
+    await notify(db, person.user_id, "FAMILY", f"{name} asks you to join {family}", link="/families?view=invitations",
                  dedupe=f"family-ask:{r.id}")
     audit(db, me.id, "family.ask", "user", person.user_id, family=family_id)
     await db.commit()
@@ -403,6 +404,11 @@ async def add_relative(body: AddRelative, me: Me, db: DB):
     else:
         await record(db, me.id, body.family_id, graph, known, new, private=body.is_private,
                      child_added=relation == "CHILD")
+        if relation == "SPOUSE" and body.also_parent and not body.is_private:
+            for child in known.children_of_one(anchor):
+                e = Edge(person.id, child, "PARENT_OF")
+                if not graph.linked(e.source, e.target) and not graph.problems_with(e):
+                    await record(db, me.id, body.family_id, graph, known, e, private=False, child_added=False)
         await db.commit()
     card = (await person_cards(db, [person], await kin_lookup(db, me.id)))[person.id]
     return Added(**card.model_dump(), asked=bool(outsider))

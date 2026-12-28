@@ -155,7 +155,7 @@ async def test_a_friend_who_is_a_distant_relative_shows_how(signup):
     assert p["relationships"] == []  # she hasn't agreed to be placed in the tree for outsiders
     await befriend(asha, anjali)
     p = await profile(asha, anjali)
-    assert p["person"]["relationship"]["label"] == "maternal first cousin"
+    assert p["person"]["relationship"]["label"] == "maternal cousin"
     assert [s["step"] for s in p["relationships"][0]["path"]] == [None, "parent", "sibling", "child"]
     assert p["can_contact"]
 

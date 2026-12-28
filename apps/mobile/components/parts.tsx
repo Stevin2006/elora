@@ -19,7 +19,7 @@ import { Avatar, Button, Card, DateField, Field, H, IconBtn, Input, Loaded, Row,
 import { Video as VideoIcon } from "lucide-react-native";
 
 /** Links from the API use the web paths. They match here except for the tree, which is the Roots tab. */
-export const go = (link: string) => link.replace(/^\/tree(?=\?|$)/, "/roots") as Href;
+export const go = (link: string) => link.replace(/^\/tree(?=\?|$)/, "/roots").replace(/^\/families\?view=invitations$/, "/invitations") as Href;
 
 /** April's replies: paragraphs, lists, bold, and [S1] marks that open the source. */
 export function AprilText({ text, sources = [] }: { text: string; sources?: Source[] }) {

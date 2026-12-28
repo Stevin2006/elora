@@ -16,6 +16,9 @@
 - Links added before 27 December 2026 are completed only when someone runs `python -m elora.old_links --write` on the server (without `--write` it only lists them). Run it once: a worked-out link that somebody removed since would come back.
 - A husband or wife from another of your families isn't added by itself: you ask with one tap, and they join once they accept. Only husbands and wives are suggested. For anyone else, choose them under Add a relative.
 - Someone without an account can't be asked, so a relative from another family who isn't on Elora has to be added again as someone new.
+- Names for relatives exist in English, Tamil, Malayalam and Hindi only. Speakers of the other seven languages see English. Some words vary by region and community, and nobody can change them in the app yet.
+- A birth date can be set when adding someone, but not corrected on a screen afterwards.
+- Someone with an account sets their own gender under Settings; nobody else can.
 - Two parents are taken for a couple when neither has another partner. Remove the link if that is wrong.
 
 ## April

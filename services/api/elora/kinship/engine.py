@@ -56,6 +56,7 @@ class Relationship:
     elder: bool | None = None  # elder or younger than the linking parent / viewer, when dates are known
     verified: bool = False
     names: list[str] = field(default_factory=list)
+    genders: list[str] = field(default_factory=list)  # of everyone on the path, starting with the viewer
 
 
 class FamilyGraph:
@@ -97,6 +98,10 @@ class FamilyGraph:
 
     def _spouses(self, x: UUID) -> list[UUID]:
         return [s.to for s in self.adj[x] if s.kind == "P"]
+
+    def children_of_one(self, x: UUID) -> list[UUID]:
+        """The birth children whose other parent isn't recorded."""
+        return [c for c, link in self.children[x].items() if link == "BIOLOGICAL" and len(self._birth_parents(c)) == 1]
 
     def follows(self, e: Edge, *, child_added: bool = False) -> list[Edge]:
         """The links a family expects along with a new one: full brothers and sisters have the same two parents, someone's
@@ -178,7 +183,8 @@ class FamilyGraph:
         up = core.count("U") + core.count("S")
         down = core.count("D") + core.count("S")
         rel = Relationship(code="RELATIVE", path=ids, steps=kinds, gender=target.gender, generation=up - down,
-                           verified=all(x.verified for x in path), names=[self.nodes[i].name for i in ids])
+                           verified=all(x.verified for x in path), names=[self.nodes[i].name for i in ids],
+                           genders=[self.nodes[i].gender for i in ids])
         links = {x.link for x in path}
 
         first_up = next((x for x in path if x.kind == "U"), None)
@@ -237,15 +243,12 @@ class FamilyGraph:
     def _elder(self, rel: Relationship, ids, path, target: Node) -> bool | None:
         """Indian kinship terms often depend on age relative to me or to my linking parent."""
         ref: Node | None = None
-        if rel.code in ("SIBLING", "COUSIN", "SIBLING_IN_LAW"):
-            ref, who = self.nodes[ids[0]], target
-            if rel.steps.startswith("P"):
-                ref = self.nodes[ids[1]]
-            elif rel.steps.endswith("P"):
-                who = self.nodes[ids[-2]]
-        elif rel.code == "AUNT_UNCLE" and rel.greats == 0 and path[0].kind == "U":
-            ref = self.nodes[ids[1]]
-            who = self.nodes[ids[-2]] if rel.steps.endswith("P") else target
+        me = 1 if rel.steps.startswith("P") else 0  # among my wife's or husband's relatives, their age counts
+        who = self.nodes[ids[-2]] if len(path) > 1 and rel.steps.endswith("P") else target
+        if rel.generation == 0 and rel.code in ("SIBLING", "COUSIN", "SIBLING_IN_LAW"):
+            ref = self.nodes[ids[me]]
+        elif rel.generation == 1 and rel.code in ("AUNT_UNCLE", "COUSIN") and path[me].kind == "U":
+            ref = self.nodes[ids[me + 1]]
         if ref and ref.birth_date and who.birth_date and ref.birth_date != who.birth_date:
             return who.birth_date < ref.birth_date
         return None
@@ -285,6 +288,16 @@ class FamilyGraph:
         elif e.source in up_b or e.target in up_a:
             out.append("ALREADY_ANCESTOR")
         return out
+
+    def rows(self, root: UUID | None, people: Iterable[UUID]) -> dict[UUID, int]:
+        """The generation of everyone. People with no link to the root are placed among themselves, youngest at 0."""
+        level = self.neighbourhood(root, depth=12) if root else {}
+        for p in sorted(people, key=str):
+            if p not in level:
+                group = {k: v for k, v in self.neighbourhood(p, depth=12).items() if k not in level}
+                low = min(group.values())
+                level |= {k: v - low for k, v in group.items()}
+        return level
 
     def neighbourhood(self, root: UUID, depth: int = 6) -> dict[UUID, int]:
         """Generation offset of everyone within reach of root (0 = same generation, 1 = parents)."""

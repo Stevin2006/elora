@@ -1,6 +1,7 @@
 "use client";
 import { SubNav } from "@/components/sub-nav";
 import { useView } from "@/lib/nav";
+import { kinName } from "@elora/core";
 import type { TreeNode } from "@elora/shared-types";
 import { useQuery } from "@tanstack/react-query";
 import { ReactFlow, ReactFlowProvider, useReactFlow, ViewportPortal, type Node, type NodeProps } from "@xyflow/react";
@@ -9,21 +10,20 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { memo, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { AddRelative } from "@/components/add-relative";
-import { FamilyRequests } from "@/components/family-requests";
 import { PersonActions } from "@/components/person-actions";
 import { RelationshipPath } from "@/components/relationship";
 import { Avatar, Badge, Button, buttonClass, Empty, IconButton, Loaded, Select, Skeleton } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { api, ok, useAct, useFamilies, useMe, useTree } from "@/lib/data";
-import { useT } from "@/lib/i18n";
+import { useLang, useT } from "@/lib/i18n";
 import { beyond, CARD, generationName, layout } from "@/lib/tree-layout";
 
-type Data = { p: TreeNode; me: boolean; selected: boolean; onPath: boolean; dim: boolean; hides: number; folded: boolean; toggle: (id: string) => void };
-const PersonNode = memo(({ data: { p, me, selected, onPath, dim, hides, folded, toggle } }: NodeProps<Node<Data>>) => (
+type Data = { p: TreeNode; kin: string; me: boolean; selected: boolean; onPath: boolean; dim: boolean; hides: number; folded: boolean; toggle: (id: string) => void };
+const PersonNode = memo(({ data: { p, kin, me, selected, onPath, dim, hides, folded, toggle } }: NodeProps<Node<Data>>) => (
   <div className={cn("grid justify-items-center gap-1 text-center")} style={{ width: CARD.w, height: CARD.h }}>
     <span className={cn("rounded-full p-1 ring-[3px] ring-transparent transition-[box-shadow,opacity] duration-300", dim && "opacity-35 [&_span]:text-transparent!", onPath && "ring-fill", selected && "ring-fill")}><Avatar id={p.id} name={p.name} url={p.avatar_url} size={76} faded={p.is_deceased} /></span>
     <span className={cn("line-clamp-2 max-w-full text-[1.02rem] leading-tight", dim ? "text-muted" : "font-semibold")}>{p.name}</span>
-    <span className={cn("max-w-full px-2 text-[0.95rem] leading-tight", me ? "rounded-md bg-fill py-1 font-semibold text-on-primary" : "line-clamp-2 text-muted")}>{me ? "You" : p.relationship?.label ?? ""}</span>
+    <span className={cn("max-w-full px-2 text-[0.95rem] leading-tight", me ? "rounded-md bg-fill py-1 font-semibold text-on-primary" : "line-clamp-2 text-muted")}>{me ? "You" : kin}</span>
     {hides > 0 && <button type="button" aria-expanded={!folded} aria-label={folded ? `Show ${hides} more through ${p.name}` : `Fold ${hides} relatives beyond ${p.name}`} onClick={(e) => { e.stopPropagation(); toggle(p.id); }} className={cn("nodrag absolute right-3 top-0 grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-[0.9rem] font-bold shadow-lift", folded ? "bg-turmeric text-[#2a1a00]" : "bg-surface text-muted ring-1 ring-line")}>{folded ? `+${hides}` : "−"}</button>}
   </div>));
 PersonNode.displayName = "PersonNode";
@@ -31,7 +31,7 @@ const nodeTypes = { person: PersonNode };
 
 export default function TreePage() { return <Suspense><ReactFlowProvider><TreeView /></ReactFlowProvider></Suspense>; }
 function TreeView() {
-  const t = useT(), params = useSearchParams(), router = useRouter(), families = useFamilies().data ?? [];
+  const t = useT(), lang = useLang(), params = useSearchParams(), router = useRouter(), families = useFamilies().data ?? [];
   const [family, setFamily] = useState(params.get("family") ?? ""), [side, setSide] = useState(""), view = useView() === "members" ? "list" : "tree", [folded, setFolded] = useState<Set<string>>(new Set());
   const [picked, setPicked] = useState<string | null>(params.get("person")), [find, setFind] = useState(""), [adding, setAdding] = useState<string | true | null>(null);
   const q = useTree(family || undefined), flow = useReactFlow();
@@ -50,9 +50,9 @@ function TreeView() {
   const nodes = useMemo<Node<Data>[]>(() => {
     const by = new Map(shown.map((n) => [n.id, n]));
     return plan.placed.map(({ id, x, y }) => ({ id, type: "person", position: { x: x - CARD.w / 2, y }, draggable: false, connectable: false, ariaLabel: `${by.get(id)!.name}, ${id === root ? "you" : by.get(id)!.relationship?.label ?? "relative"}`,
-      data: { p: by.get(id)!, me: id === root, selected: id === picked, onPath: path.has(id), dim: needle ? !hits.has(id) : path.size > 0 && !path.has(id), hides: base.behind.get(id)!.size, folded: folded.has(id), toggle } }));
-  }, [plan, shown, root, picked, path, needle, hits, base, folded, toggle]);
-  useEffect(() => { const p = plan.placed.find((x) => x.id === (picked ?? [...hits][0])); if (p && view === "tree") void flow.setCenter(p.x + (picked && window.innerWidth >= 1024 ? 180 : 0), p.y + (picked && window.innerWidth < 1024 ? 210 : 70), { zoom: Math.max(flow.getZoom(), 0.75), duration: 500 }); }, [picked, hits, plan, flow, view]);
+      data: { p: by.get(id)!, kin: kinName(by.get(id)!.relationship, lang), me: id === root, selected: id === picked, onPath: path.has(id), dim: needle ? !hits.has(id) : path.size > 0 && !path.has(id), hides: base.behind.get(id)!.size, folded: folded.has(id), toggle } }));
+  }, [plan, shown, root, picked, path, needle, hits, base, folded, toggle, lang]);
+  useEffect(() => { const p = plan.placed.find((x) => x.id === (picked ?? [...hits][0])); if (p && view === "tree") void flow.setCenter(p.x + (picked && window.innerWidth >= 1024 ? 210 : 0), p.y + (picked && window.innerWidth < 1024 ? 210 : 70), { zoom: Math.max(flow.getZoom(), 0.75), duration: 500 }); }, [picked, hits, plan, flow, view]);
   const left = Math.min(...plan.placed.map((p) => p.x)) - CARD.w / 2 - 165;
   const right = Math.max(...plan.placed.map((p) => p.x)) + CARD.w / 2, bottom = (plan.rows.at(-1)?.y ?? 0) + CARD.h;
   const you = plan.placed.find((p) => p.id === root) ?? plan.placed[0], youX = you?.x ?? 0, youY = you?.y ?? 0;
@@ -67,7 +67,6 @@ function TreeView() {
         <Button icon={UserPlus} onClick={() => setAdding(true)} className="max-sm:px-3.5"><span className="max-sm:sr-only">Add relative</span></Button>
       </header>
       <SubNav className="shrink-0 px-4 sm:px-6" />
-      <FamilyRequests todo />
       <div className="relative min-h-0 flex-1">
         <Loaded query={q} loading={<div className="grid h-full place-items-center"><Skeleton className="h-2/3 w-2/3" /></div>}>{(tree) => !tree.nodes.length ? <Empty title="Your tree starts with you" action={<Link href="/families" className={buttonClass()}>Create a family</Link>}>Create a family, then add your parents, siblings and children.</Empty>
           : view === "list" ? <div className="h-full overflow-y-auto px-4 pb-8 pt-4 sm:px-6">{plan.rows.map((r) => <section key={r.generation} className="mb-6"><h2 className="mb-1.5 text-[1.15rem]">{generationName(r.generation)}</h2><ul className="grid gap-1 sm:grid-cols-2 xl:grid-cols-3">{shown.filter((n) => n.generation === r.generation && (!needle || hits.has(n.id))).map((n) => <li key={n.id}><button type="button" onClick={() => setPicked(n.id)} className={cn("flex w-full items-center gap-3 rounded-control p-2.5 text-left hover:bg-sunken", picked === n.id && "bg-tint")}><Avatar id={n.id} name={n.name} url={n.avatar_url} faded={n.is_deceased} /><span className="min-w-0"><span className="block truncate font-semibold">{n.name}</span><span className="block truncate text-muted">{n.id === root ? "You" : n.relationship?.label ?? "Not linked to you yet"}{n.relationship?.native_label && ` · ${n.relationship.native_label}`}</span></span></button></li>)}</ul></section>)}</div>
@@ -80,9 +79,9 @@ function TreeView() {
               <div className="absolute bottom-4 left-4 z-10 flex rounded-full bg-surface shadow-lift ring-1 ring-line"><IconButton label="Zoom out" icon={Minus} onClick={() => flow.zoomOut({ duration: 200 })} /><IconButton label="Zoom in" icon={Plus} onClick={() => flow.zoomIn({ duration: 200 })} /><IconButton label="Fit the whole tree" icon={Maximize} onClick={() => fit(400)} /></div>
             </ReactFlow>}</Loaded>
         {needle && !hits.size && <p role="status" className="absolute inset-x-0 top-3 z-10 mx-auto w-fit rounded-full bg-surface px-5 py-2.5 shadow-lift ring-1 ring-line">No one here called "{find}". <Link href="/tree/discover" className="font-semibold text-primary">Search beyond your families</Link></p>}
-        {picked && <aside aria-label="Selected relative" className="rise absolute z-20 overflow-y-auto bg-surface p-5 shadow-lift ring-1 ring-line max-lg:inset-x-0 max-lg:bottom-0 max-lg:max-h-[62%] max-lg:rounded-t-card lg:bottom-5 lg:right-5 lg:top-1 lg:w-[23rem] lg:rounded-card">
+        {picked && <aside aria-label="Selected relative" className="rise absolute z-20 overflow-y-auto bg-surface p-5 shadow-lift ring-1 ring-line max-lg:inset-x-0 max-lg:bottom-0 max-lg:max-h-[62%] max-lg:rounded-t-card lg:bottom-5 lg:right-5 lg:top-1 lg:w-[27rem] lg:rounded-card">
           <IconButton label="Close" icon={X} className="absolute right-3 top-3" onClick={() => { setPicked(null); if (params.get("person")) router.replace("/tree"); }} />
-          <Loaded query={detail} loading={<Skeleton className="h-52" />}>{({ person: p, relationships }) => <div className="grid gap-5"><div className="flex items-center gap-4 pr-10"><Avatar id={p.id} name={p.name} url={p.avatar_url} size={72} faded={p.is_deceased} /><div className="min-w-0"><h2 className="text-[1.35rem]">{p.name}</h2><p className="text-muted">{p.id === root ? "You" : p.is_deceased ? "In loving memory" : p.claimed ? "" : "Not on Elora yet"}</p></div></div>
+          <Loaded query={detail} loading={<Skeleton className="h-52" />}>{({ person: p, relationships }) => <div className="grid grid-cols-[minmax(0,1fr)] gap-5"><div className="flex items-center gap-4 pr-10"><Avatar id={p.id} name={p.name} url={p.avatar_url} size={72} faded={p.is_deceased} /><div className="min-w-0"><h2 className="text-[1.35rem]">{p.name}</h2><p className="text-muted">{p.id === root ? "You" : p.is_deceased ? "In loving memory" : p.claimed ? "" : "Not on Elora yet"}</p></div></div>
             {relationships[0] && <RelationshipPath r={relationships[0]} />}{relationships.length > 1 && <p className="text-muted">You're also connected another way: {relationships.slice(1).map((r) => r.label).join(", ")}.</p>}
             <PersonActions person={p} /><div className="flex flex-wrap gap-2"><Link href={p.id === root ? "/profile" : `/people/${p.id}`} className={buttonClass("soft", "sm")}>Open profile</Link><Button size="sm" tone="soft" onClick={() => setAdding(p.id)}>Add a relative</Button></div><Ties person={p.id} /></div>}</Loaded>
         </aside>}

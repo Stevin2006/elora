@@ -30,7 +30,7 @@ const SCREENS: [string, Find][] = [
   ["/", /Good (morning|afternoon|evening), Ananya/], ["/roots", "Kamala Raghavan"], ["/april", "What would you like to remember?"], ["/messages", "Chats"], ["/profile", "Your posts"], ["/friends", "Farah Siddiqui"],
   ["/messages/:chat", /people/], ["/messages/:direct", /./], ["/posts/:post", "Comments"], ["/people/:person", "How you're related"], ["/families", "Families"], ["/families/:family", "Invite"], ["/calls", "Calls"], ["/calls/:call", "What was said"],
   ["/heritage", "Stories"], ["/heritage/new", "Save story"], ["/heritage/:story", /Told by/], ["/events", "Calendar"], ["/notifications", "Alerts"], ["/search?q=kamala", "People"], ["/memories", "What April remembers"], ["/settings", "Where you're signed in"],
-  ["/echo", "Your voice archive"], ["/rehearse", "Start rehearsing"], ["/reconnect", "Talk it through with April"], ["/april/voice", "Talk with April"], ["/join", "Open invitation"],
+  ["/echo", "Your voice archive"], ["/rehearse", "Start rehearsing"], ["/reconnect", "Talk it through with April"], ["/april/voice", "Talk with April"], ["/join", "Open invitation"], ["/invitations", "I have an invitation"],
 ];
 test.each(SCREENS)("%s opens", async (path, text) => {
   await open(path); await see(text);

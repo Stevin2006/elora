@@ -1,5 +1,5 @@
 import { brand } from "@elora/design-tokens";
-import { beyond, CARD, layout } from "@elora/core";
+import { beyond, CARD, kinName, layout } from "@elora/core";
 import type { Tree, TreeNode } from "@elora/shared-types";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
@@ -8,6 +8,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withDecay, withTiming } fro
 import Svg, { Path } from "react-native-svg";
 import { Maximize, Minus, Plus } from "lucide-react-native";
 import { Flower } from "./garland";
+import { useLang } from "@/lib/data";
 import { Avatar, IconBtn, T, useC } from "./ui";
 const MIN = 0.2, MAX = 1.8, PAD = 60, clamp = (v: number) => { "worklet"; return Math.min(MAX, Math.max(MIN, v)); };
 /** The family as rows of generations. Pinch or drag to move; hold someone to fold everyone beyond them. */
@@ -33,6 +34,6 @@ export function TreeMap({ tree, picked, path, hits, onPick }: { tree: Tree; pick
     <View style={{ position: "absolute", left: 14, bottom: 14, flexDirection: "row", backgroundColor: c.surface, borderRadius: 26, borderWidth: 1, borderColor: c.line }}><IconBtn label="Zoom out" icon={Minus} onPress={() => zoom(0.75)} /><IconBtn label="Zoom in" icon={Plus} onPress={() => zoom(1.35)} /><IconBtn label="Fit the whole tree" icon={Maximize} onPress={() => fit()} /></View></View>;
 }
 function Person({ n, me, on, lit, dim, folded, left, top, onPick, onFold }: { n: TreeNode; me: boolean; on: boolean; lit: boolean; dim: boolean; folded: boolean; left: number; top: number; onPick: () => void; onFold: () => void }) {
-  const c = useC(), kin = me ? "You" : n.relationship?.native_label ?? n.relationship?.label ?? "";
+  const c = useC(), lang = useLang(), kin = me ? "You" : kinName(n.relationship, lang);
   return <Pressable accessibilityRole="button" accessibilityLabel={`${n.name}${kin ? `, ${kin}` : ""}`} accessibilityHint={folded ? "Hold to show their branch" : "Hold to fold their branch"} onPress={onPick} onLongPress={onFold} style={{ position: "absolute", left, top, width: CARD.w, alignItems: "center", opacity: dim ? 0.35 : 1 }}><View style={{ borderRadius: 60, borderWidth: 3, padding: 3, borderColor: on ? c.primary : lit ? c.fill : "transparent", backgroundColor: c.bg }}><Avatar id={n.id} name={n.name} url={n.avatar_url} size={76} faded={n.is_deceased} /></View><T weight={600} lines={2} style={{ textAlign: "center", lineHeight: 20 }}>{n.name}</T><T size={15} color="muted" lines={2} style={{ textAlign: "center", lineHeight: 19 }}>{folded ? "Branch folded" : kin}</T></Pressable>;
 }

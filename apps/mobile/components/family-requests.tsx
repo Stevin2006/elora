@@ -10,7 +10,7 @@ import { Avatar, Button, H, Row, T } from "./ui";
 
 type Act = "accept" | "decline" | "cancel";
 const touched = [["families"], ["tree"], ["family"], ["person"], ["conversations"], ["notifications"]];
-const useRequests = () => useQuery({ queryKey: ["families", "requests"], queryFn: () => ok(api.GET("/api/v1/families/requests")) });
+export const useRequests = () => useQuery({ queryKey: ["families", "requests"], queryFn: () => ok(api.GET("/api/v1/families/requests")) });
 const useAnswer = () => useAct(({ id, act }: { id: string; act: Act }) => {
   const at = { params: { path: { request_id: id } } };
   if (act === "accept") return ok(api.POST("/api/v1/families/requests/{request_id}/accept", at));
@@ -18,14 +18,14 @@ const useAnswer = () => useAct(({ id, act }: { id: string; act: Act }) => {
   return ok(api.DELETE("/api/v1/families/requests/{request_id}", at));
 }, { refresh: touched });
 /** The marriage is already in the tree of a family you share, so one tap is enough to ask. */
-const useAskSpouse = () => { const me = useMe().data; return useAct((s: JoinSuggestion) => ok(api.POST("/api/v1/relationships", { body: { family_id: s.family_id, anchor_person_id: me!.person_id!, relation: "SPOUSE", person_id: s.person.person_id!, is_private: false } })), { refresh: touched, done: "Request sent" }); };
-/** Requests to join a family: those sent to you, those you sent, and a husband or wife you could ask. With `user`, only what concerns that person; with `todo`, only what waits for you. */
-export function FamilyRequests({ user, todo }: { user?: string; todo?: boolean }) {
+const useAskSpouse = () => { const me = useMe().data; return useAct((s: JoinSuggestion) => ok(api.POST("/api/v1/relationships", { body: { family_id: s.family_id, anchor_person_id: me!.person_id!, relation: "SPOUSE", person_id: s.person.person_id!, is_private: false, also_parent: false } })), { refresh: touched, done: "Request sent" }); };
+/** Requests to join a family: those sent to you, those you sent, and a husband or wife you could ask. With `user`, only what concerns that person. */
+export function FamilyRequests({ user }: { user?: string }) {
   const q = useRequests(), t = useT(), answer = useAnswer(), ask = useAskSpouse(), about = (x: { person: UserCard }) => !user || x.person.id === user;
-  const incoming = q.data?.incoming.filter(about) ?? [], outgoing = todo ? [] : q.data?.outgoing.filter(about) ?? [], suggested = q.data?.suggested.filter(about) ?? [];
+  const incoming = q.data?.incoming.filter(about) ?? [], outgoing = q.data?.outgoing.filter(about) ?? [], suggested = q.data?.suggested.filter(about) ?? [];
   if (!incoming.length && !outgoing.length && !suggested.length) return null;
   const busy = (id: string) => answer.isPending && answer.variables?.id === id;
-  return <View style={[{ gap: 14 }, todo && { paddingHorizontal: 20, paddingBottom: 14 }]}><H size={19}>{t("Family requests")}</H>
+  return <View style={{ gap: 14 }}><H size={19}>{t("Family requests")}</H>
     {incoming.map((r) => <Line key={r.id} who={r.person} text={askedToJoin(r)} hint={joiningMeans(r.member_count)}><Button title="Accept" style={{ flex: 1 }} busy={busy(r.id)} onPress={() => answer.mutate({ id: r.id, act: "accept" })} /><Button tone="soft" title="Decline" style={{ flex: 1 }} disabled={busy(r.id)} onPress={() => answer.mutate({ id: r.id, act: "decline" })} /></Line>)}
     {suggested.map((s) => <Line key={s.family_id + s.person.id} who={s.person} text={notInYet(s)} hint="They join once they accept."><Button small title="Ask to join" busy={ask.isPending && ask.variables === s} onPress={() => ask.mutate(s)} /></Line>)}
     {outgoing.map((r) => <Line key={r.id} who={r.person} text={`You asked ${r.person.name} to join ${r.family_name}.`} hint="They join once they accept."><Button small tone="soft" title="Cancel request" busy={busy(r.id)} onPress={() => answer.mutate({ id: r.id, act: "cancel" })} /></Line>)}</View>;

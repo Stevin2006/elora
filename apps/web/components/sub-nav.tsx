@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
+import { useRequests } from "./family-requests";
 import { useSubs, type Sub } from "@/lib/nav";
 function useInView(now?: string) {
   const row = useRef<HTMLElement>(null);
@@ -12,11 +13,11 @@ function useInView(now?: string) {
 }
 /** The sections of the place you're in. Nothing on pages inside them, such as one family or one call. */
 export function SubNav({ className }: { className?: string }) {
-  const { subs, now } = useSubs(), t = useT(), row = useInView(now);
+  const { subs, now } = useSubs(), t = useT(), asked = useRequests().data?.incoming.length ?? 0, row = useInView(now);
   if (!now) return null;
   return (
     <nav ref={row} aria-label="Sections" className={cn("relative flex gap-6 overflow-x-auto border-b border-line [scrollbar-width:none]", className)}>
-      {subs.map(([label, href]) => <Link key={href} href={href} scroll={false} aria-current={href === now ? "page" : undefined} className={cn("-mb-px flex min-h-11 shrink-0 items-center border-b-[3px] font-semibold transition-colors", href === now ? "border-fill text-text" : "border-transparent text-muted hover:text-text")}>{t(label)}</Link>)}
+      {subs.map(([label, href]) => <Link key={href} href={href} scroll={false} aria-current={href === now ? "page" : undefined} className={cn("-mb-px flex min-h-11 shrink-0 items-center border-b-[3px] font-semibold transition-colors", href === now ? "border-fill text-text" : "border-transparent text-muted hover:text-text")}>{t(label)}{label === "Invitations" && asked > 0 && <span className="ml-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-fill px-1.5 text-[0.8rem] text-on-primary">{asked}</span>}</Link>)}
     </nav>
   );
 }
