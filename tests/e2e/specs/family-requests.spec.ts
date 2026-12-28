@@ -21,7 +21,7 @@ test("a husband is asked to join his wife's family, and is in it only once he ac
   await a.close(); await b.close();
 });
 test("the window beside the tree shows everything, however far away the relative is", async ({ browser }) => {
-  const ctx = await signedIn(browser, "ananya", { viewport: { width: 1280, height: 800 } }), p = await ctx.newPage();
+  const ctx = await signedIn(browser, "karthik", { viewport: { width: 1280, height: 800 } }), p = await ctx.newPage();
   await p.goto("/tree"); await settle(p); await expect(p.getByText("Family requests")).toHaveCount(0); // those have their own section
   await p.getByRole("searchbox", { name: "Find someone in the tree" }).fill("Diya"); await p.keyboard.press("Enter");
   const beside = p.getByRole("complementary", { name: "Selected relative" });
