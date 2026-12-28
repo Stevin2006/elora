@@ -23,6 +23,12 @@
    },
    "AddRelative": {
     "properties": {
+     "also_parent": {
+      "default": false,
+      "description": "With SPOUSE: also the parent of the children who have only the anchor",
+      "title": "Also Parent",
+      "type": "boolean"
+     },
      "anchor_person_id": {
       "format": "uuid",
       "title": "Anchor Person Id",

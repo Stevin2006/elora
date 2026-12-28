@@ -5,6 +5,7 @@
 | One backend package instead of six services | One permission model and one transaction; small team | The API and voice sessions scale together until split. `worker` is already a separate process |
 | PostgreSQL is the authority, Neo4j a copy | A graph outage or lag can't change who sees what | Two stores. PostgreSQL alone works if `NEO4J_URI` is empty |
 | Permission rules are SQL predicates in `authz.py` | Pages, search and April can't disagree | Queries are longer |
+| Relatives get everyday names, not exact ones: a mother's cousin is an uncle | "First cousin once removed" and "spouse's grandmother" are nobody's words for family | Two people can have the same name for different relations; the sentence beside it says how |
 | Kinship is a plain algorithm | A language model would get "second cousin once removed" wrong with confidence | Terms are maintained by hand in four languages |
 | Embeddings and full text in PostgreSQL | Permission joins happen inside the search | One very large network would need partitioning |
 | Each client uploads its own call track | Speakers are certain, no diarisation guesswork, and consent is per person | If an app is killed mid-call its track is lost |

@@ -1,5 +1,5 @@
-import { sentence } from "@elora/core";
-import type { Family, Gender, Relation } from "@elora/shared-types";
+import { alsoParentOf, childrenOfOne, sentence } from "@elora/core";
+import type { Family, Gender, PersonCard, Relation } from "@elora/shared-types";
 import { useState } from "react";
 import { View } from "react-native";
 import { api, ok, toast, useAct, useFamilies, useMe, useTree } from "@/lib/data";
@@ -10,11 +10,11 @@ const WIDE: [Relation, string, string][] = [["GRANDPARENT", "grandparent", "thei
 const ALL: [Relation, string][] = [...CLOSE, ...WIDE.map(([r, n]): [Relation, string] => [r, n])];
 export function AddRelative({ onClose, family: fixed, anchor }: { onClose: () => void; family?: string; anchor?: string }) {
   const families = useFamilies().data ?? [], [fam, setFam] = useState(""), family = fam || fixed || families[0]?.id || "", tree = useTree(family || undefined).data, all = useTree().data, people = tree?.nodes ?? [];
-  const [who, setWho] = useState(""), [relation, setRel] = useState<Relation>("PARENT"), [via, setVia] = useState(""), [existing, setExisting] = useState(""), [secret, setSecret] = useState(false), [name, setName] = useState(""), [gender, setGender] = useState<Gender>("UNSPECIFIED"), [born, setBorn] = useState<Date | null>(null), [gone, setGone] = useState(false);
-  const from = who || anchor || tree?.root_person_id || people[0]?.id || "", wide = WIDE.find(([r]) => r === relation), owner = from === tree?.root_person_id ? "my" : `${people.find((n) => n.id === from)?.name}'s`;
+  const [who, setWho] = useState(""), [relation, setRel] = useState<Relation>("PARENT"), [via, setVia] = useState(""), [existing, setExisting] = useState(""), [secret, setSecret] = useState(false), [also, setAlso] = useState(true), [name, setName] = useState(""), [gender, setGender] = useState<Gender>("UNSPECIFIED"), [born, setBorn] = useState<Date | null>(null), [gone, setGone] = useState(false);
+  const from = who || anchor || tree?.root_person_id || people[0]?.id || "", wide = WIDE.find(([r]) => r === relation), kids = relation === "SPOUSE" && !secret ? childrenOfOne(tree, from) : [], owner = from === tree?.root_person_id ? "my" : `${people.find((n) => n.id === from)?.name}'s`;
   // Someone from another family has to agree first, and only a person with an account can.
   const inside = new Set(people.map((n) => n.id)), known = (all?.nodes ?? []).filter((n) => n.id !== from && (inside.has(n.id) || n.claimed)), asking = known.find((n) => n.id === existing && !inside.has(n.id));
-  const add = useAct(() => ok(api.POST("/api/v1/relationships", { body: { family_id: family, anchor_person_id: from, relation, via_person_id: wide && via ? via : null, person_id: existing || null, new_person: existing ? null : { name: name.trim(), gender, birth_date: born ? isoDate(born) : null, is_deceased: gone }, is_private: secret } })), { refresh: [["tree"], ["family"], ["families"], ["person"]], onDone: (r) => { toast(r.asked ? "Request sent" : "Added to the tree"); onClose(); } });
+  const add = useAct(() => ok(api.POST("/api/v1/relationships", { body: { family_id: family, anchor_person_id: from, relation, via_person_id: wide && via ? via : null, person_id: existing || null, new_person: existing ? null : { name: name.trim(), gender, birth_date: born ? isoDate(born) : null, is_deceased: gone }, is_private: secret, also_parent: also && kids.length > 0 } })), { refresh: [["tree"], ["family"], ["families"], ["person"]], onDone: (r) => { toast(r.asked ? "Request sent" : "Added to the tree"); onClose(); } });
   if (!families.length) return <Sheet open onClose={onClose} title="Add a relative"><Notice>Create a family first, then build its tree.</Notice></Sheet>;
   return <Sheet open onClose={onClose} title="Add a relative">
     {!fixed && families.length > 1 && <Field label="Family"><Pick label="Family" value={family} onChange={(v) => { setFam(v); setWho(""); setExisting(""); }} options={families.map((f) => [f.id, f.name] as const)} /></Field>}
@@ -23,7 +23,7 @@ export function AddRelative({ onClose, family: fixed, anchor }: { onClose: () =>
     {wide && <Field label={`Through whom? (${wide[2]})`} hint="The tree works out wider relationships from close ones."><Pick label="Through whom?" value={via} onChange={setVia} options={people.filter((n) => n.id !== from).map((n) => [n.id, n.name] as const)} /></Field>}
     <Field label="Who is it?" hint={asking && "They're in another of your families. They join this one once they accept."}><Pick label="Who is it?" value={existing} onChange={setExisting} options={[["", "Someone new"], ...known.map((n) => [n.id, n.name] as const)]} /></Field>
     {!existing && <><Field label="Name"><Input value={name} onChangeText={setName} maxLength={80} /></Field><Field label="Gender"><Pick label="Gender" value={gender} onChange={setGender} options={(["FEMALE", "MALE", "OTHER", "UNSPECIFIED"] as const).map((g) => [g, g === "UNSPECIFIED" ? "Not sure" : sentence(g)] as const)} /></Field><DateField label="Date of birth" value={born} onChange={setBorn} max={new Date()} /><Toggle label="They have passed away" value={gone} onChange={setGone} /></>}
-    <Toggle label="Keep this link private" hint="Only you and the two people it connects can see it." value={secret} onChange={setSecret} /><Button title={asking ? `Ask ${asking.name} to join` : `Add ${owner} ${ALL.find(([r]) => r === relation)![1]}`} busy={add.isPending} disabled={!from || (!existing && !name.trim()) || (!!wide && !via)} onPress={() => add.mutate(undefined)} /></Sheet>;
+    {kids.length > 0 && !asking && <Toggle label={alsoParentOf(kids)} hint="Turn this off if they aren't." value={also} onChange={setAlso} />}<Toggle label="Keep this link private" hint="Only you and the two people it connects can see it." value={secret} onChange={setSecret} /><Button title={asking ? `Ask ${asking.name} to join` : `Add ${owner} ${ALL.find(([r]) => r === relation)![1]}`} busy={add.isPending} disabled={!from || (!existing && !name.trim()) || (!!wide && !via)} onPress={() => add.mutate(undefined)} /></Sheet>;
 }
 const TIE = { PARENT_OF: "parent", ADOPTIVE_PARENT_OF: "adoptive parent", STEP_PARENT_OF: "step-parent", GUARDIAN_OF: "guardian", SPOUSE_OF: "spouse", SIBLING_OF: "sibling", HALF_SIBLING_OF: "half-sibling" };
 export function Ties({ person }: { person: string }) {
@@ -32,6 +32,12 @@ export function Ties({ person }: { person: string }) {
   const name = (id: string) => tree?.nodes.find((n) => n.id === id)?.name ?? "someone", ties = (tree?.edges ?? []).filter((e) => e.verification_status !== "VERIFIED" && (e.from_person_id === person || e.to_person_id === person));
   if (!ties.length || !me) return null;
   return <View style={{ gap: 12 }}><H size={18}>Not confirmed yet</H>{ties.map((e) => <View key={e.id}><T>{name(e.from_person_id)} is {name(e.to_person_id)}'s {TIE[e.type]}{e.verification_status === "DISPUTED" ? " · Questioned" : ""}</T><Row gap={0} style={{ flexWrap: "wrap", marginLeft: -14 }}><Button small tone="quiet" title="That's right" onPress={() => verify.mutate({ id: e.id, agree: true })} /><Button small tone="quiet" title="That's wrong" onPress={() => verify.mutate({ id: e.id, agree: false })} /><Button small tone="quiet" title="Remove" onPress={() => remove.mutate(e.id)} /></Row></View>)}</View>;
+}
+/** Name and gender of someone without an account. The gender decides whether they're an aunt or an uncle. */
+export function EditPerson({ family, person, onClose }: { family: string; person: PersonCard; onClose: () => void }) {
+  const [name, setName] = useState(person.name), [gender, setGender] = useState(person.gender as Gender);
+  const save = useAct(() => ok(api.PATCH("/api/v1/families/{family_id}/people/{person_id}", { params: { path: { family_id: family, person_id: person.id } }, body: { name: name.trim(), gender } })), { refresh: [["family"], ["tree"], ["person"]], done: "Saved", onDone: onClose });
+  return <Sheet open onClose={onClose} title={`Edit ${person.name}`}><Field label="Name"><Input value={name} onChangeText={setName} maxLength={80} /></Field><Field label="Gender" hint="Used to name how you're related, like aunt or uncle."><Pick label="Gender" value={gender} onChange={setGender} options={(["FEMALE", "MALE", "OTHER", "UNSPECIFIED"] as const).map((g) => [g, g === "UNSPECIFIED" ? "Not sure" : sentence(g)] as const)} /></Field><Button title="Save" busy={save.isPending} disabled={!name.trim()} onPress={() => save.mutate(undefined)} /></Sheet>;
 }
 export function FamilyForm({ onClose, family, onDone }: { onClose: () => void; family?: Family; onDone?: (f: Family) => void }) {
   const [name, setName] = useState(family?.name ?? ""), [description, setD] = useState(family?.description ?? ""), [full, setFull] = useState(family?.chat_history_policy === "FULL");

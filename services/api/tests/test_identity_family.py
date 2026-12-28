@@ -111,15 +111,15 @@ async def test_tree_claim_and_viewer_relative_labels(family, signup):
     cousin = await add(a, fam, aunt, "CHILD", "Anjali")
     labels = {m["person"]["name"]: (m["person"]["relationship"] or {}).get("label")
               for m in await a.get(f"/families/{fam['id']}/members")}
-    assert labels == {"Asha": None, "Meena": "mother", "Tara": "maternal aunt", "Anjali": "maternal first cousin"}
+    assert labels == {"Asha": None, "Meena": "mother", "Tara": "maternal aunt", "Anjali": "maternal cousin"}
     found = (await a.get(f"/relationships/with/{cousin}"))["relationships"][0]
     assert found["explanation"] == \
-        "Anjali is your mother's sister's daughter, making her your maternal first cousin."
+        "Anjali is your mother's sister's daughter, making her your maternal cousin."
     guest = await signup("Anjali")
     await join(a, guest, fam["id"], cousin)
     tree = await guest.get("/relationships/tree")
     asha = next(n for n in tree["nodes"] if n["name"] == "Asha")
-    assert asha["relationship"]["label"] == "maternal first cousin" and tree["root_person_id"] == guest.person
+    assert asha["relationship"]["label"] == "maternal cousin" and tree["root_person_id"] == guest.person
     assert len(tree["nodes"]) == 4  # claimed, not duplicated
     await a.post(f"/families/{fam['id']}/invitations", {"person_id": guest.person}, expect=409)
 
@@ -176,6 +176,16 @@ async def test_a_link_that_was_worked_out_can_be_removed_and_stays_removed(famil
     await a.delete(f"/relationships/{couple['id']}")
     await add(a, fam, a.person, "CHILD", "Kid")
     assert ("Father", "SPOUSE_OF", "Mother") not in await links(a, fam)
+
+
+async def test_a_new_partner_can_also_be_the_parent_of_the_children(family):
+    for also in (True, False):
+        fam, (a,) = await family("Asha")
+        await add(a, fam, a.person, "SIBLING", "Bala")
+        mother = await add(a, fam, a.person, "PARENT", "Mother")
+        await add(a, fam, mother, "SPOUSE", "Father", gender="MALE", also_parent=also)
+        found = {x for x in await links(a, fam) if x[0] == "Father" and x[1] == "PARENT_OF"}
+        assert found == ({("Father", "PARENT_OF", "Asha"), ("Father", "PARENT_OF", "Bala")} if also else set())
 
 
 async def test_links_from_before_are_completed_once(family):
@@ -236,7 +246,7 @@ async def test_cross_network_discovery_needs_opt_in_and_grants_nothing(signup):
     asha, _, tara, anjali = await cross_network(signup, True)
     hit = (await asha.get("/relationships/search", q="anjali"))[0]
     assert not hit["in_my_networks"] and hit["person"]["birth_date"] is None
-    assert hit["relationships"][0]["label"] == "maternal first cousin"
+    assert hit["relationships"][0]["label"] == "maternal cousin"
     post = await anjali.post("/posts", {"body": "Only for Two", "audience": {
         "family_ids": [(await anjali.get("/families"))[0]["id"]]}})
     await asha.get(f"/posts/{post['id']}", expect=404)  # being related is not permission

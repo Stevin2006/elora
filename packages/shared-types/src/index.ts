@@ -6,6 +6,7 @@ type S = components["schemas"];
 export type Me = S["MeView"];
 export type UserCard = S["UserCard"];
 export type PersonCard = S["PersonCard"];
+export type Kin = S["Kin"];
 export type TreeNode = S["TreeNode"];
 export type Tree = S["TreeView"];
 export type Edge = S["EdgeView"];

@@ -1,4 +1,5 @@
 "use client";
+import { kinName } from "@elora/core";
 import type { components } from "@elora/shared-types";
 import { useQuery } from "@tanstack/react-query";
 import { MessageCircle, Phone, Plus } from "lucide-react";
@@ -18,7 +19,7 @@ type Near = components["schemas"]["Near"];
 const DROP = 46;
 /** How far the string hangs at a point from 0 to 1 along it. */
 const sag = (x: number) => 4 * DROP * x * (1 - x);
-const kin = (p: Near["person"]) => p.relationship?.native_label ?? p.relationship?.label ?? "";
+const kin = (p: Near["person"], lang: string) => kinName(p.relationship, lang, true);
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const first = (p: Near["person"]) => p.name.split(" ")[0]!;
 
@@ -42,7 +43,7 @@ export function Garland() {
           {Array.from({ length: n * 4 + 1 }, (_, i) => i / (n * 4)).map((x, i) => <span key={x} aria-hidden className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x * 100}%`, top: 8 + sag(x) }}><Marigold size={i % 2 ? 11 : 15} /></span>)}
           <ul className="relative flex">{list ? list.map((x, i) => { const on = x.person.id === id; return (
             <li key={x.person.id} className="rise min-w-0 flex-1" style={{ "--i": i, paddingTop: 8 + sag(at(i)) } as CSSProperties}>
-              <button type="button" aria-pressed={on} aria-label={`${x.person.name}${kin(x.person) ? `, ${kin(x.person)}` : ""}. ${x.last_talked_at ? `Talked ${since(x.last_talked_at)}` : "You haven't talked here yet"}`} onClick={() => setPicked(x.person.id)} className="group grid w-full justify-items-center text-center">
+              <button type="button" aria-pressed={on} aria-label={`${x.person.name}${kin(x.person, lang) ? `, ${kin(x.person, lang)}` : ""}. ${x.last_talked_at ? `Talked ${since(x.last_talked_at)}` : "You haven't talked here yet"}`} onClick={() => setPicked(x.person.id)} className="group grid w-full justify-items-center text-center">
                 <span aria-hidden className="h-5 w-0.5 bg-turmeric" />
                 <span className={cn("grid rounded-full p-[3px] ring-[3px] transition-[box-shadow,transform] duration-200 ease-out group-hover:-rotate-3", on ? "ring-fill" : "ring-transparent group-hover:ring-tint")}><Avatar id={x.person.id} name={x.person.name} url={x.person.avatar_url} size={64} /></span>
                 <span className={cn("mt-1.5 max-w-full truncate px-1 font-semibold leading-tight", on && "text-primary")}>{first(x.person)}</span>
@@ -59,7 +60,7 @@ export function Garland() {
 function Reach({ x: { person: p, last_talked_at }, call, message }: { x: Near; call: string; message: string }) {
   const router = useRouter(), t = useT(), lang = useLang(), english = lang === "en-IN", brief = useBriefing(p.id), [calling, setCalling] = useState(false), items = brief.data?.enabled ? brief.data.items : [];
   const write = useAct(() => ok(api.POST("/api/v1/conversations/direct", { body: { user_id: p.user_id! } })), { refresh: [["conversations"]], onDone: (c) => router.push(`/messages/${c.id}`) });
-  const facts = [upper(kin(p)), last_talked_at ? (english ? `Talked ${since(last_talked_at)}` : when(last_talked_at, lang)) : ""].filter(Boolean).join(" · ");
+  const facts = [upper(kin(p, lang)), last_talked_at ? (english ? `Talked ${since(last_talked_at)}` : when(last_talked_at, lang)) : ""].filter(Boolean).join(" · ");
   return (
     <div className="mx-auto mt-7 grid max-w-xl justify-items-center gap-4 text-center">
       <div className="grid min-h-[7.5rem] content-start gap-1.5" aria-live="polite">

@@ -2731,6 +2731,12 @@ export interface components {
         /** AddRelative */
         AddRelative: {
             /**
+             * Also Parent
+             * @description With SPOUSE: also the parent of the children who have only the anchor
+             * @default false
+             */
+            also_parent: boolean;
+            /**
              * Anchor Person Id
              * Format: uuid
              */

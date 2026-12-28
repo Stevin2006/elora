@@ -1,4 +1,5 @@
 "use client";
+import { alsoParentOf, childrenOfOne } from "@elora/core";
 import type { Gender, Relation } from "@elora/shared-types";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,10 +12,10 @@ const WIDE: [Relation, string, string][] = [["GRANDPARENT", "grandparent", "thei
 export function AddRelative({ open, onClose, familyId, anchor }: { open: boolean; onClose: () => void; familyId?: string; anchor?: string }) {
   const families = useFamilies().data ?? [], [fam, setFam] = useState(familyId ?? ""), family = fam || familyId || families[0]?.id;
   const tree = useTree(family).data, all = useTree().data, people = tree?.nodes ?? [];
-  const [who, setWho] = useState(""), [relation, setRel] = useState<Relation>("PARENT"), [via, setVia] = useState(""), [existing, setExisting] = useState(""), [secret, setSecret] = useState(false);
+  const [who, setWho] = useState(""), [relation, setRel] = useState<Relation>("PARENT"), [via, setVia] = useState(""), [existing, setExisting] = useState(""), [secret, setSecret] = useState(false), [also, setAlso] = useState(true);
   const [p, setP] = useState({ name: "", gender: "UNSPECIFIED" as Gender, birth_date: "", is_deceased: false });
-  const from = who || anchor || tree?.root_person_id || people[0]?.id || "", wide = WIDE.find(([r]) => r === relation);
-  const add = useAct(() => ok(api.POST("/api/v1/relationships", { body: { family_id: family!, anchor_person_id: from, relation, via_person_id: wide && via ? via : null, person_id: existing || null, new_person: existing ? null : { name: p.name.trim(), gender: p.gender, birth_date: p.birth_date || null, is_deceased: p.is_deceased }, is_private: secret } })),
+  const from = who || anchor || tree?.root_person_id || people[0]?.id || "", wide = WIDE.find(([r]) => r === relation), kids = relation === "SPOUSE" && !secret ? childrenOfOne(tree, from) : [];
+  const add = useAct(() => ok(api.POST("/api/v1/relationships", { body: { family_id: family!, anchor_person_id: from, relation, via_person_id: wide && via ? via : null, person_id: existing || null, new_person: existing ? null : { name: p.name.trim(), gender: p.gender, birth_date: p.birth_date || null, is_deceased: p.is_deceased }, is_private: secret, also_parent: also && kids.length > 0 } })),
     { refresh: [["tree"], ["family"], ["families"], ["person"]], onDone: (r) => { toast.success(r.asked ? "Request sent" : "Added to the tree"); setP({ name: "", gender: "UNSPECIFIED", birth_date: "", is_deceased: false }); setExisting(""); setVia(""); onClose(); } });
   const name = people.find((n) => n.id === from)?.name, label = from === tree?.root_person_id ? "my" : `${name}'s`;
   const inside = new Set(people.map((n) => n.id));
@@ -31,6 +32,7 @@ export function AddRelative({ open, onClose, familyId, anchor }: { open: boolean
         {!existing && <><Field label="Name">{(x) => <Input {...x} required value={p.name} maxLength={80} onChange={(e) => setP({ ...p, name: e.target.value })} />}</Field>
           <div className="grid gap-4 sm:grid-cols-2"><Field label="Gender">{(x) => <Select {...x} value={p.gender} onChange={(e) => setP({ ...p, gender: e.target.value as Gender })}>{(["FEMALE", "MALE", "OTHER", "UNSPECIFIED"] as const).map((g) => <option key={g} value={g}>{g === "UNSPECIFIED" ? "Not sure" : sentence(g)}</option>)}</Select>}</Field><Field label="Date of birth">{(x) => <Input {...x} type="date" value={p.birth_date} onChange={(e) => setP({ ...p, birth_date: e.target.value })} />}</Field></div>
           <Toggle label="They have passed away" checked={p.is_deceased} onChange={(is_deceased) => setP({ ...p, is_deceased })} /></>}
+        {kids.length > 0 && !asking && <Toggle label={alsoParentOf(kids)} hint="Turn this off if they aren't." checked={also} onChange={setAlso} />}
         <Toggle label="Keep this link private" hint="Only you and the two people it connects can see it." checked={secret} onChange={setSecret} />
         <Button type="submit" busy={add.isPending} disabled={!from || (!existing && !p.name.trim()) || (!!wide && !via)}>{asking ? `Ask ${asking.name} to join` : <>Add {label} {([...CLOSE, ...WIDE].find(([r]) => r === relation)![1])}</>}</Button></form>}
     </Dialog>

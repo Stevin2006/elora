@@ -52,10 +52,10 @@ def big():
 @pytest.mark.parametrize("a,b,expected", [
     ("me", "dad", "father"), ("me", "sis", "sister"), ("me", "gma", "maternal grandmother"),
     ("me", "dgpa", "paternal grandfather"), ("me", "ggpa", "maternal great-grandfather"),
-    ("me", "aunt", "maternal aunt"), ("me", "uncle", "maternal uncle by marriage"),
-    ("me", "dadbro", "paternal uncle"), ("me", "anjali", "maternal first cousin"),
-    ("me", "cousinp", "paternal first cousin"), ("me", "anjalikid", "maternal first cousin once removed"),
-    ("kid", "anjalikid", "paternal second cousin"), ("kid", "anjali", "paternal first cousin once removed"),
+    ("me", "aunt", "maternal aunt"), ("me", "uncle", "maternal uncle"),
+    ("me", "dadbro", "paternal uncle"), ("me", "anjali", "maternal cousin"),
+    ("me", "cousinp", "paternal cousin"), ("me", "anjalikid", "maternal nephew"),
+    ("kid", "anjalikid", "paternal second cousin"), ("kid", "anjali", "paternal aunt"),
     ("aunt", "me", "nephew"), ("aunt", "kid", "grandniece"), ("gma", "kid", "great-granddaughter"),
     ("me", "wifemom", "mother-in-law"), ("wifemom", "me", "son-in-law"), ("me", "wifesis", "sister-in-law"),
     ("me", "sishub", "brother-in-law"), ("mom", "wifemom", "child's mother-in-law"),
@@ -70,11 +70,11 @@ def test_explanation_matches_product_example(big):
     genders = [big.g.nodes[i].gender for i in r.path[1:]]
     # Siblings known only through shared parents read the same as siblings stated directly.
     assert explain("Anjali", r, genders) == \
-        "Anjali is your mother's sister's daughter, making her your maternal first cousin."
+        "Anjali is your mother's sister's daughter, making her your maternal cousin."
     w = World("me:m mom:f aunt:f anjali:f", ("mom", P, "me"), ("mom", SIB, "aunt"), ("aunt", P, "anjali"))
     r = w.rel("me", "anjali")
     assert explain("Anjali", r, [w.g.nodes[i].gender for i in r.path[1:]]) == \
-        "Anjali is your mother's sister's daughter, making her your maternal first cousin."
+        "Anjali is your mother's sister's daughter, making her your maternal cousin."
 
 
 def test_native_terms_use_side_and_relative_age(big):
@@ -82,7 +82,73 @@ def test_native_terms_use_side_and_relative_age(big):
     assert native(big.rel("me", "dadbro2"), "ta-IN") == "சித்தப்பா"
     assert native(big.rel("me", "gma"), "hi-IN") == "नानी"
     assert native(big.rel("me", "aunt"), "ml-IN") == "വല്യമ്മ"
-    assert native(big.rel("me", "anjali"), "ta-IN") is None  # no guessing
+    assert native(big.rel("me", "anjali"), "ta-IN") == "தங்கை"  # a mother's sister's daughter is a sister
+    assert native(big.rel("kid", "anjalikid"), "ta-IN") is None  # no guessing
+
+
+@pytest.fixture
+def married():
+    """My mother's cousin and his wife, and my wife's relatives on both sides."""
+    return World(
+        "me:m:1996 mum:f:1970 dad:m:1965 grandma:f:1945 greataunt:f:1950 cousin:m:1968 cousinwife:f:1972 wife:f:1998 "
+        "wifemum:f:1972 wifedad:m:1968 wifegran:f:1948 wifegreat:m:1920 wifeuncle:m:1975 wifeuncles:f:1978 "
+        "wifeaunt:f:1966 wifecousin:m:2001 wifesis:f:2000 wifesishub:m:1997 niece:f:2022 mumbro:m:1975 mumbrowife:f:1978 "
+        "mumbroson:m:2002 dadsis:f:1968 dadsisdaughter:f:1994 brother:m:1990 brotherwife:f:1992 brotherson:m:2018",
+        ("mum", P, "me"), ("dad", P, "me"), ("grandma", P, "mum"), ("grandma", SIB, "greataunt"),
+        ("greataunt", P, "cousin"), ("cousin", SP, "cousinwife"), ("me", SP, "wife"), ("wifemum", P, "wife"),
+        ("wifedad", P, "wife"), ("wifegran", P, "wifemum"), ("wifegreat", P, "wifegran"), ("wifegran", P, "wifeuncle"),
+        ("wifeuncle", SP, "wifeuncles"), ("wifedad", SIB, "wifeaunt"), ("wifeuncle", P, "wifecousin"),
+        ("wifemum", P, "wifesis"), ("wifedad", P, "wifesis"), ("wifesis", SP, "wifesishub"), ("wifesis", P, "niece"),
+        ("grandma", P, "mumbro"), ("mumbro", SP, "mumbrowife"), ("mumbro", P, "mumbroson"), ("dad", SIB, "dadsis"),
+        ("dadsis", P, "dadsisdaughter"), ("mum", P, "brother"), ("dad", P, "brother"), ("brother", SP, "brotherwife"),
+        ("brother", P, "brotherson"))
+
+
+@pytest.mark.parametrize("who,en,ta,ml,hi", [
+    ("cousin", "maternal uncle", "மாமா", "അമ്മാവൻ", "मामा"),
+    ("cousinwife", "maternal aunt", "மாமி", "അമ്മായി", "मामी"),
+    ("greataunt", "maternal great-aunt", "பாட்டி", "മുത്തശ്ശി", "नानी"),
+    ("wifemum", "mother-in-law", "மாமியார்", "അമ്മായിയമ്മ", "सास"),
+    ("wifegran", "grandmother", "பாட்டி", "മുത്തശ്ശി", "नानी"),
+    ("wifegreat", "great-grandfather", "கொள்ளுத்தாத்தா", "മുതുമുത്തച്ഛൻ", "परनाना"),
+    ("wifeuncle", "uncle", "மாமா", "അമ്മാവൻ", "मामा"), ("wifeuncles", "aunt", "அத்தை", "അമ്മായി", "मामी"),
+    ("wifeaunt", "aunt", "அத்தை", "അമ്മായി", "बुआ"),
+    ("wifecousin", "brother-in-law", "மச்சான்", "അളിയൻ", "साला"),
+    ("wifesis", "sister-in-law", "மச்சினி", "ഭാര്യാസഹോദരി", "साली"),
+    ("wifesishub", "brother-in-law", "சகலை", None, "साढ़ू"), ("niece", "niece", None, "മരുമകൾ", "भांजी"),
+    ("mumbro", "maternal uncle", "மாமா", "അമ്മാവൻ", "मामा"),
+    ("mumbrowife", "maternal aunt", "மாமி", "അമ്മായി", "मामी"),
+    ("mumbroson", "maternal cousin", "மாமா மகன்", "അമ്മാവന്റെ മകൻ", "ममेरा भाई"),
+    ("dadsis", "paternal aunt", "அத்தை", "അമ്മായി", "बुआ"),
+    ("dadsisdaughter", "paternal cousin", "அத்தை மகள்", "അമ്മായിയുടെ മകൾ", "फुफेरी बहन"),
+    ("brother", "brother", "அண்ணன்", "ചേട്ടൻ", "बड़ा भाई"),
+    ("brotherwife", "sister-in-law", "அண்ணி", "ചേട്ടത്തി", "भाभी"),
+    ("brotherson", "nephew", "சகோதரர் மகன்", "മരുമകൻ", "भतीजा"),
+])
+def test_relatives_have_the_names_people_call_them(married, who, en, ta, ml, hi):
+    r = married.rel("me", who)
+    assert (english(r), native(r, "ta-IN"), native(r, "ml-IN"), native(r, "hi-IN")) == (en, ta, ml, hi)
+
+
+def test_a_wife_has_her_own_names_for_the_same_people(married):
+    names = {w: native(married.rel("wife", w), "ta-IN") for w in ("brother", "dadsisdaughter", "brotherwife", "mum")}
+    assert names == {"brother": "கொழுந்தனார்", "dadsisdaughter": "நாத்தனார்", "brotherwife": "ஓரகத்தி", "mum": "மாமியார்"}
+
+
+def test_the_sentence_uses_short_steps(married):
+    def said(who):
+        r = married.rel("me", who)
+        return explain("Rani", r, r.genders[1:])
+    assert said("cousinwife") == "Rani is your maternal grandmother's sister's son's wife, making her your maternal aunt."
+    assert said("wifegran") == "Rani is your wife's maternal grandmother, making her your grandmother."
+    assert said("wifemum") == "Rani is your wife's mother, making her your mother-in-law."
+    assert said("grandma") == "Rani is your maternal grandmother."
+
+
+def test_people_who_are_not_linked_to_me_still_stand_in_the_right_rows():
+    w = World("me:m father:m son:m alone:f", ("father", "ADOPTIVE_PARENT_OF", "son"))
+    rows = w.g.rows(w.ids["me"], w.ids.values())
+    assert {n: rows[i] for n, i in w.ids.items()} == {"me": 0, "father": 1, "son": 0, "alone": 0}
 
 
 def test_step_adoptive_half_and_guardian():

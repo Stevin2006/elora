@@ -102,8 +102,10 @@ async def kin_lookup(db: AsyncSession, user_id: uuid.UUID, cross_network: bool =
                      friend: uuid.UUID | None = None) -> KinLookup:
     graph, people = await viewer_graph(db, user_id, cross_network=cross_network, friend=friend)
     me = next((p.id for p in people.values() if p.user_id == user_id), None)
-    lang = await db.scalar(select(UserProfile.preferred_language).where(UserProfile.user_id == user_id)) or "en-IN"
-    return KinLookup(graph, people, me, lang)
+    menus, spoken = (await db.execute(select(UserProfile.preferred_language, UserProfile.communication_language).where(
+        UserProfile.user_id == user_id))).one_or_none() or ("en-IN", "en-IN")
+    # Someone who reads English menus but speaks Tamil still says "மாமா".
+    return KinLookup(graph, people, me, spoken if menus == "en-IN" else menus)
 
 
 async def user_cards(db: AsyncSession, ids, kin: KinLookup | None = None) -> dict[uuid.UUID, UserCard]:

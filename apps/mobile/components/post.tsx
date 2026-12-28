@@ -1,22 +1,22 @@
-import { ago, sentence } from "@elora/core";
+import { ago, kinName, sentence } from "@elora/core";
 import type { Emoji, Post, PostType } from "@elora/shared-types";
 import { useRouter } from "expo-router";
 import { Bookmark, BookOpen, Ellipsis, Flag, ImagePlus, MessageCircle, Pencil, Trash2, X } from "lucide-react-native";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { api, ok, pickMedia, upload, useAct, useFamilies, useRelatives, useT, type Picked } from "@/lib/data";
+import { api, ok, pickMedia, upload, useAct, useFamilies, useLang, useRelatives, useT, type Picked } from "@/lib/data";
 import { Marigold } from "./garland";
 import { Gallery, go, React_, ReportSheet, Recorder } from "./parts";
 import { Actions, Avatar, Button, Chips, Confirm, Field, IconBtn, Input, Pick, Row, Sheet, T, Toggle, useC } from "./ui";
 const LISTS = [["feed"], ["post"]];
 export function PostCard({ post, detail, onDeleted }: { post: Post; detail?: boolean; onDeleted?: () => void }) {
-  const at = { params: { path: { post_id: post.id } } }, router = useRouter(), c = useC(), [menu, setMenu] = useState(false), [edit, setEdit] = useState(false), [body, setBody] = useState(post.body), [report, setReport] = useState(false), [gone, setGone] = useState(false);
+  const at = { params: { path: { post_id: post.id } } }, router = useRouter(), c = useC(), lang = useLang(), [menu, setMenu] = useState(false), [edit, setEdit] = useState(false), [body, setBody] = useState(post.body), [report, setReport] = useState(false), [gone, setGone] = useState(false);
   const react = useAct((emoji: Emoji | null) => ok(api.PUT("/api/v1/posts/{post_id}/reaction", { ...at, body: { emoji } })), { refresh: LISTS }), save = useAct((saved: boolean) => ok(api.PUT("/api/v1/posts/{post_id}/saved", { params: { ...at.params, query: { saved } } })), { refresh: LISTS });
   const change = useAct(() => ok(api.PATCH("/api/v1/posts/{post_id}", { ...at, body: { body } })), { refresh: LISTS, onDone: () => setEdit(false) }), remove = useAct(() => ok(api.DELETE("/api/v1/posts/{post_id}", at)), { refresh: [["feed"]], done: "Post deleted", onDone: () => { setGone(false); onDeleted?.(); } });
   const total = post.reactions.reduce((n, r) => n + r.count, 0), open = () => router.push(go(`/posts/${post.id}`)), kin = post.author.relationship;
   return <View style={{ gap: 10 }}>
-    <Row><Pressable accessibilityRole="link" accessibilityLabel={`${post.author.name}'s profile`} disabled={!post.author.person_id} onPress={() => router.push(go(`/people/${post.author.person_id}`))}><Avatar id={post.author.id} name={post.author.name} url={post.author.avatar_url} /></Pressable><Pressable style={{ flex: 1 }} onPress={detail ? undefined : open}><T weight={600} lines={1}>{post.author.name}</T>{!!kin && <T size={15} color="muted" lines={1}>{kin.native_label ?? kin.label}</T>}<T size={15} color="muted" lines={1}>{ago(post.created_at)} · {post.audience_label}{post.edited_at ? " · Edited" : ""}</T></Pressable><IconBtn label="Post options" icon={Ellipsis} onPress={() => setMenu(true)} /></Row>
+    <Row><Pressable accessibilityRole="link" accessibilityLabel={`${post.author.name}'s profile`} disabled={!post.author.person_id} onPress={() => router.push(go(`/people/${post.author.person_id}`))}><Avatar id={post.author.id} name={post.author.name} url={post.author.avatar_url} /></Pressable><Pressable style={{ flex: 1 }} onPress={detail ? undefined : open}><T weight={600} lines={1}>{post.author.name}</T>{!!kin && <T size={15} color="muted" lines={1}>{kinName(kin, lang, true)}</T>}<T size={15} color="muted" lines={1}>{ago(post.created_at)} · {post.audience_label}{post.edited_at ? " · Edited" : ""}</T></Pressable><IconBtn label="Post options" icon={Ellipsis} onPress={() => setMenu(true)} /></Row>
     {post.type !== "UPDATE" && <Row gap={6}><Marigold size={13} /><T size={15} weight={600} color="muted">{sentence(post.type)}</T></Row>}{!!post.body && <Pressable onPress={detail ? undefined : open}><T size={18} selectable={detail} lines={detail ? undefined : 8}>{post.body}</T></Pressable>}{post.mentions.length > 0 && <T size={16} color="muted">With {post.mentions.map((m) => m.name).join(", ")}</T>}
     {!!post.story_id && <Button small tone="soft" icon={BookOpen} title="Read the story" onPress={() => router.push(go(`/heritage/${post.story_id}`))} style={{ alignSelf: "flex-start" }} />}{post.media.length > 0 && <Gallery media={post.media} />}
     <Row gap={2} style={{ marginBottom: -8, marginLeft: -8 }}><React_ mine={post.my_reaction} onPick={(e) => react.mutate(e)} />{total > 0 && <T size={16} color="muted" style={{ marginRight: 10 }}>{total}</T>}<IconBtn label={`${post.comment_count} comments`} icon={MessageCircle} onPress={detail ? undefined : open} />{post.comment_count > 0 && <T size={16} color="muted">{post.comment_count}</T>}<View style={{ flex: 1 }} />{post.saved && <Bookmark size={19} color={c.primary} fill={c.primary} style={{ marginRight: 8 }} accessibilityLabel="Saved" />}</Row>
