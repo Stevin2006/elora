@@ -27,7 +27,7 @@ export function FamilyRequests({ user }: { user?: string }) {
   const busy = (id: string) => answer.isPending && answer.variables?.id === id;
   return (
     <section aria-label={t("Family requests")} className={user ? "" : "mb-8"}><h2 className="mb-1 text-[1.3rem]">{t("Family requests")}</h2>
-      <ul className="divide-y divide-line">
+      <ul className={user ? "divide-y divide-line" : "grid gap-x-8 xl:grid-cols-2"}>
         {incoming.map((r) => <Line key={r.id} who={r.person} text={askedToJoin(r)} hint={joiningMeans(r.member_count)}><Button size="sm" busy={busy(r.id)} onClick={() => answer.mutate({ id: r.id, act: "accept" })}>Accept</Button><Button size="sm" tone="soft" disabled={busy(r.id)} onClick={() => answer.mutate({ id: r.id, act: "decline" })}>Decline</Button></Line>)}
         {suggested.map((s) => <Line key={s.family_id + s.person.id} who={s.person} text={notInYet(s)} hint="They join once they accept."><Button size="sm" busy={ask.isPending && ask.variables === s} onClick={() => ask.mutate(s)}>Ask to join</Button></Line>)}
         {outgoing.map((r) => <Line key={r.id} who={r.person} text={`You asked ${r.person.name} to join ${r.family_name}.`} hint="They join once they accept."><Button size="sm" tone="soft" busy={busy(r.id)} onClick={() => answer.mutate({ id: r.id, act: "cancel" })}>Cancel request</Button></Line>)}

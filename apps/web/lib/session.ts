@@ -21,23 +21,26 @@ async function session(action: string, body: unknown = {}): Promise<Granted> {
 
 /**
  * Refresh tokens rotate on use, so tabs take turns. Browsers only offer locks on https and localhost, so without them
- * a tab may find another got there first, and waits a moment for the new cookie.
+ * a tab may find another got there first, and waits a moment for the new cookie. With many tabs it can be several
+ * cookies behind, which the API can't tell from a session that ended.
  */
-async function renew(): Promise<string | null> {
+let renewing: Promise<string | null> | null = null;
+function renew(): Promise<string | null> {
   const run = async (tries = 0): Promise<string | null> => {
     try {
       return keep(await session("refresh"));
     } catch (e) {
-      const again = e instanceof ApiFailure && (e.code === "refresh_raced" ? tries < 6 : e.code === "session_ended" && tries < 1);
+      const again = e instanceof ApiFailure && (e.code === "refresh_raced" ? tries < 6 : e.code === "session_ended" && tries < 4);
       if (again) { await new Promise((r) => setTimeout(r, 150 * (tries + 1) + Math.random() * 200)); return run(tries + 1); }
       if (e instanceof ApiFailure && e.status === 401) { token = null; listeners.forEach((f) => f()); return null; }
       throw e;
     }
   };
-  // Several requests ask at once when a page opens. Whoever waited uses the token the first one got: refreshing again
+  // Several requests ask at once when a page opens; they share one refresh, or a tab would race itself. Whoever waited uses the token the first one got: refreshing again
   // for each would leave a refresh under way when the page is left, and the session with it.
   const had = token, turn = () => (token !== had && current()) || run();
-  return navigator.locks ? navigator.locks.request("elora-refresh", async () => turn()) : turn();
+  const start = async (): Promise<string | null> => (navigator.locks ? navigator.locks.request("elora-refresh", async () => turn()) : turn());
+  return (renewing ??= start().finally(() => { renewing = null; }));
 }
 
 /** Whether this server lets people try the invented family. Any problem counts as no. */

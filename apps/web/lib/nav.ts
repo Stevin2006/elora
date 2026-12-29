@@ -34,3 +34,5 @@ export function useSubs() {
   const path = usePathname(), view = useView(), subs = placeOf(path)?.subs ?? [], views = VIEWS[path] ?? [];
   return { subs, now: open(subs, path, view), views, viewNow: open(views, path, view) };
 }
+/** Sections of Family, and one family, fill the screen as the tree does. A relative's own page is for reading and stays narrow. */
+export function useWide(): boolean { const path = usePathname(); return placeOf(path)?.href === "/tree" && !within(path, "/people"); }
