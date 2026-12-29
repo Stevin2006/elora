@@ -106,6 +106,14 @@ async def delete_session(session_id: uuid.UUID, me: Me, db: DB):
     return Ok()
 
 
+def _card(past: list[AprilMessage]) -> orchestrator.Card | None:
+    """The newest reminder April suggested in the last few lines, so that "no, on the 3rd" changes that one."""
+    for m in reversed(past[-6:]):
+        if (p := m.meta.get("proposal")) and p["action"] == "CREATE_REMINDER":
+            return orchestrator.Card(tools.Proposal.model_validate(p), m.created_at)
+    return None
+
+
 async def _begin(db: DB, me: uuid.UUID, body: Ask):
     await rate_limit(f"april:{me}", 30, 60)
     if provider.enabled():
@@ -118,7 +126,7 @@ async def _begin(db: DB, me: uuid.UUID, body: Ask):
     past = list(await db.scalars(select(AprilMessage).where(AprilMessage.session_id == s.id)
                                  .order_by(AprilMessage.created_at.desc()).limit(10)))[::-1]
     history = [{"role": "user" if m.role == "USER" else "assistant", "content": m.body} for m in past]
-    turn = await orchestrator.prepare(db, me, body.text, history=history)
+    turn = await orchestrator.prepare(db, me, body.text, history=history, card=_card(past))
     db.add(AprilMessage(session_id=s.id, role="USER", body=body.text, created_at=now()))
     s.updated_at = now()
     await db.commit()

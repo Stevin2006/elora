@@ -24,6 +24,8 @@ TIMEOUT = httpx.Timeout(45, connect=5)
 # sarvam-105b thinks before it answers, and those tokens count towards max_tokens. Without room for them the
 # answer comes back empty. Callers give the length of the answer; this is added on top.
 THINKING_ROOM = 2500
+# Only "none" stops the thinking. Sarvam's documentation says null, but measured on 2026-12-29 null thinks as usual.
+NO_THINKING = "none"
 
 
 def require() -> None:
@@ -130,14 +132,16 @@ async def _send(op: str, client: httpx.AsyncClient, method: str, url: str, **kw)
 
 
 # ---------------------------------------------------------------- language model
+def _thinking(max_tokens: int, direct: bool) -> dict:
+    return {"max_tokens": max_tokens, "reasoning_effort": NO_THINKING} if direct else \
+        {"max_tokens": max_tokens + THINKING_ROOM, "reasoning_effort": "low"}
+
+
 async def chat(messages: list[dict], *, schema: dict | None = None, max_tokens: int = 1200,
                temperature: float = 0.3, direct: bool = False) -> str:
     """`direct` answers without thinking first: quicker, and it can't use up its room before saying anything."""
     st = get_settings()
-    body: dict = {"model": st.sarvam_voice_llm_model, "messages": messages, "max_tokens": max_tokens,
-                  "temperature": temperature}
-    if not direct:
-        body.update(model=st.sarvam_llm_model, max_tokens=max_tokens + THINKING_ROOM, reasoning_effort="low")
+    body: dict = {"model": st.sarvam_llm_model, "messages": messages, "temperature": temperature, **_thinking(max_tokens, direct)}
     if schema:
         body["response_format"] = {"type": "json_schema", "json_schema": {"name": "result", "schema": schema,
                                                                           "strict": True}}
@@ -162,14 +166,11 @@ async def chat_json(messages: list[dict], schema: dict, **kw) -> dict:
         raise unavailable("April returned something unreadable. Please try again.", "ai_bad_output") from exc
 
 
-async def chat_stream(messages: list[dict], *, model: str | None = None, max_tokens: int = 900,
-                      temperature: float = 0.4) -> AsyncIterator[str]:
-    st = get_settings()
-    model = model or st.sarvam_llm_model
-    body: dict = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature,
-                  "stream": True, "stream_options": {"include_usage": True}}
-    if model == "sarvam-105b":
-        body.update(reasoning_effort="low", max_tokens=max_tokens + THINKING_ROOM)
+async def chat_stream(messages: list[dict], *, direct: bool = False, max_tokens: int = 900,
+                      temperature: float = 0.4, again: bool = False) -> AsyncIterator[str]:
+    """`direct` begins to answer at once. An answer that comes back empty is asked for once more, without thinking."""
+    body: dict = {"model": get_settings().sarvam_llm_model, "messages": messages, "temperature": temperature,
+                  "stream": True, "stream_options": {"include_usage": True}, **_thinking(max_tokens, direct)}
     await reserve("chat_stream")
     start, first = time.perf_counter(), True
     try:
@@ -193,9 +194,8 @@ async def chat_stream(messages: list[dict], *, model: str | None = None, max_tok
                             AI_LATENCY.labels("first_token").observe(time.perf_counter() - start)
                             first = False
                         yield text
-        if first and model == st.sarvam_llm_model != st.sarvam_voice_llm_model:  # it thought until the room ran out
-            async for text in chat_stream(messages, model=st.sarvam_voice_llm_model, max_tokens=max_tokens,
-                                          temperature=temperature):
+        if first and not again:  # it thought until the room ran out
+            async for text in chat_stream(messages, direct=True, max_tokens=max_tokens, temperature=temperature, again=True):
                 yield text
         elif first:
             raise _no_answer("chat_stream")

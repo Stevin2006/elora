@@ -111,6 +111,21 @@ async def add_reminder(body: ReminderIn, me: Me, db: DB):
     return r
 
 
+@router.put("/reminders/{reminder_id}", response_model=ReminderView)
+async def change_reminder(reminder_id: uuid.UUID, body: ReminderIn, me: Me, db: DB):
+    r = await db.scalar(select(Reminder).where(Reminder.id == reminder_id, Reminder.user_id == me.id,
+                                               Reminder.status.in_(["SCHEDULED", "SENT"])).with_for_update())
+    if not r:
+        raise not_found("Reminder")
+    if body.due_at < now() - timedelta(minutes=5):
+        raise invalid("Choose a time in the future")
+    if body.person_id and body.person_id != r.person_id:
+        await require_person(db, me.id, body.person_id)
+    r.text, r.due_at, r.person_id, r.repeat_days, r.status = body.text, body.due_at, body.person_id, body.repeat_days, "SCHEDULED"
+    await db.commit()
+    return r
+
+
 @router.put("/reminders/{reminder_id}/status", response_model=Ok)
 async def set_reminder(reminder_id: uuid.UUID, me: Me, db: DB, done: bool = True):
     res = await db.execute(update(Reminder).where(Reminder.id == reminder_id, Reminder.user_id == me.id)

@@ -75,7 +75,7 @@ async def embeddings(body: dict):
 
 @app.post("/v2/chat/completions")
 async def chat(body: dict):
-    assert body["model"] in ("sarvam-105b", "sarvam-105b-conversations")
+    assert body["model"] == "sarvam-105b" and body["reasoning_effort"] in ("low", "none")  # null doesn't stop the thinking
     if "look_for" in json.dumps(body.get("response_format", {})):  # April working out what is wanted
         state.planned.append(body)
         # Unless a test says what was understood, nothing usable comes back and April falls back to her fixed rules.
@@ -91,7 +91,7 @@ async def chat(body: dict):
     else:
         text = state.replies.pop(0) if state.replies else "Here is what I found. [S1] [S99]"
         text = text(body) if callable(text) else text
-    if body["model"] == "sarvam-105b" and body["max_tokens"] < 2500:
+    if body["reasoning_effort"] != "none" and body["max_tokens"] < 2500:
         text = ""  # as the real one does: thinking uses up a small budget and nothing is left for the answer
     if not body.get("stream"):
         return {"choices": [{"index": 0, "message": {"content": text}, "finish_reason": "stop"}],

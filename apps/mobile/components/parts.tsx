@@ -1,6 +1,6 @@
 import { brand } from "@elora/design-tokens";
 import { problem } from "@/lib/problem";
-import { ago, connection, duration, LINK, sentence } from "@elora/core";
+import { ago, clock, connection, dayLabel, duration, LINK, sentence } from "@elora/core";
 import type { Emoji, Media, PersonCard, Proposal, Relationship, Source } from "@elora/shared-types";
 import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
 import { Image } from "expo-image";
@@ -9,7 +9,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { AlarmClock, BadgeCheck, Check, ChevronDown, Drama, FileText, MessageCircle, Mic, Pause, Phone, Play, RotateCcw, Send, SmilePlus, Square } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { api, ok, openDirect, toast, useAct, useBriefing, useMe, useTree, type Picked, useT, useInFamily } from "@/lib/data";
+import { api, ok, openDirect, saveReminder, toast, useAct, useBriefing, useMe, useTree, type Picked, useT, useInFamily } from "@/lib/data";
 import { randomId } from "@/lib/id";
 import { startCall } from "@/lib/call";
 import Svg, { Path as Line } from "react-native-svg";
@@ -108,13 +108,13 @@ export function ProposalCard({ p }: { p: Proposal }) {
   const router = useRouter(), person = useTree().data?.nodes.find((n) => n.id === p.person_id || (p.user_id && n.user_id === p.user_id)), who = person?.name.split(" ")[0];
   const [text, setText] = useState(p.text ?? ""), [due, setDue] = useState(p.due_at ? new Date(p.due_at) : new Date(Date.now() + 86_400_000)), [done, setDone] = useState<string | null>(null), [calling, setCalling] = useState(false), c = useC();
   const act = useAct(async () => {
-    if (p.action === "CREATE_REMINDER") { await ok(api.POST("/api/v1/reminders", { body: { text: text.trim(), due_at: due.toISOString(), person_id: p.person_id ?? null } })); return "Reminder set"; }
+    if (p.action === "CREATE_REMINDER") { const at = due.toISOString(); await saveReminder({ text: text.trim(), due_at: at, person_id: p.person_id ?? null }, p.reminder_id); return `${p.reminder_id ? "Reminder changed to" : "Reminder set for"} ${dayLabel(at)} at ${clock(at)}`; }
     const chat = await openDirect(p.user_id!);
     await ok(api.POST("/api/v1/conversations/{conversation_id}/messages", { params: { path: { conversation_id: chat.id } }, body: { client_id: randomId(), body: text.trim(), media_ids: [], voice: false } })); return "Sent";
   }, { refresh: [["reminders"], ["conversations"], ["messages"]], onDone: setDone });
-  if (done) return <Row gap={7}><Check size={20} color={c.success} /><T weight={600} live>{done}</T></Row>;
+  if (done) return <Row gap={7}><Check size={20} color={c.success} /><T weight={600} live style={{ flexShrink: 1 }}>{done}</T>{p.action === "CREATE_REMINDER" && <Button small tone="quiet" title="See all" onPress={() => router.push(go("/april/reminders"))} />}</Row>;
   return <Card tone="tint"><H size={18}>{p.title}</H>
-    {p.action === "CREATE_REMINDER" && <><Input accessibilityLabel="Reminder" value={text} onChangeText={setText} maxLength={300} /><DateField label="When" value={due} onChange={setDue} time /><Button icon={AlarmClock} title="Set reminder" busy={act.isPending} disabled={!text.trim()} onPress={() => act.mutate(undefined)} /></>}
+    {p.action === "CREATE_REMINDER" && <><Input accessibilityLabel="Reminder" value={text} onChangeText={setText} maxLength={300} /><DateField label="When" value={due} onChange={setDue} time /><Button icon={AlarmClock} title={p.reminder_id ? "Change reminder" : "Set reminder"} busy={act.isPending} disabled={!text.trim()} onPress={() => act.mutate(undefined)} /></>}
     {p.action === "SEND_MESSAGE" && (p.user_id ? <><Input accessibilityLabel="Message" multiline value={text} onChangeText={setText} maxLength={2000} /><Button icon={Send} title={who ? `Send to ${who}` : "Send"} busy={act.isPending} disabled={!text.trim()} onPress={() => act.mutate(undefined)} /></> : <T>They aren't on Elora yet, so there's no one to send this to.</T>)}
     {p.action === "START_CALL" && (p.user_id ? <><Button icon={Phone} title={`Call ${who ?? ""}`} onPress={() => setCalling(true)} /><CallSheet open={calling} onClose={() => setCalling(false)} user={{ id: p.user_id, name: person?.name ?? "them", person_id: p.person_id }} /></> : <T>They aren't on Elora yet, so you can't call them here.</T>)}
     {p.action === "START_REHEARSAL" && <Button icon={Drama} title="Rehearse" onPress={() => router.push({ pathname: "/rehearse", params: { scenario: text, person: p.person_id ?? "" } } as Href)} />}</Card>;

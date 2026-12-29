@@ -25,6 +25,9 @@ sequenceDiagram
 - **Permission.** The model only receives evidence that has passed the SQL rules. It has no way to ask for more.
 - **Choosing tools.** First the quick model fills in a small form: what you want (a chat, a fact, advice, a message, a reminder, a call, a rehearsal), about whom, words to search for, and any text or time. Code checks the form and picks the tools, which apply the same permission rules. The model never calls a tool. If the form is unusable, fixed English rules are used. Group chats skip this step.
 - **Kinship, dates, commitments.** Computed or read from the database.
+- **One model.** `sarvam-105b` does everything. For advice, promises and the family tree it thinks first; for speech, plain facts and filling in the form it answers at once with `reasoning_effort: "none"` (measured 29 December 2026: 0.5 s instead of 5 to 10 s, equally correct on four plain facts).
+- **What's new.** She judges every post as waiting for you, serious, happy or small. The code picks three in that order and adds their sources. Happy news is hinted at, so there is something left to ask the relative.
+- **Reminder days.** "In 4 days" and named days are worked out by code in English, Tamil, Malayalam and Hindi. A plan you mention gets a reminder the evening before. A correction changes the same reminder.
 - **Actions.** Reminders, message drafts, calls and rehearsals come back as a card. Nothing happens until you confirm it.
 
 ## Helping, not reporting

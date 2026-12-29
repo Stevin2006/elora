@@ -18,7 +18,7 @@ from ..authz import not_blocked, person_visible, require_person
 from ..errors import ApiError, invalid
 from ..infra import audit, rate_limit
 from ..kinship.labels import english, explain
-from ..models import ConsentRecord, Memory, Person, UserProfile, VoiceAuthorization, VoiceProfile
+from ..models import ConsentRecord, Memory, Person, Reminder, UserProfile, VoiceAuthorization, VoiceProfile
 from ..security import now
 from ..views import KinLookup, friend_ids, kin_lookup
 from . import briefing, retrieval
@@ -80,6 +80,7 @@ class ReminderArg(In):
     text: str = Field(min_length=1, max_length=300)
     due_at: AwareDatetime
     person_id: uuid.UUID | None = None
+    reminder_id: uuid.UUID | None = Field(None, description="Set when an existing reminder is being corrected")
 
 
 class DraftArg(In):
@@ -101,6 +102,7 @@ class Proposal(BaseModel):
     user_id: uuid.UUID | None = None
     text: str = ""
     due_at: datetime | None = None
+    reminder_id: uuid.UUID | None = None  # the saved reminder this would change, instead of making another
 
 
 class ProfileOut(BaseModel):
@@ -241,8 +243,18 @@ async def _reminder(c: Ctx, a: ReminderArg) -> Proposal:
         await require_person(c.db, c.user_id, a.person_id)
     if a.due_at < now() - timedelta(minutes=5):
         raise invalid("That time has already passed")
-    return Proposal(action="CREATE_REMINDER", title="Set this reminder?", person_id=a.person_id, text=a.text,
-                    due_at=a.due_at)
+    if a.reminder_id and not await c.db.scalar(select(Reminder.id).where(
+            Reminder.id == a.reminder_id, Reminder.user_id == c.user_id, Reminder.status.in_(["SCHEDULED", "SENT"]))):
+        a.reminder_id = None  # done or removed since: this makes a new one
+    return Proposal(action="CREATE_REMINDER", title="Change this reminder?" if a.reminder_id else "Set this reminder?",
+                    person_id=a.person_id, text=a.text, due_at=a.due_at, reminder_id=a.reminder_id)
+
+
+async def _reminders(c: Ctx, a: Empty) -> EvidenceOut:
+    rows = await c.db.scalars(select(Reminder).where(Reminder.user_id == c.user_id, Reminder.status == "SCHEDULED")
+                              .order_by(Reminder.due_at).limit(8))
+    return EvidenceOut(items=[Evidence(ref="", type="EVENT", id=r.id, text=f"Reminder set by the person asking: {r.text}", when=r.due_at,
+                                       title="REMINDER", link="/april/reminders", score=1) for r in rows])
 
 
 async def _reachable(c: Ctx, person_id: uuid.UUID) -> Person:
@@ -290,6 +302,7 @@ TOOLS: dict[str, Tool] = {
     "search_family_stories": Tool(SearchArg, EvidenceOut, _searcher({"STORY"})),
     "search_everything": Tool(SearchArg, EvidenceOut, _searcher(set()), group_safe=True),
     "get_upcoming_events": Tool(Empty, EvidenceOut, _events, group_safe=True),
+    "get_reminders": Tool(Empty, EvidenceOut, _reminders),
     "get_unresolved_commitments": Tool(CommitmentArg, EvidenceOut, _commitments),
     "get_precall_briefing": Tool(PersonArg, briefing.Briefing, _brief),
     "get_authorized_voice_profiles": Tool(Empty, VoicesOut, _voices),

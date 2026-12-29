@@ -184,7 +184,7 @@ The installable file appears in `apps/mobile/apk`. The phone must be on the same
 | Sarvam product | Model | What it does in Elora |
 |---|---|---|
 | Chat | `sarvam-105b` | Answers, notes from calls and chats, rehearsal partner, calm rewording |
-| Chat for conversation | `sarvam-105b-conversations` | Replies in a spoken conversation |
+| Chat for conversation | `sarvam-105b`, without thinking | Replies in a spoken conversation, plain facts, choosing what news to tell |
 | Speech to text | `saaras:v4` | April Voice, call transcripts, recorded stories |
 | Text to speech | `bulbul:v4-flash` | A voice made for each of the eleven languages, and a different one for the rehearsal partner. Punjabi uses `bulbul:v3` for April |
 | Embeddings | `embeddinggemma-2` | Search by meaning across four languages |

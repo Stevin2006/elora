@@ -6,19 +6,30 @@ import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from datetime import time as clock
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..errors import ApiError
-from ..models import UserProfile
+from ..models import Reminder, UserProfile
+from ..security import now
 from ..views import user_cards
 from . import briefing, prompts, provider, tools
-from .memory import named_day, spoken_date
+from .memory import WHEN, named_day, relative_day, spoken_date
 from .retrieval import Evidence, Scope, route, time_window
 
 LANG = provider.SPOKEN
 log = logging.getLogger("elora.april")
+
+
+@dataclass
+class Card:
+    """The last reminder April suggested in this talk, and when. "No, on the 3rd" is about this one."""
+
+    proposal: tools.Proposal
+    at: datetime
 
 
 @dataclass
@@ -36,7 +47,7 @@ class Turn:
 
 
 async def prepare(db: AsyncSession, user_id: uuid.UUID, question: str, *, conversation_id: uuid.UUID | None = None,
-                  history: list[dict] | None = None) -> Turn:
+                  history: list[dict] | None = None, card: Card | None = None) -> Turn:
     profile = await db.get(UserProfile, user_id)
     ctx = tools.Ctx(db, user_id, Scope(user_id, conversation_id))
     turn = Turn(question, route(question), language=profile.communication_language, name=profile.display_name,
@@ -48,13 +59,13 @@ async def prepare(db: AsyncSession, user_id: uuid.UUID, question: str, *, conver
     named = people = await tools.called(ctx, question, tools.mentioned(kin, question, friends))
     look_for = ""
     if not group:
-        if provider.enabled() and (p := await _plan(ctx, kin, friends, turn, history or [])):
+        if provider.enabled() and (p := await _plan(ctx, kin, friends, turn, history or [], card)):
             look_for = p["look_for"][:200]
             if len(people) == 1:  # named outright, so there is nothing to work out
                 p["person"] = people[0]
             elif p["person"]:
                 people = [p["person"]]
-            turn.want, turn.who, turn.proposal = p["want"], p["who"].strip(), await _propose(ctx, p, turn)
+            turn.want, turn.who, turn.proposal = p["want"], p["who"].strip(), await _propose(ctx, p, turn, card)
         else:
             turn.proposal = await _intent(ctx, question, people, turn)
     authors = [p.user_id for p in people if p.user_id]
@@ -66,15 +77,24 @@ async def prepare(db: AsyncSession, user_id: uuid.UUID, question: str, *, conver
                                                                            bool(TREE.search(question))))
     if tree:
         turn.want = "TREE"
+    elif not group and not named and turn.want in ("", "FIND") and NEWS.search(question):
+        turn.want = "NEWS"
     if not group and people and turn.want not in ("CHAT", "FEELING") and (turn.route == "RELATIONSHIP_QUERY" or len(people) <= 2):
         for p in people[:3]:
             found += (await tools.run(ctx, "get_family_relationship", person_id=p.id)).items[:2]
     if not turn.proposal and turn.want in ("", "FIND", "CALENDAR") and (turn.want == "CALENDAR" or turn.route == "EVENT_QUERY" or re.search(r"\b(next|upcoming|when|plan)", question, re.I)):
         found += (await tools.run(ctx, "get_upcoming_events")).items
+    if not group and not turn.proposal and (turn.want == "REMIND" or turn.want in ("", "FIND", "CALENDAR") and REMINDERS.search(question)):
+        found = (await tools.run(ctx, "get_reminders")).items + found
     if turn.proposal or turn.want in ("CHAT", "FEELING"):
         pass  # the card is the answer, or nothing was asked; searching only finds distractions
     elif tree:
         found += (await tools.run(ctx, "get_family_tree", person_ids=[p.id for p in (named or people)[:3]])).items
+    elif turn.want == "NEWS":
+        about["since"] = since or now() - timedelta(days=10)
+        posts = (await tools.run(ctx, "search_family_posts", **about, author_ids=authors)).items
+        found += [e for e in posts if e.author_id != user_id]
+        found += (await tools.run(ctx, "get_upcoming_events")).items[:3]
     elif turn.want in ("ADVICE", "MESSAGE", "REMIND", "CALL", "REHEARSE"):  # the last four when something was missing
         for p in people[:1]:
             if p in friends:
@@ -122,7 +142,8 @@ async def prepare(db: AsyncSession, user_id: uuid.UUID, question: str, *, conver
 
 
 # ---------------------------------------------------------------- what they are after
-async def _plan(ctx: tools.Ctx, kin, friends: list, turn: Turn, history: list[dict]) -> dict | None:
+async def _plan(ctx: tools.Ctx, kin, friends: list, turn: Turn, history: list[dict],
+                card: Card | None = None) -> dict | None:
     """Asks the quick model what is wanted, in any language. It only fills in a form: the code below decides what may
     be done with it, through the same permission-checked tools. Without an answer the old rules are used."""
     people = [p for p in kin.people.values() if p.id != kin.me and not p.is_deceased][:60] + friends
@@ -133,12 +154,15 @@ async def _plan(ctx: tools.Ctx, kin, friends: list, turn: Turn, history: list[di
                                                  else f", their {rel.label}" if rel else ""))
     today = datetime.now(ZoneInfo(turn.tz))
     said = [f"{turn.name if m['role'] == 'user' else 'April'}: {m['content'][:300]}" for m in history[-6:]]
+    if card and card.proposal.due_at:
+        said.append(f'(The app showed a card for the reminder "{card.proposal.text}" at '
+                    f"{card.proposal.due_at.astimezone(ZoneInfo(turn.tz)):%A %Y-%m-%d %H:%M})")
     system = prompts.PLAN.format(
         name=turn.name, language=LANG.get(turn.language, "English"),
         wrote=LANG.get(provider.written_in(turn.question), "English"), people="\n".join(lines) or "nobody yet",
         now=today.strftime("%A %Y-%m-%d %H:%M"), days=", ".join(
-            f"{'today' if i == 0 else 'tomorrow' if i == 1 else f'{today + timedelta(days=i):%A}'} = "
-            f"{today + timedelta(days=i):%A %Y-%m-%d}" for i in range(9)),
+            f"{'today' if i == 0 else 'tomorrow' if i == 1 else f'in {i} days'} = "
+            f"{today + timedelta(days=i):%A %Y-%m-%d}" for i in range(15)),
         wants="; ".join(f"{k} ({v})" for k, v in prompts.WANTS.items()))
     try:
         p = await provider.chat_json([{"role": "system", "content": system}, {"role": "user", "content": "\n".join(
@@ -151,8 +175,16 @@ async def _plan(ctx: tools.Ctx, kin, friends: list, turn: Turn, history: list[di
         if named and person not in named:  # it miscounts: the word used decides, and two aunts are a question to ask
             person = named[0] if len(named) == 1 else None
         want = p["want"] if p["want"] in prompts.WANTS else "FIND"
-        if p.get("my_promise") is True and want in ("FIND", "CHAT", "CALENDAR"):
+        if p.get("corrects") is True and card:
+            want = "REMIND"
+        elif p.get("my_promise") is True and want in ("FIND", "CHAT", "CALENDAR"):
             want = "PROMISED"
+        if not p.get("corrects") and not ASKED.search(turn.question):
+            if want == "REMIND" and not WHEN.search(turn.question) and not relative_day(turn.question, today.date()):
+                want = "CHAT"  # "Thanks", after a card
+            elif want in ("CALENDAR", "CHAT") and p.get("only_plan") is True and "?" not in turn.question and (
+                    WHEN.search(turn.question) or relative_day(turn.question, today.date())):
+                want = "REMIND"  # "I have a dentist appointment on Friday" tells her something, it asks nothing
         if want == "CHAT" and (person or named or turn.route in ("CALL_MEMORY_QUERY", "EVENT_QUERY", "POST_QUERY")):
             want = "FIND"  # taken for small talk, she would look nothing up
         if want == "REHEARSE" and not person and not PRACTISE.search(turn.question):
@@ -167,7 +199,7 @@ async def _plan(ctx: tools.Ctx, kin, friends: list, turn: Turn, history: list[di
     return None
 
 
-async def _propose(ctx: tools.Ctx, p: dict, turn: Turn) -> tools.Proposal | None:
+async def _propose(ctx: tools.Ctx, p: dict, turn: Turn, card: Card | None = None) -> tools.Proposal | None:
     """Turns the filled-in form into a card to confirm, if everything needed for one is there."""
     who, text = p["person"], p["text"].strip()
     try:
@@ -178,15 +210,49 @@ async def _propose(ctx: tools.Ctx, p: dict, turn: Turn) -> tools.Proposal | None
         if p["want"] == "REHEARSE":
             return await tools.run(ctx, "create_rehearsal_session", person_id=who.id if who else None,
                                    scenario=(text or turn.question)[:1000])
-        if p["want"] == "REMIND" and text and p["when"].strip():
-            due = datetime.strptime(p["when"].strip()[:16].replace("T", " "), "%Y-%m-%d %H:%M")
-            if not spoken_date(turn.question, datetime.now(ZoneInfo(turn.tz)).date()):
-                due = datetime.combine(named_day(turn.question, datetime.now(ZoneInfo(turn.tz)).date(), due.date()), due.time())
-            due = due.replace(tzinfo=ZoneInfo(turn.tz))
-            return await tools.run(ctx, "create_reminder", text=text[:300], due_at=due, person_id=who.id if who else None)
+        if p["want"] == "REMIND":
+            old = card if p.get("corrects") is True else None
+            return await _remind(ctx, p, turn, text or (old.proposal.text if old else ""), who.id if who else None, old)
     except (ApiError, ValueError):  # not on Elora, already past, or no real date: April asks or explains instead
         return None
     return None
+
+
+async def _remind(ctx: tools.Ctx, p: dict, turn: Turn, text: str, person_id, old: Card | None) -> tools.Proposal | None:
+    """The day is worked out here whenever it was said plainly, because the model counts days badly."""
+    zone = ZoneInfo(turn.tz)
+    here = datetime.now(zone)
+    raw = p["when"].strip()[:16].replace("T", " ")
+    said = spoken_date(turn.question, here.date()) or relative_day(turn.question, here.date())
+    if raw:
+        due = datetime.strptime(raw, "%Y-%m-%d %H:%M")
+    elif old and old.proposal.due_at:
+        due = old.proposal.due_at.astimezone(zone).replace(tzinfo=None)
+    elif said := said or (day if (day := named_day(turn.question, here.date(), here.date())) != here.date() else None):  # the form sometimes comes back with holes, though the day was said
+        due = datetime.combine(said, clock(10))
+    else:
+        return None
+    if old and (m := HOUR_SAID.search(turn.question)):  # "make it 8 in the evening" came back without the hour
+        late = re.search(r"pm|evening|night|afternoon", m[3], re.I)
+        if (hour := int(m[1]) % 12 + (12 if late else 0)) < 24:
+            due = due.replace(hour=hour, minute=int(m[2] or 0))
+    text = text or " ".join(turn.question.split())
+    day = said or named_day(turn.question, here.date(), due.date())
+    due = datetime.combine(day, due.time(), zone)
+    if p.get("only_plan") is True if old else not ASKED.search(turn.question):  # "I have a trip on Saturday": a reminder at that hour comes too late
+        early = datetime.combine(day - timedelta(days=1), clock(18), zone)
+        turn.about = f"What they told you about is on {due:%A %d %B}. The reminder is for the evening before; say both days."
+        if early > here:
+            due = early
+        else:
+            turn.about = ""
+    saved = None
+    if old:
+        person_id = person_id or old.proposal.person_id
+        saved = old.proposal.reminder_id or await ctx.db.scalar(select(Reminder.id).where(
+            Reminder.user_id == ctx.user_id, Reminder.created_at >= old.at, Reminder.status.in_(["SCHEDULED", "SENT"]))
+            .order_by(Reminder.created_at.desc()).limit(1))
+    return await tools.run(ctx, "create_reminder", text=text[:300], due_at=due, person_id=person_id, reminder_id=saved)
 
 
 KINDS = {"POST": "POST", "EVENT": "EVENT", "BIRTHDAY": "EVENT"}
@@ -227,8 +293,8 @@ def parse_when(q: str, tz: str) -> datetime:
     day = local
     if said := spoken_date(q, local.date()):
         day = datetime.combine(said, local.timetz())
-    elif "tomorrow" in s:
-        day = local + timedelta(days=1)
+    elif said := relative_day(q, local.date()):
+        day = datetime.combine(said, local.timetz())
     elif m := re.search(r"\bin (\d{1,3}) (minute|hour|day|week)s?", s):
         return local + timedelta(**{m[2] + "s": int(m[1])})
     else:
@@ -261,6 +327,17 @@ TREE = re.compile(r"family tree|\b(my|our) (relatives|cousins|uncles|aunts|sibli
                   r"how many (relatives|cousins|uncles|aunts|siblings|brothers|sisters|people)|"
                   r"குடும்ப\s*மர|(எத்தனை|எத்தன|எவ்வளவு)\s+(மாமா|அத்தை|சித்தி|சித்தப்பா|பெரியப்பா|பெரியம்மா|cousin|கசின்|சொந்தக்கார|பேர)|വംശവൃക്ഷ|കുടുംബ\s*വൃക്ഷ|वंशवृक्ष|फ़?ैमिली ट्री|பேமிலி ட்ரீ|ஃபேமிலி ட்ரீ", re.I)
 
+NEWS = re.compile(r"\bwhat('?s| is| has| have)?\b.{0,25}\b(happen\w*|new|going on|miss(ed)?)\b.{0,30}\b(family|home|everyone|everybody|week|today|lately|recently|here)\b|"
+                  r"\b(any|family|latest) news\b|\bcatch me up\b|\bdid i miss\b|"
+                  r"(குடும்ப|வீட்டு|வீட்ல|family).{0,25}(என்ன நடந்த|என்ன விசேஷ|என்ன புதுசா|என்ன நியூஸ்)|(കുടുംബ|വീട്ടി).{0,25}(വിശേഷ|എന്ത് നടന്ന|എന്താ പുതിയ)|"
+                  r"(परिवार|घर).{0,25}(क्या हुआ|क्या चल रहा|क्या नया|कोई ख़?खबर)", re.I)
+REMINDERS = re.compile(r"\breminders?\b|நினைவூட்ட|ரிமைண்டர்|ഓർമ്മപ്പെടുത്ത|റിമൈൻഡർ|रिमाइंडर", re.I)
+
+HOUR_SAID = re.compile(r"\b(\d{1,2})(?::([0-5]\d))?\s*(am\b|pm\b|(?:in the|at)\s+(?:morning|afternoon|evening|night))", re.I)
+# Whether they asked to be reminded, or only told her about a plan of theirs.
+ASKED = re.compile(r"\bremind|\bremember\b|don'?t let me forget|\b(gnabaga|nyabaga|gyabaga|ninaivu|yaad|orma|ormi)\w*|ஞாபக|நியாபக|நினைவு|நினைவூ|ரிமைண்ட|"
+                   r"ഓർമ്മ|ഓർമി|റിമൈൻഡ|याद|रिमाइंड|आठवण|గుర్తు|ನೆನಪ|યાદ|মনে করি|ਯਾਦ|ମନେ ପକ", re.I)
+
 PRACTISE = re.compile(r"rehears|practi[sc]|role.?play|ஒத்திகை|பயிற்சி|பிராக்டிஸ்|ப்ராக்டிஸ்|പരിശീല|പ്രാക്ടീസ്|अभ्यास|रिहर्सल|प्रैक्टिस", re.I)
 
 # What was wanted, when no card could be made for it, or what kind of answer helps.
@@ -268,6 +345,9 @@ MISSING = {"ADVICE": "They want help with something, so give it now: a definite 
                      "the very words they could say or write, in their own voice. This needs no EVIDENCE. Telling someone they "
                      "love them, saying sorry or breaking news are all things you help with; never answer that you don't know "
                      "how, can't find it, or that they should just talk to the person.",
+           "NEWS": "They want to know what's new in the family. Don't report it: choose the two things that matter most to {name}, first "
+                   "whatever somebody is waiting for {name} to answer, and give each one short line with its reference.",
+           "FIND": "They asked a plain question. Answer it in one or two sentences and stop: no offer, no question back, no extra facts.",
            "FEELING": "They are telling you how they feel. Answer that feeling, warmly and in a sentence or two. It is about them and "
                       "not about you, whatever a small word seems to say; speech is sometimes written down wrongly. "
                       "Bring up no messages, plans or events. If it fits, offer help with what to say to that person.",
@@ -282,7 +362,9 @@ MISSING = {"ADVICE": "They want help with something, so give it now: a definite 
                        "promised, answer that instead, and say so if EVIDENCE doesn't show it.",
            "MESSAGE": "They want a message for someone, but no card could be made: it isn't clear for whom, or that person "
                       "isn't on Elora. Write the message for them to copy if you can, or ask who it is for.",
-           "REMIND": "They want a reminder, but the time is missing or already past. Ask when, in a few words. Do not say it is set.",
+           "REMIND": "They want a reminder, but the time is missing or already past. Ask when, in a few words. Do not say it is set. "
+                     "If they want to see, change or remove one, EVIDENCE has the ones they set: tell them shortly, and that they can change "
+                     "or remove them under April, Reminders.",
            "CALL": "They want to call someone, but it isn't clear whom, or that person isn't on Elora. Say so or ask."}
 
 
@@ -305,11 +387,51 @@ def messages_for(turn: Turn, history: list[dict], extra: str = "") -> list[dict]
             {"role": "user", "content": turn.question}]
 
 
-async def answer(turn: Turn, history: list[dict], *, extra: str = "", model: str | None = None) -> AsyncIterator[str]:
+JUDGED = re.compile(r"^\W*(\d+)\W*\|\s*([A-Z]+)\s*\|\s*(\d)\s*\|\s*([^|\n]+)", re.M)
+
+
+async def _news(turn: Turn, aloud: bool) -> str | None:
+    """She weighs every post, and the code picks: first what somebody is waiting for, then what is serious, then what is
+    most worth asking about. Told everything, nobody would have a reason to ring."""
+    posts = [e for e in turn.evidence if e.type == "POST"]
+    if len(posts) < 2:
+        return None
+    lang = provider.read_in(turn.question, turn.language)
+    system = prompts.NEWS.format(name=turn.name, language=LANG.get(lang, "English"),
+                                 **(prompts.NEWS_SPOKEN if aloud else prompts.NEWS_WRITTEN))
+    listed = "\n".join(f"{i}. {e.author} ({e.kin or 'relative'}): {' '.join(e.text.split())[:500]}" for i, e in enumerate(posts, 1))
+    try:
+        raw = await provider.chat([{"role": "system", "content": f"{system}\n{prompts.EVERYDAY.get(lang, '')}"},
+                                   {"role": "user", "content": listed}], max_tokens=1200, temperature=0.2, direct=True)
+    except ApiError as exc:
+        if exc.code == provider.SERVER_LIMIT:
+            raise
+        return None
+    order, items = ("WAITING", "SERIOUS", "HAPPY", "SMALL"), {}
+    for number, kind, interest, line in JUDGED.findall(raw):
+        if 0 < (n := int(number)) <= len(posts) and kind in order:
+            items.setdefault(n, (order.index(kind), -int(interest), ("" if aloud else f"**{posts[n - 1].author.split()[0]}**: ") + f"{line.strip()} [{posts[n - 1].ref}]"))
+    picked = [line for *_, line in sorted(items.values())[:2 if aloud else 3]]
+    if not picked:
+        log.info("news unreadable")
+        return None
+    ring = m[1].strip() if (m := re.search(r"^\W*RING\s*\|\s*([^|\n]+)", raw, re.M)) else ""
+    return " ".join([*picked, ring]).strip() if aloud else "\n".join([*(f"- {x}" for x in picked), "", ring]).strip()
+
+
+# What needs weighing up. Plain facts come out just as right without thinking, ten times sooner (measured 2026-12-29).
+THINKS = {"ADVICE", "MESSAGE", "PROMISED", "TREE", "REHEARSE"}
+
+
+async def answer(turn: Turn, history: list[dict], *, extra: str = "", direct: bool = False) -> AsyncIterator[str]:
     if not provider.enabled():
         yield extractive(turn)
         return
-    async for delta in provider.chat_stream(messages_for(turn, history, extra), model=model):
+    if turn.want == "NEWS" and (text := await _news(turn, prompts.VOICE in extra)):
+        yield text
+        return
+    async for delta in provider.chat_stream(messages_for(turn, history, extra),
+                                              direct=direct or bool(turn.proposal) or turn.want not in THINKS):
         yield delta
 
 

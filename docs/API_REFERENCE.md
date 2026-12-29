@@ -179,6 +179,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `POST` | `/api/v1/notifications/{notification_id}/snooze` | Snooze |  | `Ok` |
 | `GET` | `/api/v1/reminders` | Reminders |  | list of `ReminderView` |
 | `POST` | `/api/v1/reminders` | Add Reminder | `ReminderIn` | `ReminderView` |
+| `PUT` | `/api/v1/reminders/{reminder_id}` | Change Reminder | `ReminderIn` | `ReminderView` |
 | `PUT` | `/api/v1/reminders/{reminder_id}/status` | Set Reminder |  | `Ok` |
 | `GET` | `/api/v1/people/{person_id}/preferences` | Get Preference |  | `PreferenceIn` |
 | `PUT` | `/api/v1/people/{person_id}/preferences` | Set Preference | `PreferenceIn` | `Ok` |

@@ -225,11 +225,11 @@ async def _recent(db: AsyncSession, me: uuid.UUID, other: uuid.UUID) -> str:
     return "\n".join(f"- {who.get(m.sender_id, 'Someone')}: {m.body[:300]}" for m in lines)
 
 
-async def stream(t: Talk, model: str) -> AsyncIterator[str]:
+async def stream(t: Talk, *, direct: bool = False) -> AsyncIterator[str]:
     if t.unsafe:
         yield SAFE_REPLY
         return
-    async for d in provider.chat_stream(t.messages, model=model, temperature=0.5):
+    async for d in provider.chat_stream(t.messages, direct=direct, temperature=0.5):
         yield d
 
 

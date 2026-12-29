@@ -25,6 +25,7 @@ from ..db import session
 from ..errors import ApiError, conflict
 from ..models import AprilMessage, AprilSession, Person, PrivacySettings, SimulationMessage
 from ..observability import VOICE_STAGE
+from ..security import now
 from . import emotion, orchestrator, prompts, provider, reconnect
 
 log = logging.getLogger("elora.voice")
@@ -97,6 +98,7 @@ class AprilTalk:
     partner = False  # the rehearsal partner's voice instead of April's
     mode, title = "VOICE", "Voice conversation"
     meta: dict = {}
+    card: "orchestrator.Card | None" = None  # the last reminder she suggested, so that it can be corrected
     record: uuid.UUID
 
     async def open(self, db, me: uuid.UUID) -> uuid.UUID:
@@ -107,8 +109,10 @@ class AprilTalk:
         return rec.id
 
     async def reply(self, db, me: uuid.UUID, text: str, history: list[dict], extra: str):
-        turn = await orchestrator.prepare(db, me, text, history=history)
-        return turn, orchestrator.answer(turn, history, extra=extra, model=get_settings().sarvam_voice_llm_model)
+        turn = await orchestrator.prepare(db, me, text, history=history, card=self.card)
+        if turn.proposal and turn.proposal.action == "CREATE_REMINDER":
+            self.card = orchestrator.Card(turn.proposal, now())
+        return turn, orchestrator.answer(turn, history, extra=extra, direct=True)
 
     def say(self, me: uuid.UUID, text: str, language: str, pace: float) -> AsyncIterator[bytes]:
         return provider.speak_stream(text, language, pace=pace, rate=OUT_RATE, partner=self.partner)
@@ -126,7 +130,7 @@ class ReconnectTalk(AprilTalk):
     async def reply(self, db, me, text, history, extra):
         t = await reconnect.prepare(db, me, self.record, text, self.person_id, extra)
         self.meta = {"safety": t.unsafe}
-        return None, reconnect.stream(t, get_settings().sarvam_voice_llm_model)
+        return None, reconnect.stream(t, direct=True)
 
 
 class RehearsalTalk(AprilTalk):
@@ -159,7 +163,7 @@ class RehearsalTalk(AprilTalk):
             self.owner = owner
         messages = [{"role": "system", "content": await _system(db, me, s, s.reaction_style) + extra},
                     *(await _history(db, s.id))[-16:], {"role": "user", "content": text}]
-        return None, provider.chat_stream(messages, model=get_settings().sarvam_voice_llm_model, temperature=0.7)
+        return None, provider.chat_stream(messages, direct=True, temperature=0.7)
 
     async def save(self, db, role, body, meta):
         db.add(SimulationMessage(session_id=self.record, role="USER" if role == "USER" else "SIMULATED", body=body))

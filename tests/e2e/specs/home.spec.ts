@@ -37,6 +37,8 @@ test("a reminder, a saved story and chat filters work", async ({ browser }) => {
   const ctx = await signedIn(browser, "ananya", wide), page = await ctx.newPage(), what = `Ring about the lamp ${Date.now()}`;
   await page.goto("/april/reminders"); await page.getByRole("button", { name: "Add reminder" }).click();
   await page.getByLabel("What should April remind you about?").fill(what); await page.getByLabel("Date").fill("2031-01-05"); await page.getByRole("button", { name: "Set reminder" }).click();
+  await page.getByRole("button", { name: `Change "${what}"` }).click(); await expect(page.getByLabel("Date")).toHaveValue("2031-01-05"); await page.getByLabel("Date").fill("2031-01-07"); await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: what })).toContainText(/7 Jan/);
   await expect(page.getByText(what)).toBeVisible(); await page.getByRole("button", { name: `Remove "${what}"` }).click(); await expect(page.getByText(what)).toBeHidden();
   await page.goto("/heritage"); await page.getByRole("link", { name: /Why we light one extra lamp/ }).click();
   // An interrupted run can leave the story saved; put that right first.
