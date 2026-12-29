@@ -20,6 +20,7 @@
 - A birth date can be set when adding someone, but not corrected on a screen afterwards.
 - Someone with an account sets their own gender under Settings; nobody else can.
 - Hiding a post from your mother's or father's side is settled when you post. It covers relatives the tree links to that parent; people with no known link still see it, and the choice can't be changed afterwards.
+- A couple who are brother and sister can no longer be entered. Ones entered before 29 December 2026 stay until someone removes the wrong link.
 - Two parents are taken for a couple when neither has another partner. Remove the link if that is wrong.
 
 ## April
@@ -27,6 +28,8 @@
 - She can mishear names and dishes. In one test "her knee" became "Herney"; she said she couldn't find it.
 - Reading handwriting can miss or change a word. The photos stay with the story, and whoever added it can correct the words.
 - She can still misstate how two *other* people are related, mostly aloud. In one of six tries she named a relation where the tree has none. The tree page is always right.
+- Asked what you told someone, she reads the latest eight messages in your chat with them, not voice messages or calls, and only what each writer lets her read. She can still say a message wasn't about a person it does mention.
+- A wrong note about who is whose relative, made before 29 December 2026, is no longer used but stays under April, Remembered until you delete it.
 - She can get details wrong when translating. Check a recipe or a date in its source.
 - Noticing a tense chat is a guess. It can be wrong and can miss things.
 - Rehearsal shows one way a talk might go. It can't predict a person, and the partner may still invent a detail or mix up who did what.
@@ -45,7 +48,8 @@
 - Translations contain mistakes, most often in short messages and in Tamil or Hindi typed in English letters. The original is one press away.
 - Translations are more formal than April's own words, because Sarvam's more exact translator offers only a formal style.
 - The translator doesn't know who is older. From English it often picks the informal "you" (நீ), even to a grandparent, and it can mishear names such as Paatti.
-- Voice messages too short to copy, and Urdu or Assamese, don't get the author's voice.
+- The chat asks each person once whether their words may be translated. After a no, the switch is in the details of any chat.
+- Urdu and Assamese don't get the author's voice. Someone who switched their voice on before it asked for a recording gets a standard voice for very short messages; switching it off and on again fixes that.
 - Push alerts and search use the original words.
 - Everyone has a daily limit. Past it, messages stay in their own language.
 

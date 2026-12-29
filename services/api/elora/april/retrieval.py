@@ -60,6 +60,8 @@ class Evidence:
     author: str = ""
     kin: str = ""  # who the author is to the person asking, from the family graph
     title: str = ""
+    to_id: uuid.UUID | None = None  # of a message in a one-to-one chat: who it was written to
+    to: str = ""  # that person, or the name of the group it was written in
     link: str = ""
     inferred: bool = False
     score: float = 0
@@ -248,6 +250,12 @@ async def hydrate(db: AsyncSession, scope: Scope, doc_ids: list[uuid.UUID], scor
         elif d.source_type == "MESSAGE":
             m = await db.get(Message, d.source_id)
             e.author_id, e.link = m.sender_id, f"/messages/{m.conversation_id}?seq={m.seq}"
+            chat = await db.get(Conversation, m.conversation_id)
+            if chat.type == "DIRECT":
+                e.to_id = await db.scalar(select(ConversationMember.user_id).where(
+                    ConversationMember.conversation_id == chat.id, ConversationMember.user_id != m.sender_id))
+            else:
+                e.to = f"the group chat {chat.title or ''}".strip()
         elif d.source_type == "STORY":
             s = await db.get(Story, d.source_id)
             teller = await db.get(Person, s.narrator_person_id) if s.narrator_person_id else None
@@ -258,6 +266,8 @@ async def hydrate(db: AsyncSession, scope: Scope, doc_ids: list[uuid.UUID], scor
             e.title, e.when, e.link = ev.title, ev.starts_at, "/events"
         elif d.source_type == "MEMORY":
             mem = await db.get(Memory, d.source_id)
+            if mem.extraction_confidence < 1 and says_kinship(mem.content):
+                continue  # noted before such lines were refused
             e.inferred, e.link, e.title = mem.extraction_confidence < 1, "/memories", mem.memory_type
         else:
             seg = await db.get(TranscriptSegment, d.source_id)
@@ -266,6 +276,49 @@ async def hydrate(db: AsyncSession, scope: Scope, doc_ids: list[uuid.UUID], scor
             e.author_id, e.when, e.link = seg.speaker_id, call.started_at, f"/calls/{call.id}"
         out.append(e)
     return out
+
+
+@dataclass
+class Talk:
+    """My one-to-one chat with somebody, as far as April may read it."""
+
+    items: list[Evidence]
+    mine: bool  # I let her read what I wrote there
+    theirs: bool
+
+
+async def chat_with(db: AsyncSession, scope: Scope, other: uuid.UUID, f: Filters | None = None, limit: int = 8) -> Talk | None:
+    """The latest lines of that one chat, oldest first. None if there is no such chat. Looking in it, rather than searching
+    for the name, is the only way to know what was said *to* someone: a name is mostly written in chats with others."""
+    f = f or Filters()
+    a, b = aliased(ConversationMember), aliased(ConversationMember)
+    row = (await db.execute(select(Conversation.id, a.ai_consent, b.ai_consent).join(
+        a, and_(a.conversation_id == Conversation.id, a.user_id == scope.user_id, a.left_at.is_(None))).join(
+        b, and_(b.conversation_id == Conversation.id, b.user_id == other)).where(Conversation.type == "DIRECT").limit(1))).first()
+    if not row or scope.conversation_id:
+        return None
+    allowed = allowed_documents(scope, {"MESSAGE"})
+    q = select(D.id).join(allowed, allowed.c.id == D.id).join(Message, Message.id == D.source_id).where(
+        Message.conversation_id == row[0])
+    if f.since:
+        q = q.where(Message.created_at >= f.since)
+    if f.until:
+        q = q.where(Message.created_at < f.until)
+    ids = list(await db.scalars(q.order_by(Message.seq.desc()).limit(limit)))
+    return Talk(await hydrate(db, scope, ids[::-1]), row[1], row[2])
+
+
+# "Meera is your aunt", as a note: how people are related comes from the tree, never from what a model read in a chat.
+_KIN = (r"(?:(?:grand|step|god)?(?:father|mother|son|daughter|parents?|child)|brother|sister|sibling|uncle|aunt(?:y|ie)?|cousin|"
+        r"nephew|niece|husband|wife|spouse|mom|mum|dad|am+a|ap+a|pa+t+i|tha+tha+|m+a+m+[iy]+|m+a+m+a+|ath+ai|at+hai|ch?ith+i|ch?it+ap+a|peri[iy]+am+a|peri[iy]+ap+a|"
+        r"mach+an|an+i|kolunth\w+)(?:-in-law)?")
+_KINSHIP = re.compile(rf"\b(?:is|are|was|were|as)\s+(?:(?:your|his|her|their)\s+|\S+['’]s\s+)+(?:(?:own|elder|younger|maternal|paternal|real)\s+)*"
+                      rf"[\"“']?{_KIN}[\"”']?\W*(?:$|not\b)|\bcalls?\s+\S+\s+[\"“']?{_KIN}\W*$|"
+                      rf"\brelation(?:ship)?\b.{{0,60}}\b{_KIN}\b", re.I)
+
+
+def says_kinship(note: str) -> bool:
+    return bool(_KINSHIP.search(note.strip()))
 
 
 # ---------------------------------------------------------------- understanding the question

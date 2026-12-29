@@ -5,8 +5,6 @@ end date; that recording is the only thing their voice is ever copied from. It i
 with each line, so Sarvam is never asked to save a voice. It can say nothing but the lines of a rehearsal by the person
 they said yes to, and permission is read from the database for every line. See docs/VOICE_CONSENT_PROTOCOL.md.
 """
-import asyncio
-import secrets
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
@@ -17,24 +15,23 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import storage
+from .. import spoken_yes, storage
 from ..april import provider
 from ..authz import can_contact, member_ids, rehearsable, require_person
 from ..consent import revoke
 from ..deps import DB, Me
-from ..errors import conflict, forbidden, invalid, not_found, unavailable
+from ..errors import conflict, forbidden, not_found, unavailable
 from ..infra import audit, publish, rate_limit
 from ..messaging import direct_conversation, post_message
-from ..models import ConsentRecord, MediaAsset, Message, User, UserProfile
+from ..models import ConsentRecord, Message, User, UserProfile
 from ..notify import notify
-from ..security import decrypt, encrypt, now
-from ..views import Model, Ok, SpokenLanguage
+from ..security import decrypt, now
+from ..spoken_yes import AcceptIn, PhraseIn, PhraseOut
+from ..views import Model, Ok
 from .users import is_minor
-from .voice_profiles import spoken_match
 
 router = APIRouter(tags=["simulations"])
 SCOPE, DAYS, WAIT = "VOICE_SIMULATION", 90, timedelta(days=7)
-MINUTES = 5
 # The code comes first, so that it survives a clip that is cut short. Long enough to copy a voice from: 10 to 15 seconds.
 PHRASE = {
     "en-IN": "My number is {code}. I am {owner}. {asker} may hear an AI copy of my voice when rehearsing a talk with me in "
@@ -66,21 +63,6 @@ class VoiceState(Model):
     state: Literal["UNAVAILABLE", "NONE", "ASKED", "DECLINED", "READY"]
     expires_at: datetime | None = Field(None, description="When the permission or the open request ends")
     conversation_id: uuid.UUID | None = Field(None, description="The chat the request was sent in")
-
-
-class PhraseIn(Model):
-    language: SpokenLanguage | None = Field(None, description="Empty: the language they use with April")
-
-
-class PhraseOut(Model):
-    text: str
-    language: str
-    expires_at: datetime
-
-
-class AcceptIn(Model):
-    media_id: uuid.UUID
-    i_consent: Literal[True]
 
 
 async def grant(db: AsyncSession, owner: uuid.UUID, asker: uuid.UUID) -> ConsentRecord | None:
@@ -204,48 +186,19 @@ async def phrase(consent_id: uuid.UUID, me: Me, db: DB, body: PhraseIn | None = 
     if asker not in people or not await can_contact(db, me.id, asker):
         raise not_found("Request")
     lang = (body and body.language) or people[me.id].communication_language
-    code = f"{secrets.randbelow(9000) + 1000}"
-    c.challenge_text = PHRASE[lang].format(code=code, owner=people[me.id].display_name,
-                                           asker=people[asker].display_name, days=DAYS)
-    c.challenge_nonce, c.challenge_expires_at = code, now() + timedelta(minutes=MINUTES)
-    c.verification_results = {"language": lang}
+    spoken_yes.issue(c, PHRASE[lang], lang, owner=people[me.id].display_name, asker=people[asker].display_name, days=DAYS)
     await db.commit()
     return PhraseOut(text=c.challenge_text, language=lang, expires_at=c.challenge_expires_at)
 
 
 @router.post("/rehearsal-voice/{consent_id}/accept", response_model=Ok)
 async def accept(consent_id: uuid.UUID, body: AcceptIn, me: Me, db: DB):
-    from ..jobs import voice_sample
     c = await _mine(db, consent_id, me.id)
-    if not c.challenge_nonce or c.challenge_expires_at <= now():
-        raise conflict("That took a little too long. Here is a new sentence.", "challenge_expired")
-    m = await db.get(MediaAsset, body.media_id)
-    if not m or m.owner_id != me.id or m.kind != "AUDIO" or m.status not in ("READY", "PROCESSING") \
-            or m.created_at < c.challenge_expires_at - timedelta(minutes=MINUTES):
-        raise invalid("Record the sentence now; an earlier recording can't be used")
     if provider.cloner() is None:
         raise unavailable("Voice cloning isn't configured on this server", "voice_cloning_unavailable")
     if not await can_contact(db, me.id, c.recipient_ids[0]):
         raise not_found("Request")
-    raw, lang = await storage.read(m.object_key), c.verification_results["language"]
-    try:
-        whole, sample = await asyncio.gather(asyncio.to_thread(voice_sample, raw, 29), asyncio.to_thread(voice_sample, raw))
-    except Exception as exc:  # not a recording at all
-        raise invalid("That recording couldn't be read. Please record it again.") from exc
-    if not sample or len(sample) < 6 * 48_000:
-        raise invalid("That was too short. Please read the whole sentence.", "too_short")
-    await provider.spend(me.id)
-    heard, _ = await provider.transcribe(whole, "audio/wav", lang)
-    code_ok, near = spoken_match(c.challenge_text, heard, c.challenge_nonce)
-    c.challenge_nonce = None  # one try for each sentence
-    if not code_ok or near < 0.6:
-        audit(db, me.id, "rehearsal_voice.mismatch", "consent", c.id)
-        await db.commit()
-        raise invalid("What we heard didn't match the sentence. Please try the new one.", "phrase_mismatch")
-    key = f"consent/{uuid.uuid4().hex}"
-    await storage.write(key, encrypt(sample), "application/octet-stream")
-    c.artifact_key, c.challenge_transcript, c.status = key, heard, "ACTIVE"
-    c.verification_results = {**c.verification_results, "code": "PASSED", "phrase": "PASSED", "speaker": "NOT_CHECKED"}
+    key, m = await spoken_yes.listen(db, c, body.media_id, "rehearsal_voice.mismatch")
     c.issued_at, c.expires_at = now(), now() + timedelta(days=DAYS)
     name = await db.scalar(select(UserProfile.display_name).where(UserProfile.user_id == me.id))
     await notify(db, c.recipient_ids[0], "REHEARSAL_VOICE", f"{name} said yes to rehearsing with their voice", "",

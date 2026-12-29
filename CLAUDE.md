@@ -20,15 +20,17 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Being related grants nothing. Chat membership doesn't mean April may read it: that is `conversation_members.ai_consent`, per author.
 - Direct messages and calls need `authz.can_contact`: a shared family or an accepted friendship. A friend sees no posts, tree or briefings. Strangers are found by exact username only (`authz.profile_visible`).
 - Check consent with `consent.active()` at the moment of use; never cache it.
-- Two languages per person: `preferred_language` for menus (4), `communication_language` for April and chats (11). Chat translation is `elora/translation.py`; the author's consent decides, and it never opens a chat to April.
+- Two languages per person: `preferred_language` for menus (4), `communication_language` for April and chats (11). Chat translation is `elora/translation.py`; the author's consent decides (asked once in the chat, `translation.allow`), and it never opens a chat to April.
 - A reader sees a translation when `translation.wanted()` says so: automatic for that kind of message, or asked for with Translate. A chat's own switch (`conversation_members.auto_translate_*`, empty = follow Settings) comes first. Use it in every query that shows or makes one.
-- Kinship comes from `kinship/engine.py`, never from a model.
+- Kinship comes from `kinship/engine.py`, never from a model. A note that says who is whose relative is dropped (`retrieval.says_kinship`). `problems_with` refuses couples who are close blood relatives; cousins and uncle-niece are allowed on purpose.
+- Every message April sees says who it was written to (`Evidence.to`). "What did I tell X" reads the chat with X (`retrieval.chat_with`).
 - April proposes; the user confirms. No tool sends, calls or shares.
 - Side effects go through `infra.enqueue` in the same transaction. Job handlers re-read state and must be safe to run twice.
 - Don't log message text, transcripts, audio or tokens.
 - Without a key or provider, say the feature is unavailable. Don't fake it.
 - Anything April writes for a person gets `prompts.everyday()`, so she uses the spoken form of the language. Stock voices come from `provider.VOICES`, one pair per language; Bulbul v4 and v3 refuse each other's names.
 - No endpoint may speak arbitrary text in a cloned voice.
+- Permission to copy a voice is a new sentence read aloud: `spoken_yes.py`, for rehearsals and for one's own translated voice messages.
 - A partner's voice in a rehearsal comes only from `rehearsal_voice.speak_line`, after their spoken yes in the chat.
 - What April finds in a chat or call goes on that person's own calendar (`retrieval.my_plans`), never straight to the family's.
 - A call is captured per person: `recording.mine` tells a device whether to record its owner's microphone.

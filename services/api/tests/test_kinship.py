@@ -182,6 +182,31 @@ def test_contradictions_and_cycles():
     assert w.g.problems_with(w.edge("a", SP, "c")) == ["ALREADY_ANCESTOR"]
 
 
+def test_brothers_and_sisters_cannot_be_a_couple_but_cousins_can():
+    w = World("mum:f dad:m a:m b:f c:f half:m aunt:f uncle:m cousin:f niece:f step:f stepkid:f new:f",
+              ("mum", P, "a"), ("dad", P, "a"), ("mum", P, "b"), ("dad", P, "b"), ("b", SIB, "c"), ("mum", P, "half"),
+              ("mum", SIB, "aunt"), ("aunt", P, "cousin"), ("mum", SIB, "uncle"), ("half", SP, "step"), ("step", P, "stepkid"),
+              ("b", P, "niece"))
+    def wrong(x, kind, y):
+        return w.g.problems_with(w.edge(x, kind, y))
+    for x, y in (("a", "b"), ("b", "c"), ("a", "c"), ("half", "b")):  # by parents, by a link, through both, by one parent
+        assert wrong(x, SP, y) == ["COUPLE_TOO_CLOSE"], (x, y)
+    assert wrong("a", SP, "mum") == ["ALREADY_ANCESTOR"]
+    for x, y in (("a", "cousin"), ("uncle", "b"), ("a", "stepkid"), ("a", "new")):  # families here do marry these
+        assert wrong(x, SP, y) == [], (x, y)
+    assert wrong("a", P, "niece") == ["PARENTS_TOO_CLOSE"]  # the sister's child can't be his too
+    assert wrong("a", "GUARDIAN_OF", "niece") == [] and wrong("new", P, "niece") == []
+
+
+def test_a_link_that_would_turn_a_couple_into_siblings_is_refused():
+    w = World("meera:f devan:m wife:f kid:f", ("meera", P, "devan"), ("devan", SP, "wife"), ("wife", P, "kid"))
+    assert w.g.problems_with(w.edge("meera", P, "wife")) == ["MAKES_COUPLE_TOO_CLOSE"]
+    assert w.g.problems_with(w.edge("devan", SIB, "wife")) == ["MAKES_COUPLE_TOO_CLOSE"]
+    assert w.g.problems_with(w.edge("devan", P, "kid")) == []
+    old = World("p:f x:m y:f z:f", ("p", P, "x"), ("p", P, "y"), ("x", SP, "y"))
+    assert old.g.problems_with(old.edge("p", P, "z")) == []  # a mistake already there doesn't block the rest
+
+
 def test_existing_cycle_terminates():
     w = World("a:m b:m c:m", ("a", P, "b"), ("b", P, "c"), ("c", P, "a"))
     assert w.g.relationships(w.ids["a"], w.ids["c"])

@@ -192,7 +192,7 @@ The installable file appears in `apps/mobile/apk`. The phone must be on the same
 | Translation of Indian words typed in English letters | `mayura:v1` | Chats in the reader's language |
 | Document AI | `/doc-ai/v1/job/parse` | Reads photographed recipe cards, letters and diaries into stories the family can search and translate |
 | Prism (Decisions API) | `sarvam-prism` | Before April says a chat went badly, Prism gives the odds that it didn't. She speaks up only if both agree, so there are fewer false alarms |
-| Voice cloning | `/voices/clone` with a sample | Translated voice messages in the sender's own voice, if they allow it. No voice is saved |
+| Voice cloning | `/voices/clone` with a sample | Translated voice messages in the sender's own voice, if they read a sentence aloud to allow it. Sarvam isn't asked to save a voice |
 
 All of it goes through one file, [`provider.py`](services/api/elora/april/provider.py).
 

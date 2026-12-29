@@ -223,6 +223,18 @@ async def test_contradictions_are_refused(family):
     await add(a, fam, a.person, "COUSIN", "Nobody", expect=422)
 
 
+async def test_a_brother_and_sister_cannot_be_married_or_have_a_child(family):
+    fam, (a,) = await family("Asha")
+    await add(a, fam, a.person, "PARENT", "Meena")
+    bro = await add(a, fam, a.person, "SIBLING", "Bala")
+    kid = await add(a, fam, bro, "CHILD", "Nila")
+    link = {"family_id": fam["id"], "anchor_person_id": a.person}
+    r = await a.post("/relationships", {**link, "relation": "SPOUSE", "person_id": bro}, expect=409)
+    assert r["error"]["details"]["problems"] == ["COUPLE_TOO_CLOSE"] and "brother and sister" in r["error"]["message"]
+    r = await a.post("/relationships", {**link, "relation": "CHILD", "person_id": kid}, expect=409)
+    assert r["error"]["details"]["problems"] == ["PARENTS_TOO_CLOSE"]
+
+
 async def cross_network(signup, discoverable: bool):
     """Asha -- mother Meena -- sister Tara (both networks) -- daughter Anjali (other network only)."""
     asha, meena, tara, anjali = [await signup(n) for n in ("Asha", "Meena", "Tara", "Anjali")]

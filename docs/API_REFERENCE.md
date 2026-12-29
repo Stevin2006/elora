@@ -110,7 +110,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `GET` | `/api/v1/posts/{post_id}` | Get Post |  | `PostView` |
 | `PATCH` | `/api/v1/posts/{post_id}` | Edit Post | `PostEdit` | `PostView` |
 | `DELETE` | `/api/v1/posts/{post_id}` | Delete Post |  | `Ok` |
-| `POST` | `/api/v1/posts/{post_id}/translate` | Translate Post | `TranslateIn` |  |
+| `POST` | `/api/v1/posts/{post_id}/translate` | Translate Post | `elora__routers__stories__TranslateIn` |  |
 | `PUT` | `/api/v1/posts/{post_id}/reaction` | React | `ReactionIn` | `Ok` |
 | `PUT` | `/api/v1/posts/{post_id}/saved` | Save |  | `Ok` |
 | `GET` | `/api/v1/posts/{post_id}/comments` | Comments |  | list of `CommentView` |
@@ -251,7 +251,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `PATCH` | `/api/v1/stories/{story_id}` | Edit Story | `StoryPatch` | `StoryView` |
 | `DELETE` | `/api/v1/stories/{story_id}` | Delete Story |  | `Ok` |
 | `PUT` | `/api/v1/stories/{story_id}/saved` | Save Story |  | `Ok` |
-| `POST` | `/api/v1/stories/{story_id}/translate` | Translate | `TranslateIn` | `StoryView` |
+| `POST` | `/api/v1/stories/{story_id}/translate` | Translate | `elora__routers__stories__TranslateIn` | `StoryView` |
 
 ## System
 
@@ -265,6 +265,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 |---|---|---|---|---|
 | `GET` | `/api/v1/users/me` | Get Me |  | `MeView` |
 | `PATCH` | `/api/v1/users/me` | Patch Me | `ProfilePatch` | `MeView` |
+| `PUT` | `/api/v1/users/me/translate-messages` | My answer when a chat asks whether what I write may be translated. It covers all my chats, and a no is remembered. | `elora__routers__users__TranslateIn` | `Ok` |
 | `GET` | `/api/v1/users/me/languages` | Get Languages |  | `LanguagesView` |
 | `PUT` | `/api/v1/users/me/languages` | Languages, and what may be done with this person's own messages so that relatives can follow them. | `LanguagesIn` | `LanguagesView` |
 | `GET` | `/api/v1/users/{user_id}` | Get User |  | `UserCard` |
@@ -277,6 +278,9 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `POST` | `/api/v1/users/me/devices` | Register Device | `DeviceIn` | `Ok` |
 | `GET` | `/api/v1/privacy/export` | Everything the person authored or that Elora derived about them. Excludes other people's content. |  |  |
 | `POST` | `/api/v1/users/me/delete` | Delete Account | `DeleteAccount` | `Ok` |
+| `POST` | `/api/v1/users/me/translation-voice/phrase` | The sentence to read aloud. Nothing is switched on until a recording of it is accepted. |  | `PhraseOut` |
+| `POST` | `/api/v1/users/me/translation-voice` | Switches it on, and with it the translation of what I write and say, which it can't work without. | `AcceptIn` | `Ok` |
+| `DELETE` | `/api/v1/users/me/translation-voice` | Works at once. A job deletes the recording and everything spoken with it. |  | `Ok` |
 
 ## Voice
 

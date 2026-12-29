@@ -12,8 +12,8 @@ This was designed with India's Digital Personal Data Protection Act in mind. It 
 | Being added to another family by a relative who already shares one with you | Only after you accept. Until then neither side sees anything new, and a refusal isn't announced |
 | April may use your posts | On |
 | April may read your messages in a chat | Off, per chat |
-| Sarvam may translate what you write and say in chats | Off |
-| Your translated voice messages may use an AI copy of your voice (18 and over) | Off |
+| Sarvam may translate what you write and say in chats | Off. Asked once, in a chat with someone who uses another language |
+| Your translated voice messages may use an AI copy of your voice (18 and over) | Off. Switched on by reading a sentence aloud, which also allows translation |
 | Check-ins about friction | Off |
 | Adapting to your mood in April Voice | Off |
 | Your side of calls in a chat is written down for April | Off, per chat |
@@ -42,8 +42,8 @@ A friend can call and write. They don't see your family's posts, tree or birthda
 | Action | Removed |
 |---|---|
 | Turn April off in a chat | Your messages leave her index |
-| Stop translating your messages | Every translation of them, with its audio |
-| Stop using your voice for translations | Audio made in your voice. A stock voice replaces it |
+| Stop translating your messages | Every translation of them, with its audio, and the recording of your voice for translations |
+| Stop using your voice for translations | The recording it was copied from, and audio made in your voice. A stock voice replaces it |
 | Withdraw recording | Your audio and transcript lines, and everyone's memories from that call |
 | Stop sharing your voice for rehearsal | The recording it was copied from |
 | Withdraw transcription | Your transcript lines and those memories |

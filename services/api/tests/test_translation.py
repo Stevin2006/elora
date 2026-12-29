@@ -21,8 +21,18 @@ def talking(seconds: float) -> bytes:
 
 
 async def allow(u, language="en-IN", messages=True, voice=False, **kw):
+    """As apps before the spoken yes: they can switch the voice off, but no longer on."""
     return await u.put("/users/me/languages", {"preferred_language": "en-IN", "communication_language": language,
                                                "translate_messages": messages, "translate_voice": voice}, **kw)
+
+
+async def lend_voice(u, stub, heard=None, seconds=12, **kw):
+    p = await u.post("/users/me/translation-voice/phrase")
+    media = await u.upload(talking(seconds), "audio/wav")
+    later, stub.transcripts = stub.transcripts, [heard or p["text"]]
+    await u.post("/users/me/translation-voice", {"media_id": media, "i_consent": True}, **kw)
+    stub.transcripts = later
+    return p, media
 
 
 async def last(u, conv):
@@ -114,7 +124,7 @@ async def test_editing_translates_again_and_deleting_removes_it(family, stub):
 
 async def test_voice_message_in_the_authors_own_copied_voice(family, stub):
     _, (a, b) = await family("Speaker", "Listener")
-    await allow(a, voice=True)
+    await lend_voice(a, stub)
     await allow(b, "ta-IN")
     conv = await dm(a, b)
     stub.transcripts = ["take your tablets"]
@@ -133,7 +143,7 @@ async def test_voice_message_in_the_authors_own_copied_voice(family, stub):
 
 async def test_withdrawing_the_voice_removes_the_copy_and_uses_a_stock_voice(family, stub):
     _, (a, b) = await family("Withdraws", "Hears")
-    await allow(a, voice=True)
+    await lend_voice(a, stub)
     await allow(b, "ta-IN")
     conv = await dm(a, b)
     await voice(a, conv)
@@ -155,8 +165,10 @@ async def test_withdrawing_the_voice_removes_the_copy_and_uses_a_stock_voice(fam
 
 
 async def test_short_or_refused_copies_fall_back_to_a_stock_voice(family, stub):
+    """People who allowed it before Elora asked for a recording: the voice message itself is the sample."""
     _, (a, b) = await family("Brief", "Hearer")
-    await allow(a, voice=True)
+    await allow(a)
+    await sql("insert into consent_records (id, subject_id, scope) values (gen_random_uuid(), :u, 'VOICE_TRANSLATION')", u=a.id)
     await allow(b, "ta-IN")
     conv = await dm(a, b)
     await voice(a, conv, seconds=1.2)
@@ -174,7 +186,64 @@ async def test_a_minors_voice_is_never_copied(signup, stub):
     got = await teen.get("/users/me/languages")
     assert got["available"] and not got["voice_available"]
     await allow(teen, voice=True, expect=403)
+    await teen.post("/users/me/translation-voice/phrase", expect=403)
     assert (await allow(teen))["translate_messages"]
+
+
+async def test_the_voice_is_switched_on_only_by_reading_a_new_sentence(family, stub):
+    _, (a, b) = await family("Asha", "Reads")
+    await allow(b, "ta-IN")
+    await allow(a, voice=True, expect=409)  # an older app's switch isn't enough
+    old = await a.upload(talking(12), "audio/wav")
+    await a.post("/users/me/translation-voice", {"media_id": old, "i_consent": True}, expect=409)  # no sentence yet
+    p, _ = await lend_voice(a, stub, heard="My number is 1. Something else entirely.", expect=422)
+    assert "Asha" in p["text"] and "AI copy" in p["text"]
+    assert not (await a.get("/users/me/languages"))["translate_voice"]
+    await lend_voice(a, stub, seconds=3, expect=422)
+    tamil = await a.post("/users/me/translation-voice/phrase", {"language": "ta-IN"})
+    assert tamil["language"] == "ta-IN" and "குரல்" in tamil["text"]
+    _, media = await lend_voice(a, stub)
+    got = await a.get("/users/me/languages")
+    assert got["translate_voice"] and got["translate_messages"]  # it can't work without the second, and says so
+    await a.post("/users/me/translation-voice/phrase", expect=409)
+    assert not await sql("select 1 from media_assets where id = :m", m=media)  # only the encrypted sample is kept
+    conv = await dm(a, b)
+    await voice(a, conv, seconds=1.2)  # too short to copy from, but the sentence isn't
+    await drain()
+    assert (await last(b, conv))["translation"]["copied_voice"]
+    await a.delete("/users/me/translation-voice")
+    assert (await last(b, conv))["translation"]["audio"] is None  # at once
+    await drain()
+    assert await sql("select artifact_key from consent_records where subject_id = :u and scope = 'VOICE_TRANSLATION' "
+                     "and status = 'REVOKED'", u=a.id) == [(None,)]
+    got = await a.get("/users/me/languages")
+    assert got["translate_messages"] and not got["translate_voice"]
+
+
+async def test_a_chat_asks_once_when_someone_uses_another_language(family, stub):
+    _, (a, b, c) = await family("Writes", "Tamil", "Same")
+    await choose(b)
+    conv, same = await dm(a, b), await dm(a, c)
+    asks = {x["id"]: x["ask_translation"] for x in await a.get("/conversations")}
+    assert asks[conv] and not asks[same]
+    await a.put("/users/me/languages", {"preferred_language": "en-IN", "communication_language": "en-IN",
+                                        "translate_messages": False, "translate_voice": False})
+    assert (await a.get(f"/conversations/{conv}"))["ask_translation"]  # an older app's unused switch isn't an answer
+    await say(a, conv, "Did you eat?")
+    await a.put("/users/me/translate-messages", {"allow": False})
+    assert not (await a.get(f"/conversations/{conv}"))["ask_translation"]
+    assert not any(x["scope"] == "CHAT_TRANSLATION" for x in await a.get("/consents"))
+    await drain()
+    assert (await last(b, conv))["translation"] is None and not stub.translated
+    await a.put("/users/me/translate-messages", {"allow": True})  # from the chat's details
+    await drain()
+    assert (await last(b, conv))["translation"]["text"] == "[ta-IN] Did you eat?"
+    await lend_voice(a, stub)
+    await a.put("/users/me/translate-messages", {"allow": False})
+    got = await a.get("/users/me/languages")
+    assert not got["translate_messages"] and not got["translate_voice"]
+    assert (await last(b, conv))["translation"] is None
+    assert not (await a.get(f"/conversations/{conv}"))["ask_translation"]  # they know where the switch is
 
 
 async def test_changing_language_catches_up_on_recent_messages(family, stub):

@@ -99,6 +99,8 @@ async def _compute(db: AsyncSession, me: uuid.UUID, person) -> Briefing:
     for m in await db.scalars(select(Memory).where(
             Memory.owner_user_id == me, Memory.status == "ACTIVE", Memory.related_person_ids.contains([person.id]),
             (Memory.expires_at.is_(None)) | (Memory.expires_at > now()))):
+        if m.extraction_confidence < 1 and retrieval.says_kinship(m.content):
+            continue
         age = max((now() - m.created_at).days, 0)
         due = m.follow_up_date or m.event_date
         near = 0.35 if due and abs((due - today).days) <= 7 else 0

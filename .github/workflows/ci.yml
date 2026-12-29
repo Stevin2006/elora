@@ -78,7 +78,11 @@ jobs:
         env: { EXPO_PUBLIC_API_URL: "http://localhost:8000" }
       - run: scripts/reset-login-limits.sh
       # The Chrome that comes with the runner, as used when testing by hand.
-      - run: pnpm e2e
+      # In two halves: together the tests sign the same people in more often than the app allows.
+      - run: pnpm e2e --shard=1/2
+        env: { E2E_CHANNEL: chrome, E2E_WORKERS: "2" }
+      - run: scripts/reset-login-limits.sh
+      - run: pnpm e2e --shard=2/2
         env: { E2E_CHANNEL: chrome, E2E_WORKERS: "2" }
       - if: failure()
         run: docker compose logs --tail 200 api worker web && docker compose logs --tail 200 livekit

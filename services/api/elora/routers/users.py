@@ -95,15 +95,18 @@ class ProfilePatch(Model):
 class LanguagesIn(Model):
     preferred_language: Language
     communication_language: SpokenLanguage
-    translate_messages: bool = Field(description="My messages may be translated for relatives who use another language")
-    translate_voice: bool = Field(description="Translated voice messages may use an AI copy of my voice")
-    # Left as they are when missing, so an older app can't switch them.
+    # Left as they are when missing. The chat and /users/me/translation-voice ask for the first two; older apps send them.
+    translate_messages: bool | None = Field(None, description="My messages may be translated for relatives who use another language")
+    translate_voice: bool | None = Field(None, description="Translated voice messages may use an AI copy of my voice. Can only be "
+                                         "switched off here: switching it on takes a recording")
     second_language: SpokenLanguage | None = Field(None, description="A second language for talking with April. Null for none")
     auto_translate_text: bool | None = Field(None, description="Translate what others write to me without my asking")
     auto_translate_voice: bool | None = Field(None, description="Translate others' voice messages without my asking")
 
 
 class LanguagesView(LanguagesIn):
+    translate_messages: bool
+    translate_voice: bool
     auto_translate_text: bool
     auto_translate_voice: bool
     available: bool = Field(description="This server can translate")
@@ -193,6 +196,21 @@ async def patch_me(body: ProfilePatch, me: Me, db: DB):
     return await me_view(db, me.id)
 
 
+class TranslateIn(Model):
+    allow: bool
+
+
+@router.put("/users/me/translate-messages", response_model=Ok)
+async def translate_messages(body: TranslateIn, me: Me, db: DB):
+    """My answer when a chat asks whether what I write may be translated. It covers all my chats, and a no is remembered."""
+    await db.execute(select(User.id).where(User.id == me.id).with_for_update(key_share=True))  # one answer, even from two devices
+    if await translation.allow(db, me.id, body.allow):
+        await enqueue(db, "messages.translate_recent", {"user_id": me.id})
+    await db.commit()
+    await publish([me.id], "conversations.changed", {})
+    return Ok()
+
+
 async def _languages(db: DB, me: uuid.UUID) -> LanguagesView:
     p, user = await db.get(UserProfile, me), await db.get(User, me)
     return LanguagesView(
@@ -215,10 +233,10 @@ async def put_languages(body: LanguagesIn, me: Me, db: DB):
     now_ = await _languages(db, me.id)
     if body.translate_voice and me.demo:
         raise forbidden("Your voice can't be copied in the demo. Create your own account to use this.")
-    if body.translate_voice and not now_.translate_voice and not now_.voice_available:
-        raise forbidden("Your voice can't be used for this. It needs a voice service on this server, and an adult")
-    wanted = {"CHAT_TRANSLATION": body.translate_messages,
-              "VOICE_TRANSLATION": body.translate_messages and body.translate_voice}
+    if body.translate_voice and not now_.translate_voice:
+        if not now_.voice_available:
+            raise forbidden("Your voice can't be used for this. It needs a voice service on this server, and an adult")
+        raise conflict("Elora needs to hear you say yes first. Update the app, then switch this on again.", "recording_needed")
     mine = {"preferred_language": body.preferred_language, "communication_language": body.communication_language,
             "second_language": body.second_language if "second_language" in body.model_fields_set else now_.second_language}
     if mine["second_language"] == body.communication_language:
@@ -230,15 +248,10 @@ async def put_languages(body: LanguagesIn, me: Me, db: DB):
             changed = changed or on and not getattr(now_, key)
             if on:
                 await translation.forget_requests(db, me.id, voice=key == "auto_translate_voice")
-    for scope, on in wanted.items():
-        have = await active(db, me.id, scope)
-        if on and not have:
-            db.add(ConsentRecord(subject_id=me.id, scope=scope, purposes=[scope], status="ACTIVE",
-                                 expires_at=now() + timedelta(days=365) if scope == "VOICE_TRANSLATION" else None))
-            audit(db, me.id, "consent.grant", "consent", scope=scope)
-            changed = True
-        elif have and not on:
-            await revoke(db, have, me.id)
+    if body.translate_messages or body.translate_messages is False and now_.translate_messages:  # an unused switch isn't a no
+        changed = await translation.allow(db, me.id, body.translate_messages) or changed
+    if body.translate_voice is False and (voice := await active(db, me.id, "VOICE_TRANSLATION")):
+        await revoke(db, voice, me.id)
     await db.execute(update(UserProfile).where(UserProfile.user_id == me.id).values(
         **mine, languages_chosen=True))
     if changed:

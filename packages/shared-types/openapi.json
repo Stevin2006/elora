@@ -1101,6 +1101,11 @@
       "title": "April Enabled",
       "type": "boolean"
      },
+     "ask_translation": {
+      "description": "Ask me once whether what I write may be translated: someone here uses another language and I haven't answered yet",
+      "title": "Ask Translation",
+      "type": "boolean"
+     },
      "family_id": {
       "anyOf": [
        {
@@ -1208,6 +1213,7 @@
      "muted",
      "my_auto_translate_text",
      "my_auto_translate_voice",
+     "ask_translation",
      "april_enabled",
      "unread",
      "last_message",
@@ -2320,21 +2326,33 @@
       "title": "Second Language"
      },
      "translate_messages": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
       "description": "My messages may be translated for relatives who use another language",
-      "title": "Translate Messages",
-      "type": "boolean"
+      "title": "Translate Messages"
      },
      "translate_voice": {
-      "description": "Translated voice messages may use an AI copy of my voice",
-      "title": "Translate Voice",
-      "type": "boolean"
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Translated voice messages may use an AI copy of my voice. Can only be switched off here: switching it on takes a recording",
+      "title": "Translate Voice"
      }
     },
     "required": [
      "preferred_language",
-     "communication_language",
-     "translate_messages",
-     "translate_voice"
+     "communication_language"
     ],
     "title": "LanguagesIn",
     "type": "object"
@@ -2407,12 +2425,10 @@
       "title": "Second Language"
      },
      "translate_messages": {
-      "description": "My messages may be translated for relatives who use another language",
       "title": "Translate Messages",
       "type": "boolean"
      },
      "translate_voice": {
-      "description": "Translated voice messages may use an AI copy of my voice",
       "title": "Translate Voice",
       "type": "boolean"
      },
@@ -6000,25 +6016,6 @@
     "title": "TranscriptView",
     "type": "object"
    },
-   "TranslateIn": {
-    "properties": {
-     "language": {
-      "enum": [
-       "en-IN",
-       "ta-IN",
-       "ml-IN",
-       "hi-IN"
-      ],
-      "title": "Language",
-      "type": "string"
-     }
-    },
-    "required": [
-     "language"
-    ],
-    "title": "TranslateIn",
-    "type": "object"
-   },
    "TranslationView": {
     "properties": {
      "audio": {
@@ -6791,6 +6788,38 @@
      "created_at"
     ],
     "title": "SessionView",
+    "type": "object"
+   },
+   "elora__routers__stories__TranslateIn": {
+    "properties": {
+     "language": {
+      "enum": [
+       "en-IN",
+       "ta-IN",
+       "ml-IN",
+       "hi-IN"
+      ],
+      "title": "Language",
+      "type": "string"
+     }
+    },
+    "required": [
+     "language"
+    ],
+    "title": "TranslateIn",
+    "type": "object"
+   },
+   "elora__routers__users__TranslateIn": {
+    "properties": {
+     "allow": {
+      "title": "Allow",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "allow"
+    ],
+    "title": "TranslateIn",
     "type": "object"
    }
   },
@@ -12833,7 +12862,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/TranslateIn"
+        "$ref": "#/components/schemas/elora__routers__stories__TranslateIn"
        }
       }
      },
@@ -14866,7 +14895,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/TranslateIn"
+        "$ref": "#/components/schemas/elora__routers__stories__TranslateIn"
        }
       }
      },
@@ -15133,6 +15162,179 @@
      }
     ],
     "summary": "Put Languages",
+    "tags": [
+     "users"
+    ]
+   }
+  },
+  "/api/v1/users/me/translate-messages": {
+   "put": {
+    "description": "My answer when a chat asks whether what I write may be translated. It covers all my chats, and a no is remembered.",
+    "operationId": "translate_messages_api_v1_users_me_translate_messages_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/elora__routers__users__TranslateIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Translate Messages",
+    "tags": [
+     "users"
+    ]
+   }
+  },
+  "/api/v1/users/me/translation-voice": {
+   "delete": {
+    "description": "Works at once. A job deletes the recording and everything spoken with it.",
+    "operationId": "stop_api_v1_users_me_translation_voice_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Stop",
+    "tags": [
+     "users"
+    ]
+   },
+   "post": {
+    "description": "Switches it on, and with it the translation of what I write and say, which it can't work without.",
+    "operationId": "accept_api_v1_users_me_translation_voice_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AcceptIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ok"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Accept",
+    "tags": [
+     "users"
+    ]
+   }
+  },
+  "/api/v1/users/me/translation-voice/phrase": {
+   "post": {
+    "description": "The sentence to read aloud. Nothing is switched on until a recording of it is accepted.",
+    "operationId": "phrase_api_v1_users_me_translation_voice_phrase_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PhraseIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhraseOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Phrase",
     "tags": [
      "users"
     ]

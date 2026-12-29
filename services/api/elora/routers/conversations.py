@@ -8,6 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from .. import translation
+from ..april import provider
 from ..authz import (
     can_contact,
     member_ids,
@@ -70,6 +71,8 @@ class ConversationView(Model):
     muted: bool
     my_auto_translate_text: bool = Field(description="Messages from others here are translated for me by themselves")
     my_auto_translate_voice: bool = Field(description="The same for voice messages")
+    ask_translation: bool = Field(description="Ask me once whether what I write may be translated: someone here uses another "
+                                  "language and I haven't answered yet")
     april_enabled: bool
     unread: int
     last_message: str | None
@@ -193,6 +196,9 @@ async def present_conversations(db: DB, me: uuid.UUID, convs: list[Conversation]
     said = await translations(db, me, [m.id for m in last.values()])
     text_on, voice_on = (await db.execute(select(UserProfile.auto_translate_text, UserProfile.auto_translate_voice)
                                           .where(UserProfile.user_id == me))).one()
+    spoken = dict((await db.execute(select(UserProfile.user_id, UserProfile.communication_language).where(
+        UserProfile.user_id.in_(everyone | {me})))).all())
+    asking = provider.enabled() and not await translation.answered(db, me)
     out = []
     for c in convs:
         mine = next(m for m in members[c.id] if m.user_id == me)
@@ -208,6 +214,7 @@ async def present_conversations(db: DB, me: uuid.UUID, convs: list[Conversation]
             my_ai_consent=mine.ai_consent, my_call_consent=mine.call_consent, muted=mine.muted, april_enabled=c.april_enabled, unread=unread,
             my_auto_translate_text=text_on if mine.auto_translate_text is None else mine.auto_translate_text,
             my_auto_translate_voice=voice_on if mine.auto_translate_voice is None else mine.auto_translate_voice,
+            ask_translation=asking and any(m.left_at is None and spoken.get(m.user_id) != spoken[me] for m in active),
             last_message=_preview(lm, cards, me, said.get(lm.id)) if lm else None, last_message_at=c.last_message_at, last_seq=c.last_seq,
             members=[MemberView(user=cards[m.user_id], role=m.role, online=m.user_id in on, ai_consent=m.ai_consent,
                                 call_consent=m.call_consent)

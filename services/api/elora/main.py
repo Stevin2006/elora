@@ -37,6 +37,7 @@ from .routers import (
     search,
     simulations,
     stories,
+    translation_voice,
     users,
     voice_profiles,
     ws,
@@ -124,7 +125,7 @@ async def metrics():
 
 
 for r in (auth, users, family_requests, families, relationships, posts, media, conversations, calls, consents, memories, stories,
-          voice_profiles, rehearsal_voice, simulations, mediation, april, friends, events, notifications,
+          voice_profiles, rehearsal_voice, translation_voice, simulations, mediation, april, friends, events, notifications,
           search):
     app.include_router(r.router, prefix="/api/v1")
 app.include_router(ws.router)

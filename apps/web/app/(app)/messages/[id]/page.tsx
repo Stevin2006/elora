@@ -7,6 +7,7 @@ import { Drama, BarChart3, ChevronDown, ChevronLeft, Info, Mic, Paperclip, Phone
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AskTranslation } from "@/components/ask-translation";
 import { CallSheet } from "@/components/call";
 import { CheckIns } from "@/components/check-ins";
 import { ChatDetails } from "@/components/chat-details";
@@ -82,6 +83,7 @@ function Chat({ id, focus }: { id: string; focus: number | null }) {
         </>}</Loaded>
       </div>
       {(away || behind) && list.length > 0 && <button type="button" onClick={() => { if (behind) return router.replace(`/messages/${id}`); stuck.current = true; box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: "smooth" }); }} className="absolute bottom-24 right-5 z-10 flex min-h-11 items-center gap-1.5 rounded-full bg-surface px-4 font-semibold shadow-lift ring-1 ring-line"><ChevronDown className="size-5" aria-hidden />Latest</button>}
+      {c?.ask_translation && <AskTranslation />}
       {c && <Compose key={edit?.id ?? "new"} conversation={id} april={c.type !== "DIRECT" && c.april_enabled} reply={reply} edit={edit} clear={() => { setReply(null); setEdit(null); }} landed={landed} onSent={() => { stuck.current = true; if (behind) router.replace(`/messages/${id}`); }} />}
       {c && <ChatDetails c={c} open={details} onClose={() => setDetails(false)} onJump={jump} />}
       {c && <CallSheet open={calling} onClose={() => setCalling(false)} conversationId={id} title={c.title} user={other ? { id: other.user.id, name: other.user.name, person_id: other.user.person_id } : undefined} />}
