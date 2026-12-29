@@ -41,6 +41,8 @@ TRANSITIONS: dict[str, set[str]] = {
     "ENDED": set(),
 }
 UNFINISHED = re.compile(r"(,|\b(and|but|because|so|or|the|a|to|if|um|uh|with|that|like)|और|लेकिन|ஆனா|மற்றும்|പക്ഷേ)\s*$", re.I)
+WORDS = re.compile(r"\w")
+HOLD = 1.2  # seconds a finished turn waits when a new sound begins, in case it is the same person going on
 SENTENCE = re.compile(r"(.+?[.!?।…]|.+?\n)(?=\s|$)", re.S)
 
 
@@ -72,6 +74,7 @@ def speakable(text: str) -> str:
 @dataclass
 class Generation:
     id: int
+    text: str = ""  # what she is answering
     task: asyncio.Task | None = None
     spoken: list[tuple[str, int]] = field(default_factory=list)  # (sentence, duration ms)
     played_ms: int = 0
@@ -268,40 +271,60 @@ class VoiceSession:
     async def on_speech_event(self, e: dict) -> bool:
         kind = e.get("event")
         if kind == "vad.speech_start":
-            if self.state in ("ASSISTANT_SPEAKING", "THINKING"):
-                await self.interrupt()
-            if self.turn_task:  # the user carried on: hold the turn and merge what comes next
-                self.turn_task.cancel()
-            self.utterance.clear()
-            await self.to("USER_SPEAKING")
+            # A sound isn't yet someone speaking: a fan or a cough must not cost April her answer. Words decide (`_words`).
+            if self.state not in ("ASSISTANT_SPEAKING", "THINKING"):
+                if self.turn_task:
+                    self._turn_in(HOLD)
+                else:
+                    self.utterance.clear()
+                await self.to("USER_SPEAKING")
         elif kind == "vad.speech_end":
             self.speech_end = time.perf_counter()
         elif kind == "transcript.partial":
+            if WORDS.search(e.get("text", "")):
+                await self._words()
             await self.send_json({"type": "partial", "text": f"{self.pending} {e.get('text', '')}".strip()})
-        elif kind == "transcript.final" and e.get("text", "").strip():
+        elif kind == "transcript.final" and WORDS.search(e.get("text", "")):
+            await self._words()
             VOICE_STAGE.labels("stt_final").observe(max(time.perf_counter() - self.speech_end, 0) if self.speech_end else 0)
             self.pending = f"{self.pending} {e['text']}".strip()
             said = "od-IN" if e.get("language") == "or-IN" else e.get("language")
             if said in self.languages:  # anything else is taken for a mishearing of the two
                 self.heard = said
-            if self.turn_task:
-                self.turn_task.cancel()
-            self.turn_task = asyncio.create_task(self._end_of_turn(self.pending))
+            self._turn_in(turn_delay(self.pending))
+        elif kind == "transcript.final" and self.pending:  # nothing after all, so what came before is the whole question
+            self._turn_in(turn_delay(self.pending))
         elif kind == "error":
             if e.get("is_fatal"):
                 raise ConnectionError("recognition error")
         return kind == "session.end"
 
-    async def _end_of_turn(self, text: str) -> None:
-        await asyncio.sleep(turn_delay(text))
-        self.pending, self.language = "", self.heard
+    async def _words(self) -> None:
+        """Someone is really speaking: April stops, and a turn that was about to end waits for the rest."""
+        if self.state in ("ASSISTANT_SPEAKING", "THINKING"):
+            await self.interrupt(carry=True)
+            await self.to("USER_SPEAKING")
+        if self.turn_task:
+            self.turn_task.cancel()
+            self.turn_task = None
+
+    def _turn_in(self, seconds: float) -> None:
+        if self.turn_task:
+            self.turn_task.cancel()
+        self.turn_task = asyncio.create_task(self._end_of_turn(seconds))
+
+    async def _end_of_turn(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
+        text, self.pending, self.language = self.pending, "", self.heard
+        self.turn_task = None  # from here only `interrupt` may stop it, which keeps the question
         VOICE_STAGE.labels("turn_detection").observe(max(time.perf_counter() - self.speech_end, 0) if self.speech_end else 0)
         await self.send_json({"type": "final", "text": text})
         await self.respond(text)
 
     # ------------------------------------------------------------ replying
-    async def interrupt(self) -> None:
-        """Barge-in: silence the client first, then cancel the model and the synthesiser."""
+    async def interrupt(self, carry: bool = False) -> None:
+        """Barge-in: silence the client first, then cancel the model and the synthesiser. With `carry`, a question she
+        hadn't begun to answer is kept and joined to what is being said now."""
         started = time.perf_counter()
         gen = self.generation
         if not gen.task or gen.done:
@@ -309,14 +332,21 @@ class VoiceSession:
         await self.send_json({"type": "stop_audio", "generation": gen.id})
         gen.task.cancel()
         await asyncio.gather(gen.task, return_exceptions=True)
-        await self._remember(gen, interrupted=True)
+        if carry and not gen.began:
+            self.pending = f"{gen.text} {self.pending}".strip()
+            gen.done = True
+        else:
+            await self._remember(gen, interrupted=True)
         await self.to("INTERRUPTED")
         VOICE_STAGE.labels("interrupt").observe(time.perf_counter() - started)
 
     async def respond(self, text: str) -> None:
         if self.generation.task and not self.generation.done:
-            await self.interrupt()
-        gen = self.generation = Generation(self.generation.id + 1)
+            await self.interrupt(carry=True)
+            text, self.pending = f"{self.pending} {text}".strip(), ""
+        if self.state == "ENDED":
+            return
+        gen = self.generation = Generation(self.generation.id + 1, text)
         audio = bytes(self.utterance)
         self.utterance.clear()
         await self.to("THINKING")
@@ -336,8 +366,6 @@ class VoiceSession:
                 turn, stream = await self.talk.reply(db, self.user_id, text, list(self.history), prompts.VOICE + extra)
                 await db.commit()
             VOICE_STAGE.labels("retrieval").observe(time.perf_counter() - r0)
-            self.history.append({"role": "user", "content": text})
-            await self._save("USER", text)
             if turn and turn.proposal:
                 await self.send_json({"type": "proposal", "proposal": turn.proposal.model_dump(mode="json")})
             segments: asyncio.Queue[str | None] = asyncio.Queue()
@@ -366,9 +394,10 @@ class VoiceSession:
             await self._heard_out(gen)
             gen.done = True
             await self._remember(gen, interrupted=False)
-            await self.to("LISTENING")
+            if gen is self.generation:
+                await self.to("LISTENING")
         except ApiError as exc:
-            gen.done = True
+            await self._remember(gen, interrupted=True)
             await self.send_json({"type": "error", "code": exc.code, "message": exc.message})
             await self.to("LISTENING")
         except Exception:  # without this she would stay on "Thinking" for good
@@ -377,6 +406,7 @@ class VoiceSession:
                 return
             log.exception("april voice failed")
             with contextlib.suppress(Exception):  # the app may have gone
+                await self._remember(gen, interrupted=True)
                 await self.send_json({"type": "error", "code": "internal_error",
                                       "message": "April stopped unexpectedly. Please try again."})
                 await self.to("LISTENING")
@@ -418,12 +448,14 @@ class VoiceSession:
             await asyncio.sleep(0.05)
 
     async def _remember(self, gen: Generation, interrupted: bool) -> None:
+        gen.done = True
+        self.history.append({"role": "user", "content": gen.text})
+        await self._save("USER", gen.text)
         heard = gen.delivered() if interrupted else " ".join(t for t, _ in gen.spoken)
         if heard:
             self.history.append({"role": "assistant", "content": heard + (" —" if interrupted else "")})
             self.history = self.history[-12:]
             await self._save("ASSISTANT", heard, {"interrupted": interrupted})
-        gen.done = True
 
     async def _save(self, role: str, body: str, meta: dict | None = None) -> None:
         async with session() as db:

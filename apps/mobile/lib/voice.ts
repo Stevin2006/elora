@@ -22,7 +22,7 @@ function enqueue(gen: number, pcm: Int16Array) {
   if (!play.began) play.began = at;
   node.start(at); play.next = at + buf.duration; play.nodes.add(node); node.onended = () => { play.nodes.delete(node); };
 }
-const speaking = () => !!ctx && ctx.currentTime < play.next + 0.3;
+const speaking = () => !!ctx && ctx.currentTime < play.next + 0.5;
 /** Some phones ignore the rate we ask for, so convert if needed. */
 function at16k(data: ArrayBuffer, rate: number) {
   const from = new Int16Array(data);
@@ -31,6 +31,8 @@ function at16k(data: ArrayBuffer, rate: number) {
   for (let i = 0; i < to.length; i++) { const p = i * step, a = Math.floor(p), b = Math.min(a + 1, from.length - 1); to[i] = from[a]! + (from[b]! - from[a]!) * (p - a); }
   return to;
 }
+/** Someone who goes on before April answers gets one question, not the same words twice. */
+const soFar = (turns: Turn[], text: string) => { const l = turns.at(-1); return l && !l.april && text.startsWith(l.me) ? turns.slice(0, -1) : turns; };
 const send = (m: unknown) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
 /** What the talk is about: April by default, a disagreement, or a rehearsal with a simulated partner. */
 export type About = { topic?: "RECONNECT" | "REHEARSAL"; person_id?: string | null; session_id?: string };
@@ -47,7 +49,7 @@ export async function openVoice(language: string, about: About = {}) {
   sock.onopen = () => { sock.send(JSON.stringify({ token, language, ...about })); stream.start().catch(() => { set({ error: "The microphone couldn't start. Close any app that is using it and try again." }); sock.close(); }); };
   // Speakers feed back into the microphone on many phones, so April isn't listened to while she speaks. Silence keeps the stream's timing.
   stream.addListener("audioStreamBuffer", (b) => {
-    const pcm = at16k(b.data, b.sampleRate), quiet = get().muted || speaking();
+    const pcm = at16k(b.data, b.sampleRate), quiet = get().muted || speaking() || get().state === "ASSISTANT_SPEAKING";
     set({ level: quiet ? 0 : Math.min(1, pcm.reduce((m, v) => Math.max(m, Math.abs(v)), 0) / 16_000) });
     if (sock.readyState === WebSocket.OPEN && !get().muted && !["IDLE", "ENDED"].includes(get().state)) sock.send((quiet ? new Int16Array(pcm.length) : pcm).slice().buffer);
   });
@@ -57,7 +59,7 @@ export async function openVoice(language: string, about: About = {}) {
     if (m.type === "state") set({ state: m.state });
     else if (m.type === "ready") set({ session: m.session_id });
     else if (m.type === "partial") set({ partial: m.text });
-    else if (m.type === "final") set((s) => ({ partial: "", proposal: null, error: null, turns: [...s.turns, { id: s.turns.length + 1, me: m.text, april: "", sources: [] }] }));
+    else if (m.type === "final") set((s) => ({ partial: "", proposal: null, error: null, turns: [...soFar(s.turns, m.text), { id: (s.turns.at(-1)?.id ?? 0) + 1, me: m.text, april: "", sources: [] }] }));
     else if (m.type === "reply") set((s) => ({ turns: s.turns.map((t) => (t === last() ? { ...t, april: t.april + m.delta } : t)) }));
     else if (m.type === "reply_done") set((s) => ({ turns: s.turns.map((t) => (t === last() ? { ...t, sources: m.sources } : t)) }));
     else if (m.type === "proposal") set({ proposal: m.proposal });

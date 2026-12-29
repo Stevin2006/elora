@@ -8,6 +8,8 @@ const start: S = { state: "OFF", partial: "", turns: [], proposal: null, error: 
 export const useVoice = create<S>(() => start);
 const set = useVoice.setState, get = useVoice.getState;
 
+/** Someone who goes on before April answers gets one question, not the same words twice. */
+const soFar = (turns: Turn[], text: string) => { const l = turns.at(-1); return l && !l.april && text.startsWith(l.me) ? turns.slice(0, -1) : turns; };
 let ws: WebSocket | null = null, mic: MediaStream | null = null, ctx: AudioContext | null = null, timer: ReturnType<typeof setInterval> | undefined;
 /** Everything scheduled for one reply. Stopping it is immediate because audio is played in short pieces. */
 let play = { gen: 0, next: 0, began: 0, nodes: new Set<AudioBufferSourceNode>() };
@@ -43,7 +45,7 @@ export async function openVoice(language: string, about: About = {}) {
     if (m.type === "state") set({ state: m.state });
     else if (m.type === "ready") set({ session: m.session_id });
     else if (m.type === "partial") set({ partial: m.text });
-    else if (m.type === "final") set((s) => ({ partial: "", proposal: null, error: null, turns: [...s.turns, { id: s.turns.length + 1, me: m.text, april: "", sources: [] }] }));
+    else if (m.type === "final") set((s) => ({ partial: "", proposal: null, error: null, turns: [...soFar(s.turns, m.text), { id: (s.turns.at(-1)?.id ?? 0) + 1, me: m.text, april: "", sources: [] }] }));
     else if (m.type === "reply") set((s) => ({ turns: s.turns.map((t) => (t === last() ? { ...t, april: t.april + m.delta } : t)) }));
     else if (m.type === "reply_done") set((s) => ({ turns: s.turns.map((t) => (t === last() ? { ...t, sources: m.sources } : t)) }));
     else if (m.type === "proposal") set({ proposal: m.proposal });

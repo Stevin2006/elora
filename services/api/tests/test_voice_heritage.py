@@ -113,6 +113,42 @@ async def test_she_can_be_interrupted_while_finished_speech_is_still_playing(fam
     assert len(rows) == 1 and rows[0][0] == "Lunch is at noon." and rows[0][1]["interrupted"]
 
 
+async def test_a_noise_without_words_never_costs_april_her_answer(family, stub):
+    """On a phone, a fan or a cough while she was thinking or speaking used to silence her for good."""
+    _, (a,) = await family("Asha")
+    stub.transcripts, stub.replies = ["When is lunch?", None, None], ["Lunch is at noon today. Then the temple."]
+    stub.token_delay = 0.05
+    async with talk(a) as c:
+        await c.utter()
+        await c.wait(lambda e: e.get("state") == "THINKING")
+        await c.utter()
+        await c.wait(lambda e: e.get("state") == "ASSISTANT_SPEAKING")
+        await c.utter()
+        await c.wait(lambda e: e["type"] == "reply_done")
+        await c.wait(lambda e: c.states()[-1] == "LISTENING")
+    assert not any(e["type"] == "stop_audio" for e in c.events) and len(stub.chats) == 1
+    rows = await sql("select role, body, meta from april_messages m join april_sessions s on s.id = m.session_id "
+                     "where s.user_id = :u order by m.created_at", u=a.id)
+    assert [(r[0], r[1]) for r in rows] == [("USER", "When is lunch?"), ("ASSISTANT", "Lunch is at noon today. Then the temple.")]
+    assert rows[1][2]["interrupted"] is False
+
+
+async def test_going_on_while_she_thinks_makes_one_question(family, stub):
+    _, (a,) = await family("Asha")
+    stub.transcripts, stub.replies = ["When is lunch?", "And who is coming?"], ["Noon, and everyone."] * 2
+    stub.token_delay = 0.3
+    async with talk(a) as c:
+        await c.utter()
+        await c.wait(lambda e: e.get("state") == "THINKING")
+        await c.utter()
+        await c.wait(lambda e: e["type"] == "reply_done")
+        await c.wait(lambda e: c.states()[-1] == "LISTENING")
+    assert [e["text"] for e in c.events if e["type"] == "final"][-1] == "When is lunch? And who is coming?"
+    rows = await sql("select body from april_messages m join april_sessions s on s.id = m.session_id "
+                     "where s.user_id = :u and role = 'USER'", u=a.id)
+    assert [r[0] for r in rows] == ["When is lunch? And who is coming?"]
+
+
 async def test_hanging_up_mid_sentence_keeps_what_was_heard(family, stub):
     _, (a,) = await family("Asha")
     stub.transcripts, stub.replies = ["Tell me the plan."], ["Lunch is at noon. Then the temple."]
