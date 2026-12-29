@@ -7,7 +7,7 @@ from pydantic import Field
 from sqlalchemy import select
 
 from ..authz import shares_family
-from ..consent import active, revoke
+from ..consent import STYLE, active, revoke, style_grants
 from ..deps import DB, Me
 from ..errors import conflict, forbidden, not_found
 from ..infra import audit
@@ -63,8 +63,9 @@ async def grant(body: GrantIn, me: Me, db: DB):
     for r in body.recipient_ids:
         if r == me.id or not await shares_family(db, me.id, r):
             raise not_found("Relative")
-    if existing := await active(db, me.id, body.scope):
-        await revoke(db, existing, me.id)  # a new choice replaces the old one
+    existing = await active(db, me.id, body.scope)
+    for old in await style_grants(db, me.id) if body.scope == STYLE else [existing] if existing else []:
+        await revoke(db, old, me.id)  # a new choice replaces the old one
     db.add(ConsentRecord(subject_id=me.id, scope=body.scope, recipient_ids=body.recipient_ids, purposes=[body.scope],
                          context_type="VOICE_PROFILE" if body.scope == "VOICE_ARCHIVE" else "GENERAL",
                          expires_at=now() + timedelta(days=body.days)))

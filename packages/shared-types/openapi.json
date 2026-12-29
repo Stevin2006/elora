@@ -1183,6 +1183,18 @@
       "title": "My Role",
       "type": "string"
      },
+     "my_style_shared": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The other person may rehearse with a partner who borrows how I write. Empty where that isn't possible: groups, friends, under 18",
+      "title": "My Style Shared"
+     },
      "title": {
       "title": "Title",
       "type": "string"
@@ -1211,6 +1223,7 @@
      "my_ai_consent",
      "my_call_consent",
      "muted",
+     "my_style_shared",
      "my_auto_translate_text",
      "my_auto_translate_voice",
      "ask_translation",
@@ -5306,6 +5319,18 @@
        }
       ],
       "title": "Muted"
+     },
+     "style_shared": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "One-to-one chats only: let them rehearse with how I write",
+      "title": "Style Shared"
      }
     },
     "title": "SettingsIn",
@@ -6493,6 +6518,18 @@
       ],
       "title": "State",
       "type": "string"
+     },
+     "style": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "They let me rehearse with a partner who borrows how they write, and April may read what they write to me. Empty if they can't allow it, such as under 18",
+      "title": "Style"
      }
     },
     "required": [

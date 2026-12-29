@@ -9,17 +9,16 @@ from sqlalchemy import select
 
 from ..april import orchestrator, prompts, provider
 from ..april.retrieval import _author_consents
-from ..authz import is_blocked, message_visible, rehearsable, require_person
+from ..authz import message_visible, rehearsable, require_person
 from ..consent import active
 from ..deps import DB, Me
 from ..errors import conflict, forbidden, invalid, not_found
 from ..infra import audit
-from ..models import Conversation, Message, Person, SimulationMessage, SimulationSession, User, UserProfile
+from ..models import Conversation, Message, Person, SimulationMessage, SimulationSession, UserProfile
 from ..security import now
 from ..views import Model, Ok
 from .rehearsal_voice import grant as chat_grant
-from .rehearsal_voice import speak_line
-from .users import is_minor
+from .rehearsal_voice import speak_line, style_grant
 from .voice_profiles import synthesise
 
 router = APIRouter(prefix="/simulations", tags=["rehearsal"])
@@ -73,20 +72,11 @@ class Reactions(Model):
     reactions: list[Reaction]
 
 
-async def _personal_consent(db: DB, me: uuid.UUID, person: Person | None):
-    """The relative's own live permission, naming me, from an adult who hasn't blocked me."""
-    if not person or not person.user_id or person.is_deceased or await is_blocked(db, me, person.user_id):
-        return None
-    if is_minor((await db.get(User, person.user_id)).birth_date):
-        return None
-    return await active(db, person.user_id, "BEHAVIORAL_SIMULATION", recipient=me)
-
-
 async def _voice_ok(db: DB, me: uuid.UUID, person: Person | None) -> bool:
     """Either they said yes in our chat, or they enrolled a voice and named me for both voice and style."""
     if person and person.user_id and not person.is_deceased and await chat_grant(db, person.user_id, me):
         return provider.cloner() is not None
-    return bool(person and person.user_id and await _personal_consent(db, me, person)
+    return bool(person and person.user_id and await style_grant(db, me, person)
                 and await active(db, person.user_id, "VOICE_SIMULATION", recipient=me)
                 and await active(db, person.user_id, "VOICE_CLONING"))
 
@@ -111,7 +101,7 @@ async def list_sessions(me: Me, db: DB):
 async def create(body: SessionIn, me: Me, db: DB):
     provider.require()
     person = await require_person(db, me.id, body.person_id, rehearsable(me.id)) if body.person_id else None
-    grant = await _personal_consent(db, me.id, person) if body.personalize else None
+    grant = await style_grant(db, me.id, person) if body.personalize else None
     if body.personalize and not grant:
         raise forbidden("They haven't allowed personalised practice with you. You can still use a general partner.")
     if body.mode == "VOICE_SIMULATION" and not await _voice_ok(db, me.id, person):
@@ -139,7 +129,7 @@ async def _context(db: DB, me: uuid.UUID, s: SimulationSession) -> str:
     if not s.personalized:
         return ""
     person = await db.get(Person, s.person_id)
-    if not await _personal_consent(db, me, person):
+    if not await style_grant(db, me, person):
         s.ended_at = now()
         await db.commit()
         raise conflict("They've withdrawn permission for personalised practice, so this session has ended",

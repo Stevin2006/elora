@@ -348,6 +348,43 @@ async def test_rehearsal_personalises_only_with_live_consent(family, stub):
     assert await sql("select count(*) from messages where sender_id=:a", a=a.id) == [(0,)]
 
 
+async def test_style_is_shared_person_by_person_in_each_chat(family, stub, signup):
+    _, (a, b, c) = await family("Asha", "Bala", "Chitra")
+    ab, cb = await dm(a, b), await dm(c, b)
+    style = lambda who, about: who.get(f"/rehearsal-voice/{about.person}")  # noqa: E731
+    chat = await b.patch(f"/conversations/{ab}/settings", {"style_shared": True})
+    assert chat["my_style_shared"] is True and not (await style(a, b))["style"]  # nothing to learn it from yet
+    await b.patch(f"/conversations/{ab}/settings", {"ai_consent": True})
+    assert (await style(a, b))["style"] and not (await style(c, b))["style"]
+    seen = {x["id"]: x["my_style_shared"] for x in await b.get("/conversations")}
+    assert seen[ab] is True and seen[cb] is False
+    body = {"scenario": SCENARIO, "person_id": b.person, "personalize": True}
+    mine = await a.post("/simulations", body)
+    await c.post("/simulations", body, expect=403)
+    # The older page allows several people at once; taking one back must leave the others alone, rehearsals included.
+    await b.post("/consents", {"scope": "BEHAVIORAL_SIMULATION", "recipient_ids": [a.id, c.id], "i_understand": True})
+    await a.post(f"/simulations/{mine['id']}/messages", {"text": "Hello"})
+    theirs = await c.post("/simulations", body)
+    await b.patch(f"/conversations/{ab}/settings", {"style_shared": False})
+    await a.post("/simulations", body, expect=403)
+    await a.post(f"/simulations/{mine['id']}/messages", {"text": "Hello"}, expect=409)
+    await drain()
+    await c.post(f"/simulations/{theirs['id']}/messages", {"text": "Hello"})
+    assert len([x for x in await b.get("/consents") if x["status"] == "ACTIVE"]) == 1
+
+
+async def test_style_is_only_for_family_adults_and_two_person_chats(family, signup):
+    from datetime import date
+    fam, (a, b) = await family("Asha", "Bala")
+    group = (await a.post("/conversations/groups", {"title": "Us", "family_id": fam["id"], "member_ids": [b.id]}))["id"]
+    await a.patch(f"/conversations/{group}/settings", {"style_shared": True}, expect=422)
+    ab = await dm(a, b)
+    await sql("update users set birth_date=:d where id=:a", d=date(date.today().year - 15, 1, 1), a=a.id)
+    assert (await a.get("/conversations"))[0]["my_style_shared"] is None
+    await a.patch(f"/conversations/{ab}/settings", {"style_shared": True}, expect=403)
+    assert (await b.get(f"/rehearsal-voice/{a.person}"))["style"] is None
+
+
 async def test_voice_rehearsal_needs_all_three_permissions(family, stub):
     _, (a, b) = await family("Asha", "Bala")
     body = {"scenario": SCENARIO, "person_id": a.person, "mode": "VOICE_SIMULATION"}

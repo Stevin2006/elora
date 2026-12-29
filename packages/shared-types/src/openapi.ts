@@ -3272,6 +3272,11 @@ export interface components {
             my_call_consent: boolean;
             /** My Role */
             my_role: string;
+            /**
+             * My Style Shared
+             * @description The other person may rehearse with a partner who borrows how I write. Empty where that isn't possible: groups, friends, under 18
+             */
+            my_style_shared: boolean | null;
             /** Title */
             title: string;
             /**
@@ -4953,6 +4958,11 @@ export interface components {
             call_consent?: boolean | null;
             /** Muted */
             muted?: boolean | null;
+            /**
+             * Style Shared
+             * @description One-to-one chats only: let them rehearse with how I write
+             */
+            style_shared?: boolean | null;
         };
         /** SharedVoice */
         SharedVoice: {
@@ -5420,6 +5430,11 @@ export interface components {
              * @enum {string}
              */
             state: "UNAVAILABLE" | "NONE" | "ASKED" | "DECLINED" | "READY";
+            /**
+             * Style
+             * @description They let me rehearse with a partner who borrows how they write, and April may read what they write to me. Empty if they can't allow it, such as under 18
+             */
+            style?: boolean | null;
         };
         /** VoteIn */
         VoteIn: {
