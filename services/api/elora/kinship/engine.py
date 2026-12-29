@@ -109,12 +109,7 @@ class FamilyGraph:
         step-parents and adoption have their own links, so nothing is assumed from those."""
         if e.type not in ("PARENT_OF", "SIBLING_OF"):
             return []
-        group, todo = {e.target}, [e.target]
-        while todo:
-            for s in self.adj[todo.pop()]:
-                if s.kind == "S" and s.link == "FULL" and s.to not in group:
-                    group.add(s.to)
-                    todo.append(s.to)
+        group = self._full_siblings(e.target)
         parents = list(dict.fromkeys(p for x in sorted(group, key=str) for p in self._birth_parents(x)))
         if child_added and len(parents) == 1 and len(partners := self._spouses(e.source)) == 1:
             parents += partners
@@ -264,6 +259,42 @@ class FamilyGraph:
                     stack.append(p)
         return seen
 
+    def close_blood(self, a: UUID, b: UUID) -> bool:
+        """Brother and sister, by a link or by a shared parent, or one the other's ancestor. Step-relations aren't, and
+        neither are cousins or an uncle and niece: families here do marry them."""
+        def kept(x: UUID) -> set[UUID]:
+            return {p for p, link in self.parents[x].items() if link in ("BIOLOGICAL", "ADOPTIVE")}
+        ours, theirs = self._full_siblings(a), self._full_siblings(b)
+        return b in ours or any(s.kind == "S" and s.to == b for s in self.adj[a]) \
+            or bool(set().union(*map(kept, ours)) & set().union(*map(kept, theirs))) \
+            or a in self.ancestors(b) or b in self.ancestors(a)
+
+    def _full_siblings(self, x: UUID) -> set[UUID]:
+        """With x. A full brother's full brother is a brother, even where nobody recorded it."""
+        group, todo = {x}, [x]
+        while todo:
+            for s in self.adj[todo.pop()]:
+                if s.kind == "S" and s.link == "FULL" and s.to not in group:
+                    group.add(s.to)
+                    todo.append(s.to)
+        return group
+
+    def _couples_near(self, *people: UUID) -> set[frozenset]:
+        """Husband and wife, or two birth parents of one child, among everybody a new link could tie closer."""
+        near, todo = set(people), list(people)
+        while todo:
+            at = todo.pop()
+            for n in [*(s.to for s in self.adj[at] if s.kind == "S"), *self.children[at]]:
+                if n not in near:
+                    near.add(n)
+                    todo.append(n)
+        out = {frozenset((x, y)) for x in near for y in self._spouses(x)}
+        for x in near:
+            for child, link in self.children[x].items():
+                if link == "BIOLOGICAL":
+                    out |= {frozenset((x, p)) for p in self._birth_parents(child) if p != x}
+        return out
+
     def problems_with(self, e: Edge) -> list[str]:
         """Contradictions that would be introduced by adding this edge."""
         out: list[str] = []
@@ -287,7 +318,18 @@ class FamilyGraph:
                 out.append("ALREADY_SIBLINGS")
         elif e.source in up_b or e.target in up_a:
             out.append("ALREADY_ANCESTOR")
-        return out
+        if out:
+            return out
+        if e.type == "SPOUSE_OF":
+            return ["COUPLE_TOO_CLOSE"] if self.close_blood(e.source, e.target) else []
+        if e.type == "PARENT_OF" and any(p != e.source and self.close_blood(p, e.source) for p in self._birth_parents(e.target)):
+            return ["PARENTS_TOO_CLOSE"]
+        if e.type in ("STEP_PARENT_OF", "GUARDIAN_OF"):
+            return []
+        # The link itself is fine, but it may make a couple who are already there brother and sister.
+        fine = [c for c in self._couples_near(e.source, e.target) if not self.close_blood(*c)]
+        after = FamilyGraph(self.nodes.values(), [Edge(x, y, k) for k, x, y in self._seen] + [e])
+        return ["MAKES_COUPLE_TOO_CLOSE"] if any(after.close_blood(*c) for c in fine) else []
 
     def branches(self, root: UUID) -> dict[UUID, set[str]]:
         """Trace both sides independently, without the display path count or depth limits."""

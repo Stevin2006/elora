@@ -1,9 +1,9 @@
 """Chat messages in each reader's own language.
 
 Text is translated and voice messages are spoken again. The author decides both: CHAT_TRANSLATION lets the words be
-processed, VOICE_TRANSLATION lets the result be spoken in a copy of the author's voice. That copy is made from the voice
-message itself and thrown away: no voice is saved, and it can only say what the author just said. Without the second
-permission a stock voice reads the translation. April's own access to a chat is a separate choice and isn't touched here.
+processed, VOICE_TRANSLATION lets the result be spoken in a copy of the author's voice. That copy is made from the sentence
+they read aloud to allow it (routers/translation_voice), and it can only say what the author just said. Without the second
+permission a stock voice reads the translation. The first is asked for once, in a chat with someone who uses another language. April's own access to a chat is a separate choice and isn't touched here.
 """
 import asyncio
 import logging
@@ -18,10 +18,11 @@ from sqlalchemy.orm import aliased
 from . import storage
 from .april import provider
 from .authz import member_ids
-from .consent import active
+from .consent import active, revoke
 from .errors import ApiError, conflict, forbidden, unavailable
 from .infra import audit, enqueue, publish
 from .models import (
+    ConsentRecord,
     ConversationMember,
     MediaAsset,
     Message,
@@ -31,12 +32,37 @@ from .models import (
     User,
     UserProfile,
 )
-from .security import is_minor
+from .security import decrypt, is_minor, now
 
 log = logging.getLogger("elora.translation")
 KINDS = ("TEXT", "MEDIA", "VOICE")
 RECENT_CHATS, RECENT_MESSAGES = 10, 20
 CATCH_UP_GAP = timedelta(seconds=2)  # older messages wait their turn, so a new one is never stuck behind them
+
+
+async def allow(db: AsyncSession, me: uuid.UUID, on: bool) -> bool:
+    """My permission to translate what I write and say, in all my chats. True if it was just given. A no is remembered, so
+    the chat asks only once. The author's voice can't outlast it."""
+    have = await active(db, me, "CHAT_TRANSLATION")
+    if on:
+        if have:
+            return False
+        db.add(ConsentRecord(subject_id=me, scope="CHAT_TRANSLATION", purposes=["CHAT_TRANSLATION"], status="ACTIVE"))
+        audit(db, me, "consent.grant", "consent", scope="CHAT_TRANSLATION")
+        return True
+    if have:
+        await revoke(db, have, me)
+        if voice := await active(db, me, "VOICE_TRANSLATION"):
+            await revoke(db, voice, me)
+    elif not await answered(db, me):
+        db.add(ConsentRecord(subject_id=me, scope="CHAT_TRANSLATION", purposes=["CHAT_TRANSLATION"], status="REJECTED",
+                             revoked_at=now()))
+    return False
+
+
+async def answered(db: AsyncSession, me: uuid.UUID) -> bool:
+    return bool(await db.scalar(select(exists().where(ConsentRecord.subject_id == me,
+                                                      ConsentRecord.scope == "CHAT_TRANSLATION"))))
 
 
 def wanted() -> ColumnElement[bool]:
@@ -113,7 +139,7 @@ async def translate_now(db: AsyncSession, m: Message, me: uuid.UUID) -> None:
         raise conflict("There is nothing to translate in this message.", "nothing_to_translate")
     if not await active(db, m.sender_id, "CHAT_TRANSLATION"):
         raise forbidden("The person who sent this hasn't allowed their messages to be translated. They can turn on "
-                        "“Translate my messages” in Settings, under Your languages.")
+                        "“Translate what I write and say” in the details of any chat.")
     mid = m.id
     language = await db.scalar(select(UserProfile.communication_language).where(UserProfile.user_id == me))
     done = select(MessageTranslation.text).where(MessageTranslation.message_id == mid,
@@ -168,9 +194,19 @@ async def may_copy_voice(db: AsyncSession, author: uuid.UUID) -> bool:
         and await active(db, author, "VOICE_TRANSLATION") is not None
 
 
-async def _say(db: AsyncSession, author: uuid.UUID, raw: bytes, text: str, language: str) -> tuple[bytes, str]:
+async def _voice_of(db: AsyncSession, author: uuid.UUID, raw: bytes) -> bytes | None:
+    """The sentence they read to allow this. People who allowed it before there was one: this voice message."""
     from .jobs import voice_sample
-    if await may_copy_voice(db, author) and (sample := await asyncio.to_thread(voice_sample, raw)):
+    if not await may_copy_voice(db, author):
+        return None
+    grant = await active(db, author, "VOICE_TRANSLATION")
+    if grant and grant.artifact_key:
+        return decrypt(await storage.read(grant.artifact_key))
+    return await asyncio.to_thread(voice_sample, raw)
+
+
+async def _say(db: AsyncSession, author: uuid.UUID, raw: bytes, text: str, language: str) -> tuple[bytes, str]:
+    if sample := await _voice_of(db, author, raw):
         audit(db, author, "voice.translate", "user", author, characters=len(text), language=language)
         try:
             return b"".join([await provider.cloner().speak_like(sample, part, language)

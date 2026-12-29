@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 import uuid
 from collections.abc import AsyncIterator
 from datetime import date, datetime, timedelta
@@ -276,6 +277,19 @@ SPOKEN = {"en-IN": "English", "hi-IN": "Hindi", "ta-IN": "Tamil", "te-IN": "Telu
           "od-IN": "Odia"}
 _SCRIPTS = ((0x0900, "hi-IN"), (0x0980, "bn-IN"), (0x0A00, "pa-IN"), (0x0A80, "gu-IN"), (0x0B00, "od-IN"),
             (0x0B80, "ta-IN"), (0x0C00, "te-IN"), (0x0C80, "kn-IN"), (0x0D00, "ml-IN"))
+
+
+def one_script(text: str) -> str:
+    """The model now and then slips letters of a neighbouring script into a word, as in "ரাজু" with a Bengali middle. India's
+    scripts are laid out alike in Unicode, so such a letter has its twin at the same place of the word's own block."""
+    def fix(m: re.Match) -> str:
+        word, blocks = m[0], [(ord(ch) - 0x900) // 0x80 for ch in m[0]]
+        if len(set(blocks)) < 2:
+            return word
+        own = blocks[0]
+        out = [ch if b == own else chr(ord(ch) + (own - b) * 0x80) for ch, b in zip(word, blocks, strict=True)]
+        return "".join(new if unicodedata.name(new, "") else ch for new, ch in zip(out, word, strict=True))
+    return re.sub(r"[\u0900-\u0963\u0966-\u0d7f]+", fix, text)
 
 
 def written_in(text: str) -> str | None:

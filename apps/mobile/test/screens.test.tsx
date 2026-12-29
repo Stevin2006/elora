@@ -99,6 +99,30 @@ test("the sentence that shares a voice is in the language used with April, and c
   await act(async () => { fireEvent.press(await until(() => screen.getByText("తెలుగు"))); }); await see("Sentence in te-IN");
   expect(asked).toEqual(["ta-IN", "te-IN"]);
 });
+test("switching my voice on for translations asks me to read a sentence first", async () => {
+  const get = api.GET.bind(api) as (...a: unknown[]) => Promise<{ data?: unknown }>, post = api.POST.bind(api) as (...a: unknown[]) => Promise<unknown>;
+  jest.spyOn(api, "GET").mockImplementation((async (path: string, ...rest: unknown[]) => {
+    const res = await get(path, ...rest);
+    return path === "/api/v1/users/me/languages" ? { ...res, data: { ...(res.data as object), available: true, voice_available: true, translate_voice: false } } : res;
+  }) as never);
+  jest.spyOn(api, "POST").mockImplementation((async (path: string, o: { body?: { language: string } }) =>
+    path.endsWith("/translation-voice/phrase") ? { data: { language: o.body!.language, text: `Read in ${o.body!.language}`, expires_at: new Date().toISOString() }, response: new Response() } : post(path, o)) as never);
+  await open("/settings"); await act(async () => { fireEvent.press(await until(() => screen.getByLabelText("Speak translations in my voice"))); });
+  expect(screen.queryByText("Translate my messages")).toBeNull(); await see(/also lets Sarvam AI translate/);
+  await act(async () => { fireEvent.press(screen.getByText("Continue to the sentence")); }); await see(/^Read in /); await see("Use my voice");
+});
+test("a chat asks once whether my words may be translated", async () => {
+  const get = api.GET.bind(api) as (...a: unknown[]) => Promise<{ data?: unknown }>, said: unknown[] = [];
+  jest.spyOn(api, "GET").mockImplementation((async (path: string, ...rest: unknown[]) => {
+    const res = await get(path, ...rest);
+    return path === "/api/v1/conversations/{conversation_id}" ? { ...res, data: { ...(res.data as object), ask_translation: !said.length } } : res;
+  }) as never);
+  const put = api.PUT.bind(api) as (...a: unknown[]) => Promise<unknown>;
+  jest.spyOn(api, "PUT").mockImplementation((async (path: string, o: { body?: unknown }) => { if (path !== "/api/v1/users/me/translate-messages") return put(path, o); said.push(o.body); return { data: { ok: true }, response: new Response() }; }) as never);
+  await open("/messages/:kamala"); await see(/May Elora translate what you write and say/);
+  await act(async () => { fireEvent.press(screen.getByText("Yes, translate")); });
+  await until(() => expect(screen.queryByText(/May Elora translate what you write and say/)).toBeNull()); expect(said).toEqual([{ allow: true }]);
+});
 test("a friend request can be accepted and the friendship ended", async () => {
   await open("/friends"); await see("Joel D'Souza");
   await act(async () => { fireEvent.press(screen.getByText("Accept")); });

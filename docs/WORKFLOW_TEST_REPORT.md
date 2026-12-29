@@ -104,6 +104,16 @@ An invented family. Each question was asked several times, because her answers v
 | "Tell Amma I reached" and four more messages to pass on | Understood as a message 25 of 25 times; 20 of 25 before |
 | Promise questions in wordings she wasn't prepared for, six wordings | Recognised as such 15 of 18 times. "Did I offer to help Appa?" is often still taken as an ordinary question |
 
+## April and who was told what with the real Sarvam service, 29 December 2026
+
+Invented messages in the demo family, sent to two relatives; one of them only mentions the other by username.
+
+| Asked | Result |
+|---|---|
+| "Did I tell anything to Latha", and the same in Tamil or as "What did I say to Latha today?" | The messages to Latha named in 6 of 6 answers. Two answers also brought up a message to Arjun, rightly named as sent to him |
+| "Did I message Arjun about Latha?" | She found the message to Arjun but said it wasn't about Latha, although it asks him to ask her |
+| "Who is Latha to me?", while a message called her "maami" | Wife, from the tree |
+
 ## Friends, 25 December 2026
 
 | Tried, with two people signed in at once | Result |

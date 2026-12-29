@@ -44,7 +44,8 @@ class GrantIn(Model):
 @router.get("", response_model=list[ConsentView])
 async def list_consents(me: Me, db: DB):
     rows = list(await db.scalars(select(ConsentRecord).where(
-        ConsentRecord.subject_id == me.id, ConsentRecord.status != "PENDING").order_by(ConsentRecord.issued_at.desc())))
+        ConsentRecord.subject_id == me.id, ConsentRecord.status != "PENDING",
+        (ConsentRecord.scope != "CHAT_TRANSLATION") | (ConsentRecord.status != "REJECTED")).order_by(ConsentRecord.issued_at.desc())))
     cards = await user_cards(db, {r for c in rows for r in c.recipient_ids})
     return [ConsentView(id=c.id, scope=c.scope, context_type=c.context_type, context_id=c.context_id,
                         purposes=c.purposes, status=c.status, issued_at=c.issued_at, expires_at=c.expires_at,

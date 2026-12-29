@@ -53,12 +53,16 @@ Code: `routers/rehearsal_voice.py`.
 
 ## Translated voice messages
 
-- The owner, 18 or over, switches this on in Settings. It lasts 365 days and also needs permission to translate their messages.
-- The copy is made from up to 15 seconds of the voice message being translated. Elora stores no voice, and asks Sarvam for none to be saved.
+Code: `routers/translation_voice.py`. The check itself is shared with rehearsals: `spoken_yes.py`.
+
+- The owner, 18 or over, switches this on in Settings by reading a new sentence aloud, under the same rules as for rehearsals: a code, one try, five minutes, any of the 11 languages. It lasts 365 days.
+- Saying yes also allows their messages to be translated, because it can't work without that. The window says so first.
+- The copy is made from that recording. Elora keeps up to 14 seconds of it, encrypted, and deletes the upload. It is sent to Sarvam with each translation; Sarvam isn't asked to save a voice.
+- People who switched it on before 29 December 2026 weren't asked for a recording. Theirs is still copied from each voice message.
 - It can only say the translation of that message. No request can supply other text, and a voice message can't be edited.
 - It is labelled as an AI copy, the original can always be played, and each use is audited without the words.
-- Switching it off hides the audio at once and a job deletes it. What Sarvam keeps is decided by its own terms.
-- Limit: Elora can't tell who is speaking. Someone who records another person inside their own voice message would get a copy of that voice for that message.
+- Switching it off hides the audio at once, and a job deletes it with the recording. What Sarvam keeps is decided by its own terms.
+- Limit: Elora can't tell who is speaking. Someone who had another person read the sentence would get that person's voice on their own translated messages.
 
 ## Before turning the saved voice on
 

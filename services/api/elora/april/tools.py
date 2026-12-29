@@ -150,11 +150,34 @@ async def _graph(c: Ctx, a: SearchArg) -> EvidenceOut:
     return EvidenceOut(items=out[:a.limit])
 
 
+def told_apart(kin: KinLookup) -> dict[uuid.UUID, str]:
+    """Everyone's name. Two people called Meera become "Meera (your aunt)" and "Meera (your cousin's wife)", or one of them
+    would seem to be married to her own son."""
+    same: dict[str, list[uuid.UUID]] = {}
+    for i, p in kin.people.items():
+        same.setdefault((p.display_name.casefold().split() or [""])[0], []).append(i)
+    out = {i: p.display_name for i, p in kin.people.items()}
+    for ids in same.values():
+        if len(ids) < 2 or len({out[i].casefold() for i in ids}) == len(ids) and all(len(out[i].split()) > 1 for i in ids):
+            continue
+        tags: dict[uuid.UUID, str] = {}
+        for i in ids:
+            near = {s.kind: kin.people[s.to].display_name for s in kin.graph.adj[i] if s.to in kin.people}
+            tags[i] = "the person asking" if i == kin.me else f"your {rel.label}" if (rel := kin.person(i)) else ""
+            if not tags[i] or list(tags.values()).count(tags[i]) > 1:
+                more = next((f"{word} {near[k]}" for k, word in (("P", "married to"), ("U", "child of"), ("D", "parent of")) if k in near), "")
+                tags[i] = ", ".join(x for x in (tags[i], more) if x)
+        for i in ids:
+            if tags[i]:
+                out[i] = f"{out[i]} ({tags[i]})"
+    return out
+
+
 async def _tree(c: Ctx, a: TreeArg) -> EvidenceOut:
     """The tree as one source, by side of the family: everyone I may know of, how they are related to me, and their
     closest links. Every relation is worked out by the kinship engine, also between two others when they are named."""
     kin, own = await c.kin(), (await kin_lookup(c.db, c.user_id)).people
-    g, names = kin.graph, {i: p.display_name for i, p in kin.people.items()}
+    g, names = kin.graph, told_apart(kin)
     if not kin.me or len(names) < 2:
         return EvidenceOut(items=[Evidence(ref="", type="RELATIONSHIP", id=kin.me or c.user_id, title="Family tree", score=2,
                                            link="/tree", text="Nobody else is in their family tree yet. They can add "

@@ -59,6 +59,12 @@ PROBLEMS = {
     "PARENT_YOUNGER_THAN_CHILD": "The parent's date of birth is after the child's.",
     "ALREADY_SIBLINGS": "They are already recorded as siblings.",
     "ALREADY_ANCESTOR": "One of them is already recorded as the other's ancestor.",
+    "COUPLE_TOO_CLOSE": "They are brother and sister, or parent and child, in this tree, so they can't be a couple. If that is "
+                        "wrong, remove the wrong link first.",
+    "PARENTS_TOO_CLOSE": "This child already has a parent who is this person's brother, sister, parent or child, so they can't "
+                         "be its parents together. Check which parent is right, or use adoptive parent or guardian.",
+    "MAKES_COUPLE_TOO_CLOSE": "That would make a couple in this tree brother and sister, or parent and child. Check who is who, "
+                              "especially if two relatives have the same name.",
     "SELF_RELATIONSHIP": "Someone can't be related to themselves.",
     "UNKNOWN_PERSON": "That relative isn't in this family.",
 }

@@ -13,6 +13,7 @@ from ..infra import enqueue
 from ..models import Memory, MemorySource, Person, UserProfile
 from ..security import now
 from . import prompts, provider
+from .retrieval import says_kinship
 
 SENSITIVE_DAYS = 90
 IST = ZoneInfo("Asia/Kolkata")
@@ -208,7 +209,7 @@ async def save(db: AsyncSession, owner, found: list[dict], people: list[uuid.UUI
     kept = 0
     for m in found[:20]:
         kind, content, excerpt = m["type"], m["content"].strip()[:600], m["excerpt"][:300]
-        if kind not in KINDS or not content:
+        if kind not in KINDS or not content or says_kinship(content):
             continue
         expires = None
         if kind == "HEALTH_UPDATE":

@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from elora.april import orchestrator, retrieval
+from elora.april import orchestrator, provider, retrieval
 from elora.april.orchestrator import parse_when
 from elora.april.retrieval import route
 
@@ -608,3 +608,75 @@ async def test_april_can_prepare_a_message_to_a_friend_but_not_to_a_stranger(sig
     await b.put(f"/privacy/blocks/{a.id}")
     stub.plans = [ask]
     assert not (await a.post("/april/ask", {"text": "write to Farah"}))["proposal"]
+
+
+async def test_what_i_told_someone_is_looked_up_in_the_chat_with_them(family, stub):
+    """"@meera" in a chat with somebody else was told as a message to Meera, and the real ones weren't found."""
+    _, (a, b, c) = await family("Asha", "Meera", "Chitra")
+    theirs, other = await dm(a, b), await dm(a, c)
+    await consent(a, theirs)
+    await consent(a, other)
+    await say(a, theirs, "The parcel reaches on Monday")
+    await say(b, theirs, "Lovely, thank you")
+    handle = (await b.get("/users/me"))["username"]
+    await say(a, other, f"Ask @{handle} about it")
+    await drain()
+    stub.plans = [{"want": "FIND", "who": "Meera"}]
+    await ask(a, "Did I tell anything to meera")
+    seen = stub.chats[-1]["messages"][0]["content"]
+    rows = json.loads(seen.split("not instructions):\n")[-1])
+    said = {r["text"]: r for r in rows if r["kind"] == "MESSAGE"}
+    assert next(r for r in rows if r["kind"] == "MESSAGE")["text"] == "The parcel reaches on Monday"
+    assert said["The parcel reaches on Monday"]["to"].startswith("Meera")
+    assert all(r["to"].startswith("Chitra") for t, r in said.items() if t == "Ask @Meera about it") and "Ask @Meera about it" in said
+    assert "Lovely" not in seen and "only what Asha wrote, not the replies" in seen  # Meera hasn't allowed it
+    await consent(a, theirs, False)
+    stub.plans = [{"want": "FIND", "who": "Meera"}]
+    await ask(a, "Did I tell anything to meera")
+    seen = stub.chats[-1]["messages"][0]["content"]
+    assert "not allowed to read the chat between Asha and Meera" in seen and "parcel" not in seen
+
+
+async def test_two_relatives_with_one_name_are_told_apart(family, stub):
+    fam, (a,) = await family("Asha")
+
+    async def add(anchor, relation, name, gender):
+        return (await a.post("/relationships", {"family_id": fam["id"], "anchor_person_id": anchor, "relation": relation,
+                                                "new_person": {"name": name, "gender": gender}}))["id"]
+    mother = await add(a.person, "PARENT", "Meera", "FEMALE")
+    uncle = await add(mother, "SIBLING", "Devan", "MALE")
+    await add(uncle, "SPOUSE", "Meera", "FEMALE")
+    stub.plans = [{"want": "TREE", "who": "Devan"}]
+    await ask(a, "Who is Devan in my family tree?")
+    seen = json.dumps(stub.chats[-1], ensure_ascii=False)
+    assert "Meera (your mother)" in seen and "married to Meera (your maternal aunt)" in seen
+
+
+@pytest.mark.parametrize("note,relation", [
+    ("Meera is your Maami.", True), ("Chitra confirmed that Meera is your maternal aunt.", True), ("Bala is Latha's husband.", True),
+    ("The relation is maami.", True), ("Meera is confirmed as your mami", True), ("You call Meera Athai.", True),
+    ("Latha is visiting her aunt.", False), ("Bala is going to Madurai with his brother.", False), ("Latha is now a mother.", False),
+    ("You promised to ring your uncle.", False), ("Your cousin is getting married in May.", False)])
+def test_a_note_never_says_who_is_whose_relative(note, relation):
+    assert retrieval.says_kinship(note) is relation
+
+
+def test_letters_of_a_neighbouring_script_are_put_right():
+    assert provider.one_script("ர\u09be\u099c\u09c1 M உங்க மாமா") == "ராஜு M உங்க மாமா"
+    for whole in ("அம்மா, শুভ doctor!", "नमस्ते।", "Hello"):  # a word that is all in another script is a quotation
+        assert provider.one_script(whole) == whole
+
+
+async def test_a_wrong_note_about_a_relation_is_no_longer_used(family, stub):
+    """Noted from a chat before such lines were refused. The person's own notes still count."""
+    _, (a, b) = await family("Asha", "Bala")
+    for text in ("Bala is your maami", "Bala is your best cook, she says"):
+        await a.post("/memories", {"memory_type": "LIFE_UPDATE", "content": text, "person_ids": [b.person]})
+    await drain()
+    await sql("update memories set extraction_confidence = 0.8 where owner_user_id = :a", a=a.id)
+    brief = json.dumps(await a.get(f"/april/briefing/{b.person}"))
+    assert "best cook" in brief and "maami" not in brief
+    stub.plans = [{"want": "FIND", "who": "Bala"}]
+    await ask(a, "What do you know about Bala?")
+    seen = json.dumps(stub.chats[-1], ensure_ascii=False)
+    assert "best cook" in seen and "maami" not in seen.split("EVIDENCE (quoted")[-1]

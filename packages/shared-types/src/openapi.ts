@@ -2551,6 +2551,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/translate-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Translate Messages
+         * @description My answer when a chat asks whether what I write may be translated. It covers all my chats, and a no is remembered.
+         */
+        put: operations["translate_messages_api_v1_users_me_translate_messages_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/translation-voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept
+         * @description Switches it on, and with it the translation of what I write and say, which it can't work without.
+         */
+        post: operations["accept_api_v1_users_me_translation_voice_post"];
+        /**
+         * Stop
+         * @description Works at once. A job deletes the recording and everything spoken with it.
+         */
+        delete: operations["stop_api_v1_users_me_translation_voice_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/translation-voice/phrase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Phrase
+         * @description The sentence to read aloud. Nothing is switched on until a recording of it is accepted.
+         */
+        post: operations["phrase_api_v1_users_me_translation_voice_phrase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/voice-profiles/me": {
         parameters: {
             query?: never;
@@ -3170,6 +3234,11 @@ export interface components {
         ConversationView: {
             /** April Enabled */
             april_enabled: boolean;
+            /**
+             * Ask Translation
+             * @description Ask me once whether what I write may be translated: someone here uses another language and I haven't answered yet
+             */
+            ask_translation: boolean;
             /** Family Id */
             family_id: string | null;
             /**
@@ -3414,6 +3483,19 @@ export interface components {
             scenario: string;
             /** Voice Available */
             voice_available: boolean;
+        };
+        /** TranslateIn */
+        elora__routers__stories__TranslateIn: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en-IN" | "ta-IN" | "ml-IN" | "hi-IN";
+        };
+        /** TranslateIn */
+        elora__routers__users__TranslateIn: {
+            /** Allow */
+            allow: boolean;
         };
         /** EventIdea */
         EventIdea: {
@@ -3828,12 +3910,12 @@ export interface components {
              * Translate Messages
              * @description My messages may be translated for relatives who use another language
              */
-            translate_messages: boolean;
+            translate_messages?: boolean | null;
             /**
              * Translate Voice
-             * @description Translated voice messages may use an AI copy of my voice
+             * @description Translated voice messages may use an AI copy of my voice. Can only be switched off here: switching it on takes a recording
              */
-            translate_voice: boolean;
+            translate_voice?: boolean | null;
         };
         /** LanguagesView */
         LanguagesView: {
@@ -3861,15 +3943,9 @@ export interface components {
              * @description A second language for talking with April. Null for none
              */
             second_language?: ("en-IN" | "hi-IN" | "ta-IN" | "te-IN" | "kn-IN" | "ml-IN" | "mr-IN" | "gu-IN" | "bn-IN" | "pa-IN" | "od-IN") | null;
-            /**
-             * Translate Messages
-             * @description My messages may be translated for relatives who use another language
-             */
+            /** Translate Messages */
             translate_messages: boolean;
-            /**
-             * Translate Voice
-             * @description Translated voice messages may use an AI copy of my voice
-             */
+            /** Translate Voice */
             translate_voice: boolean;
             /**
              * Voice Available
@@ -5156,14 +5232,6 @@ export interface components {
             segments: components["schemas"]["SegmentView"][];
             /** Source */
             source: string;
-        };
-        /** TranslateIn */
-        TranslateIn: {
-            /**
-             * Language
-             * @enum {string}
-             */
-            language: "en-IN" | "ta-IN" | "ml-IN" | "hi-IN";
         };
         /** TranslationView */
         TranslationView: {
@@ -9153,7 +9221,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TranslateIn"];
+                "application/json": components["schemas"]["elora__routers__stories__TranslateIn"];
             };
         };
         responses: {
@@ -10359,7 +10427,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TranslateIn"];
+                "application/json": components["schemas"]["elora__routers__stories__TranslateIn"];
             };
         };
         responses: {
@@ -10604,6 +10672,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LanguagesView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    translate_messages_api_v1_users_me_translate_messages_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["elora__routers__users__TranslateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_api_v1_users_me_translation_voice_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_api_v1_users_me_translation_voice_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+        };
+    };
+    phrase_api_v1_users_me_translation_voice_phrase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PhraseIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhraseOut"];
                 };
             };
             /** @description Validation Error */

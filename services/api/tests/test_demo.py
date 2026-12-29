@@ -85,6 +85,7 @@ async def test_what_reaches_outside_needs_an_account(visit, family):
     await a.post("/families/invitations/accept", {"token": token}, expect=403)
     lang = await a.get("/users/me/languages")
     await a.put("/users/me/languages", {**lang, "translate_messages": True, "translate_voice": True}, expect=403)
+    await a.post("/users/me/translation-voice/phrase", expect=403)
     await a.post("/media/uploads", {"content_type": "video/mp4", "size_bytes": 16 * 1024 * 1024}, expect=422)
 
 
