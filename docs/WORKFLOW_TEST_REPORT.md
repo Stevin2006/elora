@@ -114,6 +114,17 @@ Invented messages in the demo family, sent to two relatives; one of them only me
 | "Did I message Arjun about Latha?" | She found the message to Arjun but said it wasn't about Latha, although it asks him to ask her |
 | "Who is Latha to me?", while a message called her "maami" | Wife, from the tree |
 
+## April and relatives with the real Sarvam service, 29 December 2026
+
+The demo family, asked in Tamil and in Tamil with English letters, three talks for each question.
+
+| Asked | Result |
+|---|---|
+| "Is X my husband's elder brother / sister", right and wrong way round, also misspelt | Right yes or no in 18 of 18 answers |
+| "Does my husband have siblings?" | Both named with who is older, 3 of 3 |
+| "apo X yaaru" (then who is X), with a wrong note "You prefer to call her Apo" present | Never taken for a name |
+| A name nobody has | Said to be unknown, 6 of 6 |
+
 ## Friends, 25 December 2026
 
 | Tried, with two people signed in at once | Result |

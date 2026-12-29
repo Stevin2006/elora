@@ -655,6 +655,8 @@ async def test_two_relatives_with_one_name_are_told_apart(family, stub):
 @pytest.mark.parametrize("note,relation", [
     ("Meera is your Maami.", True), ("Chitra confirmed that Meera is your maternal aunt.", True), ("Bala is Latha's husband.", True),
     ("The relation is maami.", True), ("Meera is confirmed as your mami", True), ("You call Meera Athai.", True),
+    ("You prefer to call her Apo.", True), ("You call him \"Kutty\"", True), ("Bala's nickname is Kutty", True),
+    ("You promised to call her Sunday.", False), ("You will call him tomorrow.", False),
     ("Latha is visiting her aunt.", False), ("Bala is going to Madurai with his brother.", False), ("Latha is now a mother.", False),
     ("You promised to ring your uncle.", False), ("Your cousin is getting married in May.", False)])
 def test_a_note_never_says_who_is_whose_relative(note, relation):
@@ -663,6 +665,7 @@ def test_a_note_never_says_who_is_whose_relative(note, relation):
 
 def test_letters_of_a_neighbouring_script_are_put_right():
     assert provider.one_script("ர\u09be\u099c\u09c1 M உங்க மாமா") == "ராஜு M உங்க மாமா"
+    assert provider.one_script("ரா\u0c18வன்") == provider.one_script("ராghவன்") == "ராகவன்"
     for whole in ("அம்மா, শুভ doctor!", "नमस्ते।", "Hello"):  # a word that is all in another script is a quotation
         assert provider.one_script(whole) == whole
 
@@ -680,3 +683,70 @@ async def test_a_wrong_note_about_a_relation_is_no_longer_used(family, stub):
     await ask(a, "What do you know about Bala?")
     seen = json.dumps(stub.chats[-1], ensure_ascii=False)
     assert "best cook" in seen and "maami" not in seen.split("EVIDENCE (quoted")[-1]
+
+
+async def test_someones_brothers_and_sisters_come_with_who_is_older(family, stub):
+    fam, (a,) = await family("Asha")
+
+    async def add(anchor, relation, name, birth=None):
+        return (await a.post("/relationships", {"family_id": fam["id"], "anchor_person_id": anchor, "relation": relation, "new_person": {
+            "name": name, "gender": "FEMALE", "birth_date": birth}}))["id"]
+    mother = await add(a.person, "PARENT", "Meena", "1970-01-01")
+    await add(mother, "SIBLING", "Sudha", "1975-01-01")
+    await add(mother, "SIBLING", "Kavitha")
+    for plan, text in (({"want": "FIND", "who": "amma"}, "sari enga amma kku siblings irukangala"),
+                       ({"want": "TREE", "who": "Meena"}, "Who are the siblings of Meena?")):
+        stub.plans = [plan]
+        await ask(a, text)
+        seen = json.dumps(stub.chats[-1], ensure_ascii=False)
+        assert "Sudha (your maternal aunt) is the younger sister of Meena, so Meena is the elder one." in seen, text
+        assert "Kavitha (your maternal aunt) is the sister of Meena; the tree doesn't show which" in seen
+    stub.plans = [{"want": "FIND"}]
+    await ask(a, "apo sudhaa yaaru")  # misspelt
+    assert "Sudha is your mother's sister" in json.dumps(stub.chats[-1], ensure_ascii=False)
+
+
+def test_words_that_only_begin_a_sentence_are_not_searched_for():
+    assert retrieval.without_filler("apo jerry yaaru") == "jerry yaaru"
+    assert retrieval.without_filler("சரி, அப்போ அம்மா எங்க") == ", அம்மா எங்க"
+    assert retrieval.without_filler("sari") == "sari" and retrieval.without_filler("Is Aparna at home") == "Is Aparna at home"
+
+
+def test_our_word_for_what_she_was_given_is_not_shown():
+    assert orchestrator._tidy("இருக்கான்னு EVIDENCE-ல சொல்லல") == "இருக்கான்னு Elora-ல சொல்லல"
+    assert orchestrator._tidy("nobody []. Yes [S1]") == "nobody . Yes [S1]"
+
+
+async def test_two_people_in_one_question_are_worked_out_in_code(family, stub):
+    """"Is Sudha my mother's elder sister", with the words in Tamil order, was heard as Sudha having a mother or a wife there."""
+    fam, (a,) = await family("Asha")
+
+    async def add(anchor, relation, name, gender, birth):
+        return (await a.post("/relationships", {"family_id": fam["id"], "anchor_person_id": anchor, "relation": relation, "new_person": {
+            "name": name, "gender": gender, "birth_date": birth}}))["id"]
+    husband = await add(a.person, "SPOUSE", "Devan", "MALE", "1985-01-01")
+    await add(husband, "SIBLING", "Sudha", "FEMALE", "1990-01-01")
+    fact = "Sudha is the younger sister of Devan (your husband): Devan is older, Sudha is younger."
+    for text, more in (("sudha husband kku akka", "is the elder one, that is wrong: say no"), ("Is Sudha younger than Devan?", "is the younger one, that is right: say yes"),
+                       ("சுதா என் கணவருக்கு அக்காவா", "is the elder one, that is wrong: say no")):
+        stub.plans = [{"want": "CHAT", "who": "Sudha"}]
+        await ask(a, text)
+        seen = json.dumps(stub.chats[-1], ensure_ascii=False)
+        assert fact in seen and more in seen, text
+        assert (stub.chats[-1]["messages"][-1]["content"] == "Is Sudha the older sister of my husband Devan?") is ("Devan" not in text)
+    stub.plans = [{"want": "FIND", "who": "husband"}]
+    await ask(a, "husband kku akka irukkangala")  # one person: nothing to compare
+    assert "Worked out from" not in json.dumps(stub.chats[-1])
+
+
+async def test_nobody_is_made_up_for_an_unknown_name(family, stub):
+    fam, (a,) = await family("Asha")
+    await a.post("/relationships", {"family_id": fam["id"], "anchor_person_id": a.person, "relation": "PARENT",
+                                    "new_person": {"name": "Suresh", "gender": "MALE"}})
+    for text, said in (("sereesh yaaru", True), ("Who is Farhan?", True), ("apo sereesh yaaru ennaku", True), ("Who is coming on Sunday?", False), ("Who is cooking?", False),
+                       ("adhu yaaru", False), ("சுரேஷ் யாரு", False)):
+        stub.plans = [{"want": "CHAT"}]
+        await ask(a, text)
+        seen = json.dumps(stub.chats[-1], ensure_ascii=False)
+        assert ("Nobody called" in seen) is said, text
+        assert ("Ask if they mean Suresh" in seen) is ("sereesh" in text)

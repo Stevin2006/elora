@@ -18,7 +18,7 @@ from ..security import now
 from ..views import user_cards
 from . import briefing, prompts, provider, tools
 from .memory import WHEN, named_day, relative_day, spoken_date, undated
-from .retrieval import Evidence, Filters, Scope, chat_with, route, time_window
+from .retrieval import Evidence, Filters, Scope, chat_with, route, time_window, without_filler
 
 LANG = provider.SPOKEN
 log = logging.getLogger("elora.april")
@@ -43,6 +43,7 @@ class Turn:
     tz: str = "Asia/Kolkata"
     who: str = ""  # the word they used for the person it is about, known to the app or not
     want: str = ""  # one of prompts.WANTS, or empty when nobody worked it out
+    asked: str = ""  # the question in plain words, where its own word order is easily misread
     about: str = ""  # what the app knows about the person in question, for advice
 
 
@@ -69,7 +70,7 @@ async def prepare(db: AsyncSession, user_id: uuid.UUID, question: str, *, conver
         else:
             turn.proposal = await _intent(ctx, question, people, turn)
     authors = [p.user_id for p in people if p.user_id]
-    about = {"query": f"{question} {look_for}".strip()[:500], "since": since, "until": until}
+    about = {"query": f"{without_filler(question)} {look_for}".strip()[:500], "since": since, "until": until}
 
     found: list[Evidence] = []
     talks = []
@@ -81,6 +82,13 @@ async def prepare(db: AsyncSession, user_id: uuid.UUID, question: str, *, conver
         turn.about = " ".join(_may_read(turn.name, p.display_name, talk) for p, talk in talks)
         if talks:
             turn.about += " Before you say who was or wasn't told something, check \"who_told_whom\" on every message."
+    if not group and not turn.proposal:
+        who_is = "" if len(people) == 1 else tools.unknown_name(kin, question, friends)
+        fact, turn.asked = ("", "") if who_is else tools.between(kin, question, people if len(people) == 1 else [])
+        if who_is or fact:
+            turn.about = " ".join(x for x in (who_is or f"Worked out from the family tree, so go by it and start with it: {fact}", turn.about) if x)
+            if turn.want == "CHAT":
+                turn.want = "FIND"
     # The tree is asked for in many ways, and searching messages for it finds only whoever happened to write something.
     tree = not group and (turn.want == "TREE" or turn.want in ("", "FIND") and (turn.route == "RELATIONSHIP_QUERY" or
                                                                            bool(TREE.search(question))))
@@ -440,7 +448,7 @@ def messages_for(turn: Turn, history: list[dict], extra: str = "") -> list[dict]
     if turn.about:
         system += "\n" + turn.about
     return [{"role": "system", "content": system + "\n\n" + evidence_block(turn)}, *history[-10:],
-            {"role": "user", "content": turn.question}]
+            {"role": "user", "content": turn.asked or turn.question}]
 
 
 JUDGED = re.compile(r"^\W*(\d+)\W*\|\s*([A-Z]+)\s*\|\s*(\d)\s*\|\s*([^|\n]+)", re.M)
@@ -485,9 +493,15 @@ async def answer(turn: Turn, history: list[dict], *, extra: str = "", direct: bo
     async for delta in _answer(turn, history, extra=extra, direct=direct):
         done, gap, rest = (rest + delta).rpartition(" ")
         if done or gap:
-            yield provider.one_script(done + gap)
+            yield _tidy(done + gap)
     if rest:
-        yield provider.one_script(rest)
+        yield _tidy(rest)
+
+
+def _tidy(text: str) -> str:
+    """"EVIDENCE-ல சொல்லல" is our word, not theirs: what she knows is what is in Elora."""
+    text = re.sub(r"([\u0b80-\u0bff])\ufffd+\1?", r"\1", text).replace("\ufffd", "")  # half a letter
+    return provider.one_script(re.sub(r"\b(?:the )?EVIDENCE\b", "Elora", re.sub(r"\[\s*\]", "", text)))
 
 
 async def _answer(turn: Turn, history: list[dict], *, extra: str = "", direct: bool = False) -> AsyncIterator[str]:

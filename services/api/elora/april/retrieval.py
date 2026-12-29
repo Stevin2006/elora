@@ -317,8 +317,23 @@ _KINSHIP = re.compile(rf"\b(?:is|are|was|were|as)\s+(?:(?:your|his|her|their)\s+
                       rf"\brelation(?:ship)?\b.{{0,60}}\b{_KIN}\b", re.I)
 
 
+# "You prefer to call her Apo": from "apo" (then, so), which many Tamil sentences begin with. After that everyone was Apo.
+_NICKNAME = re.compile(r"\b(?i:calls?|call(?:ed|ing)|nicknamed?|refers? to)\s+(?i:him|her|them|you)\s+(?i:as\s+|by\s+)?[\"“']?"
+                       r"(?!(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|Tomorrow|Today|January|February|March|April|May|June|July|"
+                       r"August|September|October|November|December)[A-Z\u0900-\u0d7f]\w*[\"”']?\W*$|\b(?i:nickname)\b")
+
+
 def says_kinship(note: str) -> bool:
-    return bool(_KINSHIP.search(note.strip()))
+    """Who somebody is, or what they are called. The tree knows both, and a model reading a chat gets them wrong."""
+    return bool(_KINSHIP.search(note.strip()) or _NICKNAME.search(note.strip()))
+
+
+# Words that only begin or join a sentence, in English letters or Tamil script. A search for them finds any old message.
+_FILLER = re.compile(r"(?<!\w)(?:ap+[ou]|ap+[ou]ram|sari+|seri+|ok+|okay|hm+|appadiya|அப்போ|அப்ப|அப்புறம்|சரி)(?!\w)", re.I)
+
+
+def without_filler(question: str) -> str:
+    return " ".join(_FILLER.sub(" ", question).split()) or question
 
 
 # ---------------------------------------------------------------- understanding the question
