@@ -13,10 +13,12 @@ from ..authz import (
     can_contact,
     member_ids,
     message_visible,
+    relatives,
     require_family,
     require_member,
     translation_allowed,
 )
+from ..consent import share_style, style_grants
 from ..deps import DB, Me
 from ..errors import forbidden, invalid, not_found
 from ..infra import audit, enqueue, publish, redis_client
@@ -31,12 +33,14 @@ from ..models import (
     MessageTranslation,
     PollVote,
     PrivacySettings,
+    User,
     UserProfile,
 )
 from ..security import now
 from ..views import MediaView, Model, Ok, UserCard, kin_lookup, media_view, user_cards
 from . import rehearsal_voice
 from .posts import ReactionCount, ReactionIn, reactions_for, set_reaction
+from .users import is_minor
 
 router = APIRouter(tags=["messages"])
 
@@ -69,6 +73,8 @@ class ConversationView(Model):
     my_ai_consent: bool
     my_call_consent: bool
     muted: bool
+    my_style_shared: bool | None = Field(description="The other person may rehearse with a partner who borrows how I write. "
+                                                     "Empty where that isn't possible: groups, friends, under 18")
     my_auto_translate_text: bool = Field(description="Messages from others here are translated for me by themselves")
     my_auto_translate_voice: bool = Field(description="The same for voice messages")
     ask_translation: bool = Field(description="Ask me once whether what I write may be translated: someone here uses another "
@@ -153,6 +159,7 @@ class MessagePage(Model):
 class SettingsIn(Model):
     ai_consent: bool | None = None
     call_consent: bool | None = None
+    style_shared: bool | None = Field(None, description="One-to-one chats only: let them rehearse with how I write")
     muted: bool | None = None
     auto_translate_text: bool | None = Field(None, description="Only for this chat; other chats keep my general choice")
     auto_translate_voice: bool | None = None
@@ -198,6 +205,9 @@ async def present_conversations(db: DB, me: uuid.UUID, convs: list[Conversation]
                                           .where(UserProfile.user_id == me))).one()
     spoken = dict((await db.execute(select(UserProfile.user_id, UserProfile.communication_language).where(
         UserProfile.user_id.in_(everyone | {me})))).all())
+    allowed = {r for c in await style_grants(db, me) for r in c.recipient_ids}
+    direct = {m.user_id for c in convs if c.type == "DIRECT" for m in members[c.id]} - {me}
+    can_share = set() if not direct or is_minor((await db.get(User, me)).birth_date) else await relatives(db, me, direct)
     asking = provider.enabled() and not await translation.answered(db, me)
     out = []
     for c in convs:
@@ -212,6 +222,8 @@ async def present_conversations(db: DB, me: uuid.UUID, convs: list[Conversation]
         out.append(ConversationView(
             id=c.id, type=c.type, title=title, family_id=c.family_network_id, my_role=mine.role,
             my_ai_consent=mine.ai_consent, my_call_consent=mine.call_consent, muted=mine.muted, april_enabled=c.april_enabled, unread=unread,
+            my_style_shared=other.user_id in allowed if c.type == "DIRECT" and other and other.user_id in can_share | allowed
+            else None,
             my_auto_translate_text=text_on if mine.auto_translate_text is None else mine.auto_translate_text,
             my_auto_translate_voice=voice_on if mine.auto_translate_voice is None else mine.auto_translate_voice,
             ask_translation=asking and any(m.left_at is None and spoken.get(m.user_id) != spoken[me] for m in active),
@@ -382,6 +394,15 @@ async def settings(conversation_id: uuid.UUID, body: SettingsIn, me: Me, db: DB)
     if body.call_consent is not None and body.call_consent != member.call_consent:
         member.call_consent = body.call_consent
         audit(db, me.id, "conversation.call_consent", "conversation", conv.id, granted=body.call_consent)
+    if body.style_shared is not None:
+        other = next((u for u in await member_ids(db, conv.id) if u != me.id), None) if conv.type == "DIRECT" else None
+        if not other:
+            raise invalid("This can only be allowed in a chat between two people")
+        if body.style_shared and is_minor((await db.get(User, me.id)).birth_date):
+            raise forbidden("Personalised rehearsal isn't available for people under 18")
+        if body.style_shared and not await relatives(db, me.id, {other}):
+            raise forbidden("This can only be allowed for someone in one of your families")
+        await share_style(db, me.id, other, body.style_shared)
     if body.ai_consent is not None and body.ai_consent != member.ai_consent:
         member.ai_consent = body.ai_consent
         audit(db, me.id, "conversation.ai_consent", "conversation", conv.id, granted=body.ai_consent)

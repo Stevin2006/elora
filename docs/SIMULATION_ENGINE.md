@@ -11,7 +11,7 @@ Every screen and reply carries: *"Simulated by AI. This is practice, not a predi
 
 ## Personalised practice
 
-The partner can pick up someone's way of writing only if **that person** has allowed it, for you by name (`BEHAVIORAL_SIMULATION`). They must be a living adult with an account who hasn't blocked you. Even then it uses only messages they sent where you can see them and where they let April read. The permission is checked on every line; if it's withdrawn, the session ends.
+The partner can pick up someone's way of writing only if **that person** has allowed it, for you by name (`BEHAVIORAL_SIMULATION`). They give it with a switch in the details of their chat with you, "Let … practise with how I write", or for several people under Memories, Echo, Permissions. It lasts 180 days, and taking it back from one person leaves the others alone. They must be a living adult with an account who hasn't blocked you. Even then it uses only messages they sent where you can see them and where they let April read. The permission is checked on every line; if it's withdrawn, the session ends.
 
 Hearing it in their voice is a separate yes, asked for in the chat and given aloud: see [the protocol](VOICE_CONSENT_PROTOCOL.md#rehearsing-with-someones-voice). Until then, or if they say no, the partner has a stock voice. If they stop it, a spoken rehearsal in their voice ends.
 

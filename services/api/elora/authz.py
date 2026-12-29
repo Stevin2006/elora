@@ -124,6 +124,13 @@ async def shares_family(db: AsyncSession, a: uuid.UUID, b: uuid.UUID) -> bool:
         FamilyMembership.family_network_id.in_(family_ids(a))).limit(1)))
 
 
+async def relatives(db: AsyncSession, me: uuid.UUID, ids: set[uuid.UUID]) -> set[uuid.UUID]:
+    """Those of `ids` who are in a family with me."""
+    return set(await db.scalars(select(FamilyMembership.user_id).where(
+        FamilyMembership.user_id.in_(ids), FamilyMembership.status == "ACTIVE",
+        FamilyMembership.family_network_id.in_(family_ids(me)))))
+
+
 def friend_pair(a, b, f=Friendship) -> ColumnElement[bool]:
     return or_(and_(f.requester_id == a, f.addressee_id == b), and_(f.requester_id == b, f.addressee_id == a))
 

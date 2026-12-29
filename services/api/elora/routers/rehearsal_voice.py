@@ -17,13 +17,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import spoken_yes, storage
 from ..april import provider
-from ..authz import can_contact, member_ids, rehearsable, require_person
-from ..consent import revoke
+from ..authz import can_contact, is_blocked, member_ids, rehearsable, require_person, shares_family
+from ..consent import STYLE, active, revoke
 from ..deps import DB, Me
 from ..errors import conflict, forbidden, not_found, unavailable
 from ..infra import audit, publish, rate_limit
 from ..messaging import direct_conversation, post_message
-from ..models import ConsentRecord, Message, User, UserProfile
+from ..models import ConsentRecord, Conversation, ConversationMember, Message, Person, User, UserProfile
 from ..notify import notify
 from ..security import decrypt, now
 from ..spoken_yes import AcceptIn, PhraseIn, PhraseOut
@@ -63,6 +63,26 @@ class VoiceState(Model):
     state: Literal["UNAVAILABLE", "NONE", "ASKED", "DECLINED", "READY"]
     expires_at: datetime | None = Field(None, description="When the permission or the open request ends")
     conversation_id: uuid.UUID | None = Field(None, description="The chat the request was sent in")
+    style: bool | None = Field(None, description="They let me rehearse with a partner who borrows how they write, and April may "
+                                                  "read what they write to me. Empty if they can't allow it, such as under 18")
+
+
+async def style_grant(db: AsyncSession, me: uuid.UUID, person: Person | None) -> ConsentRecord | None:
+    """The relative's own live permission, naming me, from an adult who hasn't blocked me."""
+    if not person or not person.user_id or person.is_deceased or await is_blocked(db, me, person.user_id):
+        return None
+    if is_minor((await db.get(User, person.user_id)).birth_date):
+        return None
+    return await active(db, person.user_id, STYLE, recipient=me)
+
+
+async def _reads(db: AsyncSession, writer: uuid.UUID, me: uuid.UUID) -> bool:
+    """Whether April may read what they write in the chat between us. Their style can't be learnt otherwise."""
+    mine = select(ConversationMember.conversation_id).where(ConversationMember.user_id == me)
+    return bool(await db.scalar(select(ConversationMember.user_id).join(
+        Conversation, Conversation.id == ConversationMember.conversation_id).where(
+        Conversation.type == "DIRECT", ConversationMember.user_id == writer, ConversationMember.ai_consent,
+        ConversationMember.conversation_id.in_(mine)).limit(1)))
 
 
 async def grant(db: AsyncSession, owner: uuid.UUID, asker: uuid.UUID) -> ConsentRecord | None:
@@ -130,7 +150,11 @@ async def state(db: AsyncSession, owner: uuid.UUID | None, asker: uuid.UUID) -> 
 @router.get("/rehearsal-voice/{person_id}", response_model=VoiceState)
 async def voice_state(person_id: uuid.UUID, me: Me, db: DB):
     person = await require_person(db, me.id, person_id, rehearsable(me.id))
-    return await state(db, person.user_id, me.id)
+    out = await state(db, person.user_id, me.id)
+    if person.user_id and person.user_id != me.id and not is_minor((await db.get(User, person.user_id)).birth_date) \
+            and await shares_family(db, me.id, person.user_id):
+        out.style = bool(await style_grant(db, me.id, person) and await _reads(db, person.user_id, me.id))
+    return out
 
 
 @router.post("/rehearsal-voice/{person_id}", response_model=VoiceState, status_code=201)

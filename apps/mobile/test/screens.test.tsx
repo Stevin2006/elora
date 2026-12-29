@@ -78,6 +78,15 @@ test("a chat has its own switches for automatic translation", async () => {
     expect((await ok(api.GET("/api/v1/conversations/{conversation_id}", at))).my_auto_translate_text).toBe(false);
   } finally { await ok(api.PATCH("/api/v1/conversations/{conversation_id}/settings", { ...at, body: { auto_translate_text: true } })); }
 });
+test("a chat has a switch that lets the other person practise with how I write", async () => {
+  const at = { params: { path: { conversation_id: ids.kamala! } } }, was = await ok(api.GET("/api/v1/conversations/{conversation_id}", at));
+  try {
+    await ok(api.PATCH("/api/v1/conversations/{conversation_id}/settings", { ...at, body: { ai_consent: true, style_shared: false } }));
+    await open("/messages/:kamala"); await act(async () => { fireEvent.press((await until(() => screen.getAllByLabelText(/Chat details/)))[0]!); });
+    await act(async () => { fireEvent.press(await until(() => screen.getByLabelText("Let Kamala practise with how I write"))); });
+    await until(async () => expect((await ok(api.GET("/api/v1/conversations/{conversation_id}", at))).my_style_shared).toBe(true));
+  } finally { await ok(api.PATCH("/api/v1/conversations/{conversation_id}/settings", { ...at, body: { ai_consent: was.my_ai_consent, style_shared: false } })); }
+});
 test("the sentence that shares a voice is in the language used with April, and can be changed", async () => {
   const get = api.GET.bind(api) as (...a: unknown[]) => Promise<{ data?: unknown }>, post = api.POST.bind(api) as (...a: unknown[]) => Promise<unknown>, asked: string[] = [];
   jest.spyOn(api, "GET").mockImplementation((async (path: string, ...rest: unknown[]) => {
