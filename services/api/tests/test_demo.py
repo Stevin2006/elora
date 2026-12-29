@@ -150,3 +150,15 @@ async def test_jobs_a_visitor_causes_count_as_the_demo(visit):
     rows = await sql("select payload from outbox_events where status = 'PENDING' and topic in ('index', 'chat.settled')")
     assert rows and all(p["demo"] for [p] in rows)
     assert not DEMO.get()
+
+
+async def test_custom_written_moment_in_each_demo_family(visit):
+    user = await visit()
+    user.person = (await user.get("/users/me"))["person_id"]
+    for family in await user.get("/families"):
+        tree = await user.get("/relationships/tree", family_id=family["id"])
+        relative = next(n for n in tree["nodes"] if n["id"] != user.person)
+        story = await user.post("/stories", {"title": "My own moment", "text": "We walked back in the rain.",
+                                "family_id": family["id"], "category": "PERSONAL_EXPERIENCE",
+                                "narrator_person_id": user.person, "tag_person_ids": [relative["id"]]})
+        assert (await user.get(f"/stories/{story['id']}"))["text"] == "We walked back in the rain."

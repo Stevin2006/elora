@@ -110,6 +110,7 @@ The two WebSockets aren't part of OpenAPI. `/ws` carries live updates and `/ws/a
 | `GET` | `/api/v1/posts/{post_id}` | Get Post |  | `PostView` |
 | `PATCH` | `/api/v1/posts/{post_id}` | Edit Post | `PostEdit` | `PostView` |
 | `DELETE` | `/api/v1/posts/{post_id}` | Delete Post |  | `Ok` |
+| `POST` | `/api/v1/posts/{post_id}/translate` | Translate Post | `TranslateIn` |  |
 | `PUT` | `/api/v1/posts/{post_id}/reaction` | React | `ReactionIn` | `Ok` |
 | `PUT` | `/api/v1/posts/{post_id}/saved` | Save |  | `Ok` |
 | `GET` | `/api/v1/posts/{post_id}/comments` | Comments |  | list of `CommentView` |

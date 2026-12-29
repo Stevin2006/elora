@@ -3,6 +3,7 @@ import io
 import json
 import uuid
 from contextlib import asynccontextmanager
+from datetime import date
 
 import pytest
 import websockets
@@ -10,7 +11,7 @@ from PIL import Image
 
 from elora import db, jobs
 
-from .conftest import API_PORT, dm, drain, say, sql
+from .conftest import API_PORT, dm, drain, join, say, sql
 
 
 async def test_post_audiences(family, signup):
@@ -436,3 +437,55 @@ async def test_a_live_server_answers_the_website_and_the_phone_but_no_other_site
         with pytest.raises(websockets.InvalidStatus) as refused:
             await first(origin)
         assert refused.value.response.status_code == 403
+
+
+async def test_edit_tags_and_translate_only_visible_posts(family, signup, stub):
+    fam, (author, b, c) = await family("Author", "Bala", "Chitra")
+    outsider = await signup("Outsider")
+    body = "We are meeting tomorrow"
+    post = await author.post("/posts", {"body": body, "audience": {"family_ids": [fam["id"]]}})
+    path = f"/posts/{post['id']}"
+    await b.patch(path, {"body": body, "mention_ids": [c.id]}, expect=403)
+    edited = await author.patch(path, {"body": body, "mention_ids": [b.id, c.id, b.id]})
+    assert {m["id"] for m in edited["mentions"]} == {b.id, c.id}
+    await author.patch(path, {"body": "bad", "mention_ids": [outsider.id]}, expect=404)
+    assert len((await author.patch(path, {"body": body}))["mentions"]) == 2
+    assert not (await author.patch(path, {"body": body, "mention_ids": []}))["mentions"]
+    await outsider.post(path + "/translate", {"language": "ta-IN"}, expect=404)
+    assert not stub.translated
+    assert await b.post(path + "/translate", {"language": "ta-IN"}) == f"[ta-IN] {body}"
+    assert (await b.get(path))["body"] == body
+
+
+async def test_branch_exclusion_and_same_gender_parents(family, signup):
+    fam, (author, other) = await family("Child", "Other")
+    mother = await signup("Mother", birth=date(1960, 1, 1))
+    partner = await signup("Partner", birth=date(1962, 1, 1))
+    for parent in (mother, partner):
+        await join(author, parent, fam["id"])
+    for anchor, person, relation in [(author, mother, "PARENT"), (mother, partner, "SPOUSE")]:
+        await author.post("/relationships", {"family_id": fam["id"], "anchor_person_id": anchor.person,
+                          "relation": relation, "person_id": person.person, "also_parent": True})
+    tree = await author.get("/relationships/tree")
+    assert {n["id"] for n in tree["nodes"] if n["generation"] == 1} == {mother.person, partner.person}
+    overlap = await author.post("/families", {"name": "Other family"})
+    await join(author, mother, overlap["id"])
+    post = await author.post("/posts", {"body": "Surprise", "mention_ids": [mother.id],
+                             "audience": {"family_ids": [fam["id"], overlap["id"]], "hide_branches": ["MATERNAL"]}})
+    path = f"/posts/{post['id']}"
+    await mother.get(path, expect=404)
+    await partner.get(path, expect=404)
+    await other.get(path)
+
+
+async def test_a_branch_the_tree_does_not_know_cannot_be_hidden(family, signup):
+    """Without the parent's gender nobody counts as that side, and the post would reach exactly who it should miss."""
+    fam, (author, other) = await family("Child", "Other")
+    parent = await signup("Parent", birth=date(1960, 1, 1), gender="UNSPECIFIED")
+    await join(author, parent, fam["id"])
+    await author.post("/relationships", {"family_id": fam["id"], "anchor_person_id": author.person,
+                      "relation": "PARENT", "person_id": parent.person})
+    r = await author.post("/posts", {"body": "Surprise", "audience": {"family_ids": [fam["id"]],
+                          "hide_branches": ["MATERNAL"]}}, expect=422)
+    assert "mother" in r["error"]["message"]
+    assert not (await parent.get("/feed"))["items"] and not (await other.get("/feed"))["items"]

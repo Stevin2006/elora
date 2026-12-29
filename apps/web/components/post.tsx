@@ -1,24 +1,33 @@
 "use client";
-import type { Emoji, Post } from "@elora/shared-types";
+import type { Emoji, Language, Post } from "@elora/shared-types";
 import { Bookmark, BookOpen, Flag, Heart, MessageCircle, Pencil, Trash2, Ellipsis } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { api, ok, useAct } from "@/lib/data";
-import { ago, fullDate, sentence } from "@/lib/format";
+import { api, ok, useAct, useAprilStatus } from "@/lib/data";
+import { useT } from "@/lib/i18n";
+import { ago, LANGUAGES, fullDate, sentence } from "@/lib/format";
 import { Gallery } from "./media";
 import { Marigold } from "./marks";
+import { PostMentions } from "./post-mentions";
 import { ReactionPicker } from "./reactions";
 import { ReportDialog } from "./report";
-import { Avatar, Button, Dialog, IconButton, Menu, Textarea } from "./ui";
+import { Avatar, Button, Dialog, IconButton, Menu, Select, Textarea } from "./ui";
 
 const LISTS = [["feed"], ["post"]];
 export function PostCard({ post, index = 0, detail, onDeleted }: { post: Post; index?: number; detail?: boolean; onDeleted?: () => void }) {
   const at = { params: { path: { post_id: post.id } } };
   const [editing, setEditing] = useState(false), [body, setBody] = useState(post.body), [report, setReport] = useState(false), [removing, setRemoving] = useState(false);
+  const [mentions, setMentions] = useState<string[]>([]);
+  const t = useT(), available = useAprilStatus().data?.voice;
+  const translate = useAct(async (language: Language) => ({
+    original: post.body, language,
+    text: await ok(api.POST("/api/v1/posts/{post_id}/translate", { ...at, body: { language } })),
+  }));
+  const translation = translate.data?.original === post.body ? translate.data : undefined;
   const react = useAct((emoji: Emoji | null) => ok(api.PUT("/api/v1/posts/{post_id}/reaction", { ...at, body: { emoji } })), { refresh: LISTS });
   const save = useAct((saved: boolean) => ok(api.PUT("/api/v1/posts/{post_id}/saved", { params: { ...at.params, query: { saved } } })), { refresh: LISTS });
-  const edit = useAct(() => ok(api.PATCH("/api/v1/posts/{post_id}", { ...at, body: { body } })), { refresh: LISTS, onDone: () => setEditing(false) });
+  const edit = useAct(() => ok(api.PATCH("/api/v1/posts/{post_id}", { ...at, body: { body, mention_ids: mentions } })), { refresh: LISTS, onDone: () => setEditing(false) });
   const remove = useAct(() => ok(api.DELETE("/api/v1/posts/{post_id}", at)), { refresh: [["feed"]], done: "Post deleted", onDone: onDeleted });
   const total = post.reactions.reduce((n, r) => n + r.count, 0);
   const who = post.author.person_id ? `/people/${post.author.person_id}` : undefined;
@@ -33,10 +42,16 @@ export function PostCard({ post, index = 0, detail, onDeleted }: { post: Post; i
         {post.type !== "UPDATE" && <span className="flex shrink-0 items-center gap-1.5 text-[0.95rem] font-semibold text-muted max-sm:hidden"><Marigold size={13} />{sentence(post.type)}</span>}
         <Menu trigger={<IconButton label="More" icon={Ellipsis} className="-mr-2" />} items={[
           { label: post.saved ? "Remove from saved" : "Save post", icon: Bookmark, onSelect: () => save.mutate(!post.saved) },
-          post.mine && { label: "Edit", icon: Pencil, onSelect: () => setEditing(true) }, post.mine && { label: "Delete", icon: Trash2, danger: true, onSelect: () => setRemoving(true) },
+          post.mine && { label: "Edit", icon: Pencil, onSelect: () => { setBody(post.body); setMentions(post.mentions.map((m) => m.id)); setEditing(true); } }, post.mine && { label: "Delete", icon: Trash2, danger: true, onSelect: () => setRemoving(true) },
           !post.mine && { label: "Report", icon: Flag, onSelect: () => setReport(true) }]} />
       </header>
-      {post.body && <p className={cn("mt-3 whitespace-pre-wrap break-words", detail || post.body.length < 140 ? "text-[1.2rem] leading-relaxed" : "text-[1.1rem]")}>{post.body}</p>}
+      {post.body && <p lang={translation?.language} className={cn("mt-3 whitespace-pre-wrap break-words", detail || post.body.length < 140 ? "text-[1.2rem] leading-relaxed" : "text-[1.1rem]")}>{translation?.text ?? post.body}</p>}
+      {post.body && available && <Select className="mt-1 w-auto border-0 bg-transparent pl-0 text-primary" aria-label={t("Translate post")}
+        disabled={translate.isPending} value={translation?.language ?? ""}
+        onChange={(e) => e.target.value ? translate.mutate(e.target.value as Language) : translate.reset()}>
+        <option value="">{t(translate.isPending ? "Translating…" : translation ? "Show original" : "Translate")}</option>
+        {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+      </Select>}
       {post.mentions.length > 0 && <p className="mt-2 text-muted">With {post.mentions.map((m) => m.name).join(", ")}</p>}
       {post.story_id && <Link href={`/heritage/${post.story_id}`} className="mt-3 flex items-center gap-3 rounded-control bg-tint px-4 py-3 font-semibold text-on-tint"><BookOpen className="size-5" aria-hidden />Read the story</Link>}
       {post.media.length > 0 && <Gallery media={post.media} className="mt-3" />}
@@ -46,7 +61,7 @@ export function PostCard({ post, index = 0, detail, onDeleted }: { post: Post; i
         <Link href={`/posts/${post.id}`} className="flex min-h-11 items-center gap-2 rounded-full px-3 hover:bg-sunken" aria-label={`${post.comment_count} comments`}><MessageCircle className="size-5" aria-hidden />{post.comment_count || "Comment"}</Link>
         {post.saved && <Bookmark className="ml-auto mr-2 size-5 text-primary" fill="currentColor" aria-label="Saved" />}
       </footer>
-      <Dialog open={editing} onClose={() => setEditing(false)} title="Edit post"><Textarea aria-label="Post" value={body} onChange={(e) => setBody(e.target.value)} rows={5} /><Button className="mt-4 w-full" busy={edit.isPending} onClick={() => edit.mutate()}>Save</Button></Dialog>
+      <Dialog open={editing} onClose={() => setEditing(false)} title="Edit post"><Textarea aria-label="Post" value={body} onChange={(e) => setBody(e.target.value)} rows={5} maxLength={5000} />{editing && <PostMentions value={mentions} onChange={setMentions} existing={post.mentions} />}<Button className="mt-4 w-full" busy={edit.isPending} onClick={() => edit.mutate()}>Save</Button></Dialog>
       <Confirm open={removing} onClose={() => setRemoving(false)} title="Delete this post?" text="It disappears for everyone, along with its comments and photos. April forgets it too." action="Delete post" busy={remove.isPending} onYes={() => remove.mutate()} />
       <ReportDialog target={report ? { target_type: "POST", target_id: post.id } : null} onClose={() => setReport(false)} />
     </article>

@@ -171,13 +171,9 @@ async def tree(me: Me, db: DB, family_id: uuid.UUID | None = None):
             FamilyMembership.family_network_id == family_id, FamilyMembership.status == "ACTIVE")))
     level = kin.graph.rows(kin.me, ids)
     cards = await person_cards(db, [kin.people[i] for i in ids], kin)
-    branch: dict[uuid.UUID, str] = {}
-    for pid in ids:
-        if kin.me and pid != kin.me and (found := kin.graph.relationships(kin.me, pid, limit=1)):
-            first = found[0].path[1]
-            if found[0].steps.startswith("U"):
-                branch[pid] = found[0].side or {"FEMALE": "MATERNAL", "MALE": "PATERNAL"}.get(
-                    kin.graph.nodes[first].gender) if len(found[0].path) == 2 else found[0].side
+    # Shared ancestors stay visible on either side.
+    sides = kin.graph.branches(kin.me) if kin.me else {}
+    branch = {pid: next(iter(labels)) for pid, labels in sides.items() if len(labels) == 1}
     seen: set[tuple] = set()
     edges = []
     for c in await db.scalars(select(RelationshipClaim).where(

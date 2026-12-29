@@ -19,6 +19,7 @@
 - Names for relatives exist in English, Tamil, Malayalam and Hindi only. Speakers of the other seven languages see English. Some words vary by region and community, and nobody can change them in the app yet.
 - A birth date can be set when adding someone, but not corrected on a screen afterwards.
 - Someone with an account sets their own gender under Settings; nobody else can.
+- Hiding a post from your mother's or father's side is settled when you post. It covers relatives the tree links to that parent; people with no known link still see it, and the choice can't be changed afterwards.
 - Two parents are taken for a couple when neither has another partner. Remove the link if that is wrong.
 
 ## April

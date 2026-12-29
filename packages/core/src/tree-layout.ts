@@ -3,7 +3,7 @@ import type { Edge, TreeNode } from "@elora/shared-types";
 type E = Pick<Edge, "from_person_id" | "to_person_id" | "type">;
 type N = Pick<TreeNode, "id" | "generation" | "name"> & Partial<TreeNode>;
 export interface Placed { id: string; x: number; y: number }
-export interface Line { id: string; kind: "couple" | "child" | "sibling"; dashed: boolean; people: string[]; d: string }
+export interface Line { id: string; kind: "couple" | "child" | "sibling"; routed?: boolean; dashed: boolean; people: string[]; d: string }
 export const CARD = { w: 148, h: 168, gap: 28, couple: 14, row: 264 };
 
 const DOWN = new Set(["PARENT_OF", "ADOPTIVE_PARENT_OF", "STEP_PARENT_OF", "GUARDIAN_OF"]);
@@ -39,13 +39,25 @@ export function layout(nodes: N[], edges: E[], root: string | null = null): { pl
     else if (e.type === "SPOUSE_OF") { push(partner, e.from_person_id, e.to_person_id); push(partner, e.to_person_id, e.from_person_id); }
     else { push(sibs, e.from_person_id, e.to_person_id); push(sibs, e.to_person_id, e.from_person_id); }
   }
+  // Keep unpaired co-parents together without implying a marriage.
+  const pairs = new Map<string, string>();
+  for (const ps of parents.values()) {
+    if (ps.length !== 2 || ps.some((id) => partner.has(id) || pairs.has(id))) continue;
+    const [a, b] = ps as [string, string];
+    if (by.get(a)!.generation === by.get(b)!.generation) { pairs.set(a, b); pairs.set(b, a); }
+  }
   // A unit is a chain of partners in one generation; it moves as one block.
   const seen = new Set<string>(), units = new Map<number, string[][]>();
   for (const n of [...nodes].sort((a, b) => (a.birth_date ?? "").localeCompare(b.birth_date ?? "") || a.name.localeCompare(b.name))) {
     if (seen.has(n.id)) continue;
     const unit: string[] = [], todo = [n.id]; seen.add(n.id);
     while (todo.length) { const id = todo.shift()!; unit.push(id); for (const p of partner.get(id) ?? []) if (!seen.has(p) && by.get(p)!.generation === n.generation) { seen.add(p); todo.push(p); } }
-    if (unit.length === 3) unit.splice(0, 3, unit[1]!, unit[0]!, unit[2]!); // someone with two partners stands between them
+    const other = pairs.get(n.id);
+    if (other) { unit.push(other); seen.add(other); }
+    if (unit.length >= 3) {
+      const hub = unit.find((id) => unit.every((p) => p === id || partner.get(id)?.includes(p)));
+      if (hub) { unit.splice(unit.indexOf(hub), 1); unit.splice(Math.floor(unit.length / 2), 0, hub); }
+    }
     const row = units.get(n.generation); if (row) row.push(unit); else units.set(n.generation, [unit]);
   }
   const gens = [...units.keys()].sort((a, b) => b - a), unitOf = new Map([...units.values()].flat().flatMap((u) => u.map((id) => [id, u] as const)));
@@ -116,17 +128,28 @@ export function layout(nodes: N[], edges: E[], root: string | null = null): { pl
   const x = tries.map((t) => [cost(t), t] as const).reduce((a, b) => (b[0] < a[0] - 1 ? b : a))[1];
   const rows = gens.map((generation, i) => ({ generation, y: i * CARD.row })), y = new Map(rows.map((r) => [r.generation, r.y]));
   const top = (id: string) => y.get(by.get(id)!.generation)!, X = (id: string) => x.get(id)!, FACE = 46;
+  const adjacent = (a: string, b: string) => top(a) === top(b) && Math.abs(X(a) - X(b)) <= CARD.w + CARD.couple + 0.01;
   const lines: Line[] = [];
   const done = new Set<string>();
   for (const e of links) if (e.type === "SPOUSE_OF") {
     const [a, b] = X(e.from_person_id) < X(e.to_person_id) ? [e.from_person_id, e.to_person_id] : [e.to_person_id, e.from_person_id];
+    const key = [a, b].sort().join();
+    if (done.has(key)) continue;
+    done.add(key);
+    if (!adjacent(a, b)) {
+      // Route around intervening partners. A midpoint here would sit on someone else's card.
+      const lane = Math.min(top(a), top(b)) - 16 - 10 * Math.round(Math.abs(X(a) - X(b)) / (CARD.w + CARD.couple));
+      lines.push({ id: `c${key}`, kind: "couple", routed: true, dashed: false, people: [a, b],
+        d: `M${X(a)},${top(a)} V${lane} H${X(b)} V${top(b)}` });
+      continue;
+    }
     lines.push({ id: `c${a}${b}`, kind: "couple", dashed: false, people: [a, b], d: `M${X(a) + 36},${top(a) + FACE} L${X(b) - 36},${top(b) + FACE}` });
   }
   // One line per parent-set and child, leaving from between the parents, so siblings share a trunk.
   // Lines that would run over each other get a level of their own.
   const spans = new Map<string, { g: number; from: number; to: number }>(), lanes = new Map<string, number>();
   for (const [child, ps] of parents) {
-    const married = ps.length === 2 && partner.get(ps[0]!)?.includes(ps[1]!);
+    const married = ps.length === 2 && adjacent(ps[0]!, ps[1]!) && partner.get(ps[0]!)?.includes(ps[1]!);
     for (const g of married ? [ps] : ps.map((p) => [p])) {
       const key = [...g].sort().join(), a = mean(g.map(X))!, b = X(child), s = spans.get(key) ?? { g: Math.max(...g.map(top)), from: a, to: a };
       spans.set(key, { g: s.g, from: Math.min(s.from, b), to: Math.max(s.to, b) });
@@ -137,7 +160,7 @@ export function layout(nodes: N[], edges: E[], root: string | null = null): { pl
     let n = 0; while (taken.has(n)) n++; lanes.set(key, n);
   }
   for (const [child, ps] of parents) {
-    const married = ps.length === 2 && partner.get(ps[0]!)?.includes(ps[1]!), groups = married ? [ps] : ps.map((p) => [p]);
+    const married = ps.length === 2 && adjacent(ps[0]!, ps[1]!) && partner.get(ps[0]!)?.includes(ps[1]!), groups = married ? [ps] : ps.map((p) => [p]);
     for (const g of groups) {
       const from = mean(g.map(X))!, y0 = Math.max(...g.map(top)) + (g.length === 2 ? FACE : CARD.h - 6), y1 = top(child) - 6;
       const lane = Math.max(...g.map(top)) + CARD.h + 72 - (lanes.get([...g].sort().join())! % 5) * 13, to = X(child), r = Math.min(14, Math.abs(to - from) / 2), s = Math.sign(to - from);
@@ -145,6 +168,7 @@ export function layout(nodes: N[], edges: E[], root: string | null = null): { pl
       lines.push({ id: `p${g.join()}${child}`, kind: "child", dashed: kind !== "PARENT_OF", people: [...g, child], d: r < 1 ? `M${from},${y0} L${to},${y1}` : `M${from},${y0} L${from},${lane - r} Q${from},${lane} ${from + s * r},${lane} L${to - s * r},${lane} Q${to},${lane} ${to},${lane + r} L${to},${y1}` });
     }
   }
+  done.clear();
   for (const [a, l] of sibs) for (const b of l) { // drawn only when there are no shared parents to show it
     const key = [a, b].sort().join();
     if (done.has(key) || (parents.get(a) ?? []).some((p) => parents.get(b)?.includes(p))) continue;
