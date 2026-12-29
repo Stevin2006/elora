@@ -53,6 +53,7 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - With `SARVAM_API_KEY` in `.env`, browser and Android tests make real, paid calls. Start the API with an empty key for tests.
 - Ask the model for notes as numbered plain lines, not forced JSON: JSON came back empty, wrong or accusing. Quarrels never become notes.
 - Sarvam makes speech faster than it plays. April's voice turn ends when the client reports it played, not when `reply_done` is sent.
+- Sarvam's `vad.speech_start` means a sound, not a person. Only a transcript with words in it may interrupt April (`voice.py`, `_words`); otherwise a fan or a cough silences her on phones.
 - Refresh tokens rotate, and browsers offer `navigator.locks` only on https and localhost, so tabs retry in `lib/session.ts`. Don't clear the cookie on a 401.
 - Sarvam's language detection calls Tamil in English letters English. `translate_chat` asks `mayura:v1` with `auto` instead, then translates real English with the more exact `sarvam-translate:v1`.
 - Sarvam's live recognition says `or-IN` for Odia (everything else `od-IN`), and with `auto` keeps the first language it heard until a `config.update`.

@@ -260,12 +260,16 @@ async def stt_ws(ws: WebSocket, api_subscription_key: str = Header()):
             loud = np.abs(np.frombuffer(base64.b64decode(m["audio"]), dtype=np.int16)).max() > 500
             if loud and not speaking:
                 speaking = True
+                noise = bool(state.transcripts) and state.transcripts[0] is None  # a sound with no words in it
                 await ws.send_json({"event": "vad.speech_start", "utterance_idx": idx, "confidence": 0.9})
-                await ws.send_json({"event": "transcript.partial", "utterance_idx": idx, "text": "..."})
+                await ws.send_json({"event": "transcript.partial", "utterance_idx": idx, "text": "" if noise else "hel"})
             elif not loud and speaking:
                 speaking = False
                 sticky = sticky or state.live_language
                 await ws.send_json({"event": "vad.speech_end", "utterance_idx": idx, "confidence": 0.9})
+                if noise:
+                    state.transcripts.pop(0)
+                    continue
                 await ws.send_json({"event": "transcript.final", "utterance_idx": idx,
                                     "text": state.transcripts.pop(0) if state.transcripts else "hello",
                                     **({"language": sticky} if auto else {})})

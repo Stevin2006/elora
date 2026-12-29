@@ -7,6 +7,7 @@ from pydantic import Field
 from sqlalchemy import and_, delete, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 
+from ..april import provider
 from ..authz import family_ids, is_blocked, not_blocked, post_visible, require_family, require_post, shares_family
 from ..deps import DB, Me
 from ..errors import forbidden, invalid, not_found
@@ -37,6 +38,7 @@ from ..views import (
     media_view,
     user_cards,
 )
+from .stories import TranslateIn
 
 router = APIRouter(tags=["feed"])
 # What the home page's filters mean.
@@ -50,6 +52,7 @@ class Audience(Model):
     family_ids: list[uuid.UUID] = Field(default=[], max_length=20)
     user_ids: list[uuid.UUID] = Field(default=[], max_length=100)
     only_me: bool = False
+    hide_branches: list[Literal["MATERNAL", "PATERNAL"]] = Field(default=[], max_length=2)
 
 
 class PostIn(Model):
@@ -62,6 +65,7 @@ class PostIn(Model):
 
 
 class PostEdit(Model):
+    mention_ids: list[uuid.UUID] | None = Field(None, max_length=30)
     body: str = Field(max_length=5000)
 
 
@@ -226,6 +230,27 @@ async def create_post(body: PostIn, me: Me, db: DB):
                 set(a.family_ids) != {story.family_network_id}:
             raise invalid("A story can only be shared with the family it belongs to")
         await require_family(db, me.id, story.family_network_id)
+    if a.hide_branches:
+        if not a.family_ids or a.user_ids or body.story_id:
+            raise invalid("Choose families for branch privacy")
+        kin = await kin_lookup(db, me.id)
+        if not kin.me:
+            raise invalid("Link your profile to the tree first")
+        # Store only explicit recipients. No overlapping network, search or notification can bypass this.
+        members = await db.execute(select(FamilyMembership.person_id, FamilyMembership.user_id).where(
+            FamilyMembership.family_network_id.in_(a.family_ids), FamilyMembership.status == "ACTIVE",
+            FamilyMembership.user_id.is_not(None), FamilyMembership.user_id != me.id))
+        sides = kin.graph.branches(kin.me)
+        for side in a.hide_branches:  # hiding from nobody would show the post to the very people it was meant to miss
+            if not any(side in s for s in sides.values()):
+                parent = "mother" if side == "MATERNAL" else "father"
+                raise invalid(f"The tree doesn't say who your {parent} is, so that side can't be hidden. "
+                              f"Add your {parent} and their gender to the tree, or choose people one by one.")
+        allowed = {uid for pid, uid in members if pid in kin.people and
+                   not sides.get(pid, set()).intersection(a.hide_branches)}
+        if not allowed:
+            raise invalid("No relatives remain. Choose another branch or Only me.")
+        a.user_ids, a.family_ids = list(allowed), []
     post = Post(id=uuid.uuid4(), author_id=me.id, type=body.type, body=body.body.strip(), story_id=body.story_id)
     db.add(post)
     await db.flush()
@@ -272,10 +297,37 @@ async def _own(db: DB, me: uuid.UUID, post_id: uuid.UUID) -> Post:
 @router.patch("/posts/{post_id}", response_model=PostView)
 async def edit_post(post_id: uuid.UUID, body: PostEdit, me: Me, db: DB):
     post = await _own(db, me.id, post_id)
+    if not body.body.strip() and not post.story_id and not await db.scalar(
+            select(PostMedia.media_id).where(PostMedia.post_id == post.id)):
+        raise invalid("Write something or add a photo")
+    if body.mention_ids is not None:
+        previous = set(await db.scalars(select(PostMention.user_id).where(PostMention.post_id == post.id)))
+        current = set(body.mention_ids)
+        added = current - previous
+        for uid in added:
+            if uid != me.id and not await shares_family(db, me.id, uid):
+                raise not_found("Relative")
+        await db.execute(delete(PostMention).where(PostMention.post_id == post.id,
+                                                   PostMention.user_id.in_(previous - current)))
+        db.add_all([PostMention(post_id=post.id, user_id=u) for u in added])
+        if added:
+            visible_to = await audience_ids(db, post)
+            for u in (added & visible_to) - {me.id}:
+                await notify(db, u, "MENTION", "You were mentioned in a post", body.body.strip()[:120], f"/posts/{post.id}")
     post.body, post.edited_at = body.body.strip(), now()
     await enqueue(db, "index", {"type": "POST", "id": post.id})
     await db.commit()
     return (await present(db, me.id, [post]))[0]
+
+
+@router.post("/posts/{post_id}/translate", response_model=str)
+async def translate_post(post_id: uuid.UUID, body: TranslateIn, me: Me, db: DB):
+    post = await require_post(db, me.id, post_id)
+    if not post.body:
+        raise invalid("There is no text to translate")
+    await provider.spend(me.id)
+    result = await provider.translate_chat(post.body, body.language)
+    return result[0] if result else post.body
 
 
 @router.delete("/posts/{post_id}", response_model=Ok)

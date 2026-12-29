@@ -325,6 +325,19 @@
       "title": "Family Ids",
       "type": "array"
      },
+     "hide_branches": {
+      "default": [],
+      "items": {
+       "enum": [
+        "MATERNAL",
+        "PATERNAL"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "title": "Hide Branches",
+      "type": "array"
+     },
      "only_me": {
       "default": false,
       "title": "Only Me",
@@ -3881,6 +3894,22 @@
       "maxLength": 5000,
       "title": "Body",
       "type": "string"
+     },
+     "mention_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "format": "uuid",
+         "type": "string"
+        },
+        "maxItems": 30,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mention Ids"
      }
     },
     "required": [
@@ -12768,6 +12797,65 @@
      }
     ],
     "summary": "Save",
+    "tags": [
+     "feed"
+    ]
+   }
+  },
+  "/api/v1/posts/{post_id}/translate": {
+   "post": {
+    "operationId": "translate_post_api_v1_posts__post_id__translate_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "post_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Post Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TranslateIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Translate Post Api V1 Posts  Post Id  Translate Post",
+         "type": "string"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Translate Post",
     "tags": [
      "feed"
     ]

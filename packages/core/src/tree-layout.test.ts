@@ -36,3 +36,24 @@ describe("beyond", () => {
   it("folds nothing for the root or a leaf", () => { expect(beyond("me", "me", nodes, edges).size).toBe(0); expect(beyond("sis", "me", nodes, edges).size).toBe(0); });
 });
 it("names generations", () => { expect([3, 2, 0, -3].map(generationName)).toEqual(["Great-grandparents", "Grandparents", "Your generation", "Great-grandchildren"]); });
+
+describe("interconnected families", () => {
+  for (const hub of ["A", "M", "Z"]) it(`centres partner ${hub} regardless of name order`, () => {
+    const plan = layout([n("B", 1), n("Y", 1), n(hub, 1), n("child", 0)],
+      [m("B", hub), m(hub, "Y"), p("Y", "child"), p(hub, "child")], "child");
+    expect(plan.placed.filter(q => !q.y).sort((a,b) => a.x-b.x)[1]?.id).toBe(hub);
+    expect(plan.lines.filter(l => l.kind === "child")).toHaveLength(1);
+  });
+  it("keeps both top parents together without adding a spouse link", () => {
+    const plan = layout([n("A", 1), n("Z", 1), n("M", 1), n("child", 0)], [p("A","child"), p("Z","child")]);
+    expect(Math.abs(plan.placed[0]!.x - plan.placed[1]!.x)).toBeCloseTo(CARD.w + CARD.couple);
+    expect(plan.lines.map(l => l.kind)).toEqual(["child", "child"]);
+  });
+  it("keeps cousin marriages and additional partners connected exactly once", () => {
+    const plan = layout([...nodes, n("x", 0), n("y", 0)], [...edges, m("me","cousin"), m("cousin","me"), m("me","x"), m("me","y")], "me");
+    expect(plan.placed).toHaveLength(nodes.length + 2);
+    expect(plan.lines.filter(l => l.kind === "couple")).toHaveLength(7);
+    expect(plan.lines.some(l => l.routed)).toBe(true);
+    expect(plan.lines.every(l => !/NaN|undefined/.test(l.d))).toBe(true);
+  });
+});

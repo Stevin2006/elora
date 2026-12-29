@@ -289,12 +289,40 @@ class FamilyGraph:
             out.append("ALREADY_ANCESTOR")
         return out
 
+    def branches(self, root: UUID) -> dict[UUID, set[str]]:
+        """Trace both sides independently, without the display path count or depth limits."""
+        result: dict[UUID, set[str]] = defaultdict(set)
+        parents = set(self.parents[root])
+        for parent in parents:
+            side = {"FEMALE": "MATERNAL", "MALE": "PATERNAL"}.get(self.nodes[parent].gender)
+            if not side:
+                continue
+            result[parent].add(side)
+            # Include ancestors, their other descendants and spouses, plus explicit sibling links.
+            # Never walk back down through a parent into the viewer's own household.
+            ancestors = self.ancestors(parent)
+            todo = list(ancestors)
+            for person in ancestors | {parent}:
+                todo.extend(s.to for s in self.adj[person] if s.kind == "S")
+            seen = parents | {root}
+            while todo:
+                person = todo.pop()
+                if person in seen:
+                    continue
+                seen.add(person)
+                result[person].add(side)
+                todo.extend(self.children[person])
+                for partner in self._spouses(person):
+                    if partner != root and partner not in parents:
+                        result[partner].add(side)
+        return result
+
     def rows(self, root: UUID | None, people: Iterable[UUID]) -> dict[UUID, int]:
         """The generation of everyone. People with no link to the root are placed among themselves, youngest at 0."""
-        level = self.neighbourhood(root, depth=12) if root else {}
+        level = self.neighbourhood(root, depth=len(self.nodes)) if root else {}
         for p in sorted(people, key=str):
             if p not in level:
-                group = {k: v for k, v in self.neighbourhood(p, depth=12).items() if k not in level}
+                group = {k: v for k, v in self.neighbourhood(p, depth=len(self.nodes)).items() if k not in level}
                 low = min(group.values())
                 level |= {k: v - low for k, v in group.items()}
         return level

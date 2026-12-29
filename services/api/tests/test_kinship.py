@@ -199,3 +199,28 @@ def test_a_parents_spouse_who_is_also_the_parent_is_not_a_second_relationship():
     assert labels("me", "gran") == ["maternal grandmother"] and labels("gran", "me") == ["granddaughter"]
     assert labels("me", "sis") == ["sister"]
     assert labels("me", "second") == ["step-mother"]  # a real second wife still counts
+
+
+def test_deep_lineage_keeps_both_top_parents_together():
+    people = [Node(uuid4()) for _ in range(16)]
+    chain = [Edge(people[i + 1].id, people[i].id, P) for i in range(14)]
+    graph = FamilyGraph(people, [*chain, Edge(people[15].id, people[13].id, P)])
+    levels = graph.rows(people[0].id, graph.nodes)
+    assert levels[people[14].id] == levels[people[15].id] == 14
+
+
+@pytest.mark.parametrize("gender", ["f", "m", "x"])
+def test_multiple_spouses_do_not_assume_a_second_parent(gender):
+    w = World(f"a:{gender} b:{gender} c:{gender} child:x", ("a", SP, "b"), ("a", SP, "c"), ("a", P, "child"))
+    assert w.rel("a", "b").code == w.rel("a", "c").code == "SPOUSE"
+    assert not w.g.follows(w.edge("a", P, "child"), child_added=True)
+
+
+def test_branches_keep_shared_ancestors_but_do_not_cross_through_the_viewer():
+    w = World("me:x mum:f dad:m aunt:f cousin:x shared:x sibling:x", ("mum", P, "me"), ("dad", P, "me"),
+              ("shared", P, "mum"), ("shared", P, "dad"), ("mum", SIB, "aunt"), ("aunt", P, "cousin"),
+              ("mum", P, "sibling"), ("dad", P, "sibling"))
+    branches = w.g.branches(w.ids["me"])
+    assert branches[w.ids["shared"]] == {"MATERNAL", "PATERNAL"}
+    assert branches[w.ids["cousin"]] == {"MATERNAL"}
+    assert w.ids["sibling"] not in branches and w.ids["me"] not in branches

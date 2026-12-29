@@ -1874,6 +1874,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts/{post_id}/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Translate Post */
+        post: operations["translate_post_api_v1_posts__post_id__translate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/privacy": {
         parameters: {
             query?: never;
@@ -2821,6 +2838,11 @@ export interface components {
              * @default []
              */
             family_ids: string[];
+            /**
+             * Hide Branches
+             * @default []
+             */
+            hide_branches: ("MATERNAL" | "PATERNAL")[];
             /**
              * Only Me
              * @default false
@@ -4326,6 +4348,8 @@ export interface components {
         PostEdit: {
             /** Body */
             body: string;
+            /** Mention Ids */
+            mention_ids?: string[] | null;
         };
         /** PostIn */
         PostIn: {
@@ -9086,6 +9110,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    translate_post_api_v1_posts__post_id__translate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
                 };
             };
             /** @description Validation Error */
