@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated 25 December 2026.
+Last updated 29 December 2026.
 
 ## In short
 

@@ -34,7 +34,7 @@ os.environ.update(
     DATA_ENCRYPTION_SECRET="d" * 40, REDIS_URL=os.environ.get("TEST_REDIS_URL", "redis://localhost:6390") + f"/{_n + 1}",
     NEO4J_URI="", S3_BUCKET=f"elora-test-{_n}", OTP_PROVIDER="console", SARVAM_API_KEY="stub-key",
     SARVAM_BASE_URL=f"http://127.0.0.1:{STUB_PORT}", SARVAM_LLM_MODEL="sarvam-105b", SARVAM_STT_MODEL="saaras:v4",
-    SARVAM_VOICE_LLM_MODEL="sarvam-105b-conversations", VOICE_CLONING_PROVIDER="sarvam", VOICE_CLONING_API_KEY="",
+    VOICE_CLONING_PROVIDER="sarvam", VOICE_CLONING_API_KEY="",
     SPEAKER_VERIFICATION_PROVIDER="dev_mock", AI_DAILY_REQUEST_LIMIT="100000",
     S3_ENDPOINT=os.environ.get("TEST_S3_ENDPOINT", "http://localhost:9010"), S3_PUBLIC_ENDPOINT="",
     S3_ACCESS_KEY="elora", S3_SECRET_KEY="elora_dev_password")

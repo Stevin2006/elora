@@ -300,6 +300,94 @@ def test_a_reminder_understands_a_named_day(words):
     assert (due.month, due.day) == (1, 2) and due > datetime.now(due.tzinfo)
 
 
+@pytest.mark.parametrize(("words", "days"), [
+    ("I have a trip to Kashmir 4 days after today", 4), ("trip in four days", 4), ("after 2 weeks", 14), ("a week from now", 7),
+    ("3 days later call her", 3), ("tomorrow at 5", 1), ("the day after tomorrow", 2), ("நாலு நாள் கழிச்சு ஊருக்கு போறேன்", 4),
+    ("ரெண்டு நாளைக்கு அப்புறம்", 2), ("நாளைக்கு காலையில", 1), ("நாளை பேசணும்", 1), ("rendu naal kazhichu", 2), ("മൂന്ന് ദിവസം കഴിഞ്ഞ്", 3), ("നാളെ വിളിക്കണം", 1),
+    ("दो दिन बाद", 2), ("परसों", 2), ("कल फोन करना है", 1), ("remind me 2 days before the trip", None), ("a trip for 4 days", None),
+    ("மூணு நாளைக்கு அங்க இருப்பேன்", None), ("call her on Friday", None), ("no, make it 8 pm", None)])
+def test_days_counted_from_today_are_worked_out_here(words, days):
+    from datetime import date
+
+    from elora.april.memory import relative_day
+    today = date(2026, 12, 29)
+    assert relative_day(words, today) == (days and today + timedelta(days=days))
+
+
+async def test_a_plan_is_remembered_the_evening_before_and_a_correction_changes_that_reminder(family, stub):
+    _, (a, b) = await family("Asha", "Bala")
+    local = datetime.now(ZoneInfo("Asia/Kolkata"))
+    day = lambda n: (local + timedelta(days=n)).date()  # noqa: E731
+    stub.plans = [{"want": "REMIND", "text": "Trip to Kashmir", "when": f"{day(2)} 10:00", "only_plan": True}]  # miscounted
+    r = await a.post("/april/ask", {"text": "I have a trip to Kashmir 4 days after today"})
+    due = datetime.fromisoformat(r["proposal"]["due_at"]).astimezone(local.tzinfo)
+    assert (due.date(), due.hour) == (day(3), 18) and f"{day(4):%A %d %B}" in json.dumps(stub.chats[-1])
+    first = await a.post("/reminders", {"text": "Trip to Kashmir", "due_at": r["proposal"]["due_at"]}, expect=201)
+    stub.plans = [{"want": "FIND", "when": f"{day(3)} 08:30", "corrects": True}]
+    r = await a.post("/april/ask", {"text": "no, in 5 days at 8:30", "session_id": (await a.get("/april/sessions"))[0]["id"]})
+    p = r["proposal"]
+    assert p["reminder_id"] == first["id"] and p["text"] == "Trip to Kashmir" and p["title"] == "Change this reminder?"
+    due = datetime.fromisoformat(p["due_at"]).astimezone(local.tzinfo)
+    assert (due.date(), due.hour, due.minute) == (day(5), 8, 30)
+    body = {"text": "Pack warm clothes", "due_at": p["due_at"]}
+    await b.put(f"/reminders/{first['id']}", body, expect=404)  # only mine
+    await a.put(f"/reminders/{first['id']}", body)
+    mine = await a.get("/reminders")
+    assert [(m["id"], m["text"], datetime.fromisoformat(m["due_at"])) for m in mine] == [(first["id"], "Pack warm clothes", due)]
+    await a.put(f"/reminders/{first['id']}", {"text": "x", "due_at": "2020-01-01T10:00:00Z"}, expect=422)
+    stub.plans = [{"want": "CALENDAR"}]
+    await a.post("/april/ask", {"text": "Which reminders do I have?"})
+    assert "Pack warm clothes" in seen_by_model(stub)
+    stub.chats.clear()
+    stub.plans = [{"want": "CALENDAR"}]
+    await b.post("/april/ask", {"text": "Which reminders do I have?"})
+    assert "Pack warm clothes" not in seen_by_model(stub)
+
+
+async def test_a_form_with_holes_still_makes_the_reminder_and_thanks_makes_none(family, stub):
+    _, (a, _) = await family("Asha", "Bala")
+    stub.plans = [{"want": "REMIND"}]
+    r = await a.post("/april/ask", {"text": "I have a trip to Kashmir 4 days after today"})
+    due = datetime.fromisoformat(r["proposal"]["due_at"]).astimezone(ZoneInfo("Asia/Kolkata"))
+    assert (due.date() - datetime.now(due.tzinfo).date()).days == 3 and "Kashmir" in r["proposal"]["text"]
+    stub.plans = [{"want": "CALENDAR", "only_plan": True, "text": "Dentist", "when": f"{datetime.now(due.tzinfo) + timedelta(days=5):%Y-%m-%d} 16:00"}]
+    assert (await a.post("/april/ask", {"text": "I have a dentist appointment in 5 days at 4"}))["proposal"]["text"] == "Dentist"
+    sid = (await a.get("/april/sessions"))[0]["id"]
+    stub.plans = [{"want": "REMIND", "corrects": True}]
+    r = await a.post("/april/ask", {"text": "make it 8 in the evening", "session_id": sid})
+    assert datetime.fromisoformat(r["proposal"]["due_at"]).astimezone(due.tzinfo).hour == 20
+    stub.plans = [{"want": "REMIND", "text": "Dentist", "when": "2030-01-01 10:00"}]
+    assert not (await a.post("/april/ask", {"text": "Thanks"}))["proposal"] and "They want a reminder" not in json.dumps(stub.chats[-1])
+
+
+async def test_the_code_picks_the_news_from_what_the_model_judged(family, stub):
+    fam, (a, *others) = await family("Asha", "Bala", "Chitra", "Devi", "Elan")
+    for u, text in zip(others, ("Rain again", "Passed my driving test", "Who comes on Sunday", "Fever is down"), strict=True):
+        await u.post("/posts", {"body": text, "audience": {"family_ids": [fam["id"]]}})
+    await drain()
+
+    def judge(body):
+        rows = [r for r in body["messages"][-1]["content"].splitlines()]
+        kinds = {"Rain": "SMALL | 1 | Rain.", "Passed": "HAPPY | 5 | News about the test.", "Who": "WAITING | 2 | Say if you come.", "Fever": "SERIOUS | 3 | Getting better."}
+        return "\n".join(f"{r.split('.')[0]} | " + next(v for k, v in kinds.items() if k in r) for r in rows) + "\n99 | HAPPY | 5 | Made up.\nRING | Ring Chitra."
+    stub.plans, stub.replies = [{"want": "NEWS"}], [judge]
+    r = await a.post("/april/ask", {"text": "What's new?"})
+    lines = [x for x in r["body"].splitlines() if x]
+    assert [x.split("**")[1] for x in lines[:3]] == ["Devi", "Elan", "Chitra"] and lines[3:] == ["Ring Chitra."]
+    assert len(r["sources"]) == 3 and "Made up" not in r["body"]
+
+
+async def test_news_is_a_choice_and_not_a_report(family, stub):
+    fam, (a, b) = await family("Asha", "Bala")
+    await b.post("/posts", {"body": "We painted the kitchen yellow", "audience": {"family_ids": [fam["id"]]}})
+    await a.post("/posts", {"body": "My own post about mangoes", "audience": {"family_ids": [fam["id"]]}})
+    await drain()
+    stub.plans = [{"want": "FIND"}]
+    await a.post("/april/ask", {"text": "What happened in the family this week?"})
+    told = seen_by_model(stub)
+    assert "Don't report it" in told and "kitchen yellow" in told and "mangoes" not in told
+
+
 def test_family_words_match_however_they_are_spelt():
     from elora.april.tools import SPOKEN, _sound
     who = {w: {k for k, alts in SPOKEN.items() if _sound(w) in alts}
@@ -357,9 +445,9 @@ async def test_april_is_told_to_speak_the_everyday_form_of_the_language_asked_in
 
 async def test_an_answer_lost_to_thinking_is_asked_for_again_without_it(family, stub):
     _, (a, _) = await family("Asker", "Other")
-    stub.replies = ["", "She is fine."]
+    stub.plans, stub.replies = [{"want": "ADVICE"}], ["", "She is fine."]
     assert (await a.post("/april/ask", {"text": "How is everyone?"}))["body"] == "She is fine."
-    assert [c["model"] for c in stub.chats[-2:]] == ["sarvam-105b", "sarvam-105b-conversations"]
+    assert [c["reasoning_effort"] for c in stub.chats[-2:]] == ["low", "none"]
 
 
 # ---------------------------------------------------------------- working out what is wanted

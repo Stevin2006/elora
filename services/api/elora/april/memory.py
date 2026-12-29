@@ -70,6 +70,42 @@ def spoken_date(text: str, today: date, back: int = 0) -> date | None:
     return None
 
 
+_N = {"a": 1, "one": 1, "two": 2, "couple of": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+      "oru": 1, "rendu": 2, "moonu": 3, "naalu": 4, "anju": 5, "aaru": 6, "ezhu": 7, "ettu": 8, "onbathu": 9, "pathu": 10,
+      "ஒரு": 1, "ரெண்டு": 2, "இரண்டு": 2, "மூணு": 3, "மூன்று": 3, "நாலு": 4, "நான்கு": 4, "அஞ்சு": 5, "ஐந்து": 5, "ஆறு": 6, "ஏழு": 7, "எட்டு": 8, "பத்து": 10,
+      "ഒരു": 1, "രണ്ട്": 2, "മൂന്ന്": 3, "നാല്": 4, "അഞ്ച്": 5, "ആറ്": 6, "ഏഴ്": 7,
+      "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "सात": 7, "ek": 1, "do": 2, "teen": 3, "char": 4, "paanch": 5}
+_NUM = r"(?<!\w)(\d{1,3}|" + "|".join(sorted(_N, key=len, reverse=True)) + r")\s*"
+_DAY, _WEEK = r"days?|naal\w*|நா(?:ள்|ளை|ளு)[\w\u0b80-\u0bff]*|ദിവസ[\w\u0d00-\u0d7f]*|din|दिन", r"weeks?|vaaram\w*|வார[\w\u0b80-\u0bff]*|ആഴ്ച[\w\u0d00-\u0d7f]*|hafte|हफ़्?ते|हफ्ते"
+_AWAY = re.compile(
+    rf"\b(?:in|after)\s+(?:a\s+(?=couple))?{_NUM}(?:({_DAY})|({_WEEK}))(?!\w)|"
+    rf"{_NUM}(?:({_DAY})|({_WEEK}))\s*(?:after\s+(?:today|now)|from\s+(?:today|now)|later|kazhi\w*|kali[ck]\w*|baad|"
+    r"கழி\w*|அப்புறம்|பிறகு|കഴിഞ്\w*|ശേഷം|के\s+बाद|बाद)", re.I)
+_SPAN = re.compile(rf"{_NUM}(?:{_DAY}|{_WEEK})", re.I)
+_BEFORE = re.compile(r"\b(before|earlier|prior|munna\w*|munbu|pehle|mump\w*)\b|முன்|മുമ്പ|മുൻപ|पहले", re.I)
+_AFTER_NEXT = re.compile(r"\bday after tomorrow\b|\bnaal[ai]n?nai?kku\b|\bparso|நாளான்னை|நாளன்னை|நாளை மறு|മറ്റന്നാ|परसों", re.I)
+_TOMORROW = re.compile(r"\b(tomorrow|naalaikku|naale)\b|நாளை(?=க்கு|\s|$)|നാളെ|(?<!\w)कल(?!\w)", re.I)
+
+
+def relative_day(text: str, today: date) -> date | None:
+    """The one day said by counting from today, as in "4 days after today" or "நாலு நாள் கழிச்சு". The model counts
+    badly. "Two days before the trip" is not counted from today, so it is left alone."""
+    if _BEFORE.search(text):
+        return None
+    if len(found := list(_AWAY.finditer(text))) > 1:
+        return None
+    if found:
+        g = found[0].groups()
+        number, week = (g[0], g[2]) if g[0] else (g[3], g[5])
+        n = int(number) if number.isdigit() else _N[number.casefold()]
+        return today + timedelta(days=n * (7 if week else 1))
+    if _SPAN.search(text):  # "மூணு நாளைக்கு" is for three days, not tomorrow
+        return None
+    if _AFTER_NEXT.search(text):
+        return today + timedelta(days=2)
+    return today + timedelta(days=1) if _TOMORROW.search(text) else None
+
+
 # Monday first. Written as people say them; Tamil also typed in English letters.
 _DAYS = [r"\bmon(day)?\b|\bthinga\w*|\bsom(vaar|war)\b|திங்க|തിങ്കള|सोमवार", r"\btue(s|sday)?\b|\bchevva\w*|\bmangal(vaar|war)\b|செவ்வா|ചൊവ്വ|मंगलवार",
          r"\bwed(nesday)?\b|\bbudh?a[nr]?\w*|\bbudh(vaar|war)\b|புதன்|ബുധന|बुधवार", r"\bthu(rs|rsday)?\b|\bvyaazha\w*|\bguru(vaar|war)\b|வியாழ|വ്യാഴ|गुरुवार",

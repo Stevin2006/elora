@@ -62,7 +62,8 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - `scripts/dev.sh` loads `.env` last, so `DATABASE_URL=... scripts/dev.sh alembic` still changes the development database. Set the address after loading `.env`, and print it first.
 - `ruff --fix` strips the needed `noqa` in `database/migrations/env.py`; restore it.
 - Don't run the browser and Android tests at the same time: they share the sign-in limit.
-- `sarvam-105b` thinks before answering and that counts towards `max_tokens`; `provider.py` adds `THINKING_ROOM`.
+- `sarvam-105b` does everything, voice included. It thinks before answering and that counts towards `max_tokens`; `provider.py` adds `THINKING_ROOM`. Only `reasoning_effort: "none"` stops it: `null`, which the documentation names, thinks anyway and can come back empty.
+- April chooses the family's news, she doesn't report it: `orchestrator._news` has every post judged and the code picks. Days counted from today ("in 4 days") are worked out by `memory.relative_day`, never by the model.
 - Playwright needs `E2E_CHANNEL=chrome` to use an installed Chrome.
 - Android sends the API's own address as the origin of a live connection. `known_origin` in `routers/ws.py` must let it in; development servers skip that check, so only a test in production mode notices.
 

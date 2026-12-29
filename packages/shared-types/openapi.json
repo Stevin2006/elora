@@ -4502,6 +4502,18 @@
       ],
       "title": "Person Id"
      },
+     "reminder_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reminder Id"
+     },
      "text": {
       "default": "",
       "title": "Text",
@@ -13788,6 +13800,64 @@
      }
     ],
     "summary": "Add Reminder",
+    "tags": [
+     "notifications"
+    ]
+   }
+  },
+  "/api/v1/reminders/{reminder_id}": {
+   "put": {
+    "operationId": "change_reminder_api_v1_reminders__reminder_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "reminder_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Reminder Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReminderIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReminderView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Change Reminder",
     "tags": [
      "notifications"
     ]

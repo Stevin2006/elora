@@ -32,6 +32,8 @@
 - Rehearsal shows one way a talk might go. It can't predict a person, and the partner may still invent a detail or mix up who did what.
 - Asked what you promised, she can miss one or take the question for an ordinary search, mostly when it is worded unusually.
 - She can misread what you want or whom you mean. Messages, reminders and calls always wait for you to confirm.
+- Asked what's new, she picks three things and leaves details for the relative to tell. She can pick a less useful one, or give a detail away. Ask for everything to hear it all.
+- She can't delete a reminder for you. Change or remove them under April, Reminders.
 - Plans she puts on your calendar can have the wrong day or miss one. Remove what's wrong.
 - She needs a Sarvam key and credits. Where people allow it, noticing and note-taking also use credits in the background.
 
@@ -62,6 +64,6 @@
 
 - The new design has been used on an emulator, not yet on a real phone. The earlier design worked on one phone, including calls.
 - Not tried: Bluetooth, mobile data, long calls, recording on a real phone, TalkBack.
-- On the web only: reminders, month calendar, timeline, saved stories, finding a relation between two people, adding a story from a file.
+- On the web only: month calendar, timeline, saved stories, finding a relation between two people, adding a story from a file.
 - The app remembers the server address it was built with.
 - Not in the Play Store. The download is signed with our own key; apps built with `scripts/build-android.sh` have a test key, so uninstall one before installing the other.

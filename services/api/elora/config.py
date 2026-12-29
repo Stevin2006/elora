@@ -35,7 +35,6 @@ class Settings(BaseSettings):
     sarvam_api_key: str = ""
     sarvam_base_url: str = "https://api.sarvam.ai"
     sarvam_llm_model: str = "sarvam-105b"
-    sarvam_voice_llm_model: str = "sarvam-105b-conversations"
     sarvam_stt_model: str = "saaras:v4"
     sarvam_embedding_model: str = "embeddinggemma-2"
     embedding_dimension: int = 768

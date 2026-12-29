@@ -40,6 +40,9 @@ export function useAct<V, R>(fn: (v: V) => Promise<R>, o: { refresh?: QueryKey[]
     },
   });
 }
+/** Makes a reminder, or changes the one with this id. */
+export const saveReminder = (body: { text: string; due_at: string; person_id: string | null; repeat_days?: number | null }, reminder_id?: string | null) => ok(reminder_id
+  ? api.PUT("/api/v1/reminders/{reminder_id}", { params: { path: { reminder_id } }, body }) : api.POST("/api/v1/reminders", { body }));
 export const openDirect = (user_id: string): Promise<Conversation> => ok(api.POST("/api/v1/conversations/direct", { body: { user_id } }));
 /** Where to rehearse with someone: inside the chat with them, or on its own page if they aren't on Elora. */
 export async function rehearsePath(person: { id?: string | null; user_id?: string | null } | undefined, scenario: string): Promise<string> {
