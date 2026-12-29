@@ -6,7 +6,7 @@ Start the stack and add the demo data first (`DEPLOYMENT.md`). The Android and b
 |---|---|---|
 | Backend | `cd services/api && ../../scripts/dev.sh pytest -q -n 4 --dist loadfile` | Kinship, permission, consent, calls, April, jobs. Real PostgreSQL, Redis and storage |
 | Security | `scripts/dev.sh pytest tests/security -q -c services/api/pyproject.toml --rootdir .` | Attempts to cross boundaries on the running stack |
-| Browser | `E2E_CHANNEL=chrome pnpm e2e` | Every screen on desktop and phone sizes with accessibility checks, five full journeys including a two-person call, and workflows with up to three people |
+| Browser | `E2E_CHANNEL=chrome pnpm e2e --shard=1/2`, then `scripts/reset-login-limits.sh`, then `--shard=2/2`. All at once, the tests sign the same people in more often than the app allows | Every screen on desktop and phone sizes with accessibility checks, five full journeys including a two-person call, and workflows with up to three people |
 | Android screens | `EXPO_PUBLIC_API_URL=http://localhost:8000 pnpm --filter @elora/mobile test` | Every screen drawn with real data from the API |
 | Shared packages | `pnpm test` | Offline message queue, client, validation, contrast. Includes the Android screens, so set the variable above |
 | Types and lint | `pnpm typecheck`, `pnpm lint` | |
