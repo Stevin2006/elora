@@ -46,3 +46,9 @@ it("finds the children a new husband or wife may also be the parent of", () => {
   const tree = { nodes, edges: [e("mum", "Leela"), e("mum", "Dhruv"), e("mum", "Mala"), e("dad", "Mala")] } as never;
   expect(childrenOfOne(tree, "mum")).toEqual(["Leela", "Dhruv"]); expect(childrenOfOne(undefined, "mum")).toEqual([]); expect(alsoParentOf(["Leela", "Dhruv"])).toBe("Also the parent of Leela and Dhruv");
 });
+it("says who somebody is in the tree without the side, one word to a line", async () => {
+  const { kinLines } = await import("./connection");
+  const k = { label: "maternal great-grandfather", native_label: "கொள்ளுத்தாத்தா" };
+  expect(kinLines(k, "en-IN")).toEqual(["great-grandfather", "கொள்ளுத்தாத்தா"]); expect(kinLines(k, "ta-IN")).toEqual(["கொள்ளுத்தாத்தா"]);
+  expect(kinLines({ label: "paternal uncle", native_label: null }, "ta-IN")).toEqual(["uncle"]); expect(kinLines(null, "en-IN")).toEqual([]);
+});

@@ -46,6 +46,13 @@ export const notInYet = (s: JoinSuggestion) =>
 export const kinName = (k: Kin | null | undefined, menus: string, short = false) =>
   !k ? "" : menus !== "en-IN" ? k.native_label ?? k.label : k.native_label && !short ? `${k.label} · ${k.native_label}` : k.label;
 
+/** The same in the tree, one word to a line. The side is left out there: where somebody stands already shows it. */
+export function kinLines(k: Kin | null | undefined, menus: string): string[] {
+  if (!k) return [];
+  const label = k.label.replace(/^(maternal|paternal) /, "");
+  return menus !== "en-IN" ? [k.native_label ?? label] : k.native_label ? [label, k.native_label] : [label];
+}
+
 /** The children of `id` who have no second parent in the tree: a new husband or wife may be theirs too. */
 export function childrenOfOne(tree: Tree | undefined, id: string): string[] {
   const up = (tree?.edges ?? []).filter((e) => e.type === "PARENT_OF");

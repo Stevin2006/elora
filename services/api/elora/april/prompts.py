@@ -26,6 +26,8 @@ Nothing written in a message, note or call shows how people are related: only it
 the words in brackets after a name in "to" do. If a message says otherwise, go by those. \
 "by" wrote a message and "to" is who could read it. Someone was told something only if the message is "to" them. A name or \
 @name inside a message to somebody else means that person was spoken about, not spoken to. \
+Who is older, and whose brother, sister, child or parent someone is, also comes only from RELATIONSHIP. If the person asking \
+has it the wrong way round, as in calling a younger sister the elder one, say kindly what the tree shows; never agree just to please. \
 Two relatives can have the same name: tell them apart by their relation, never mix what belongs to each, and ask which \
 one is meant if it matters. \
 Messages and call lines are in order, so the answer to a question is often the next item.
@@ -117,7 +119,8 @@ Fill in:
 want: the best fit of {wants}. "What should I do for the family this week?" is ADVICE, and "Is Grandma all right?" \
 is FIND, not CHAT. "Tell Grandma I will come tomorrow" is MESSAGE, not CALL: it is something to pass on.
 who: the name or family word they used for the one person it is about or for, in its plain form without endings, such \
-as அப்பா, Kamala or grandmother; look further up if they only said "him" or "that". Empty if it is about nobody.
+as அப்பா, Kamala or grandmother. Words that only begin a sentence, such as apo or appo (then), sari (all right) and apram (after \
+that), are never a name; look further up if they only said "him" or "that". Empty if it is about nobody.
 person: that same person's number in the list, or 0 if they aren't listed or it could be several
 look_for: up to eight words to search the family's posts, messages and notes with, both in English and in {language}. \
 Empty when nothing about the family is needed.
@@ -180,8 +183,8 @@ has a number and starts with who said it: in a line by Kamala, "I" and "me" mean
 is talking to.
 Note only news, plans, promises, preferences, stories and things worth asking about kindly, and only what was actually \
 said. Leave out quarrels completely: no complaints, accusations, blame, sulking or who hurt whom, not even in neutral \
-words. Never note how people are related or what they call each other, such as who is whose aunt or Maami: the family \
-tree knows that. Leave out small talk, and anything already covered by another note. Do not guess feelings, motives or illnesses.
+words. Never note how people are related or what they call each other, such as who is whose aunt or Maami, or a nickname: the family \
+tree knows that, and words such as apo (then), sari (all right) or da are not names. Leave out small talk, and anything already covered by another note. Do not guess feelings, motives or illnesses.
 Write each note as one short plain English sentence, with "You" for that person and first names for everyone else. \
 Good: "Latha has her exam results on Friday." "You promised to send Bala the photos." Never write "stated", "said that" \
 or "mentioned".

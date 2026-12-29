@@ -1,5 +1,5 @@
 import { brand } from "@elora/design-tokens";
-import { beyond, CARD, kinName, layout } from "@elora/core";
+import { beyond, CARD, kinLines, kinName, layout } from "@elora/core";
 import type { Tree, TreeNode } from "@elora/shared-types";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
@@ -35,5 +35,5 @@ export function TreeMap({ tree, picked, path, hits, onPick }: { tree: Tree; pick
 }
 function Person({ n, me, on, lit, dim, folded, left, top, onPick, onFold }: { n: TreeNode; me: boolean; on: boolean; lit: boolean; dim: boolean; folded: boolean; left: number; top: number; onPick: () => void; onFold: () => void }) {
   const c = useC(), lang = useLang(), kin = me ? "You" : kinName(n.relationship, lang);
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${n.name}${kin ? `, ${kin}` : ""}`} accessibilityHint={folded ? "Hold to show their branch" : "Hold to fold their branch"} onPress={onPick} onLongPress={onFold} style={{ position: "absolute", left, top, width: CARD.w, alignItems: "center", opacity: dim ? 0.35 : 1 }}><View style={{ borderRadius: 60, borderWidth: 3, padding: 3, borderColor: on ? c.primary : lit ? c.fill : "transparent", backgroundColor: c.bg }}><Avatar id={n.id} name={n.name} url={n.avatar_url} size={76} faded={n.is_deceased} /></View><T weight={600} lines={2} style={{ textAlign: "center", lineHeight: 20 }}>{n.name}</T><T size={15} color="muted" lines={2} style={{ textAlign: "center", lineHeight: 19 }}>{folded ? "Branch folded" : kin}</T></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${n.name}${kin ? `, ${kin}` : ""}`} accessibilityHint={folded ? "Hold to show their branch" : "Hold to fold their branch"} onPress={onPick} onLongPress={onFold} style={{ position: "absolute", left, top, width: CARD.w, alignItems: "center", opacity: dim ? 0.35 : 1 }}><View style={{ borderRadius: 60, borderWidth: 3, padding: 3, borderColor: on ? c.primary : lit ? c.fill : "transparent", backgroundColor: c.bg }}><Avatar id={n.id} name={n.name} url={n.avatar_url} size={76} faded={n.is_deceased} /></View><T weight={600} lines={2} style={{ textAlign: "center", lineHeight: 20 }}>{n.name}</T>{(folded ? ["Branch folded"] : me ? ["You"] : kinLines(n.relationship, lang)).map((k) => <T key={k} size={15} color="muted" lines={2} style={{ textAlign: "center", lineHeight: 19 }}>{k}</T>)}</Pressable>;
 }

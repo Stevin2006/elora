@@ -57,3 +57,28 @@ describe("interconnected families", () => {
     expect(plan.lines.every(l => !/NaN|undefined/.test(l.d))).toBe(true);
   });
 });
+
+describe("a husband's and a wife's relatives in one tree", () => {
+  // Both of the wife's parents have brothers and sisters with children, so her cousins compete for the room beside her.
+  const g = (id: string, generation: number) => n(id, generation), s = (x: string, y: string) => ({ from_person_id: x, to_person_id: y, type: "SIBLING_OF" as const });
+  const couple = (a: string, b: string, ...children: string[]) => [m(a, b), ...children.flatMap((c) => [p(a, c), p(b, c)])];
+  const people = [g("g1", 3), g("g2", 3), g("h1", 2), g("h2", 2), g("w1", 2), g("w2", 2), g("w3", 2), g("w4", 2), g("great-aunt", 2), ...["his dad", "his mum", "his uncle", "his mum's cousin", "cousin's wife", "her dad", "her dad's sister", "sister's husband", "her dad's brother", "her mum", "her mum's sister", "mum's sister's husband", "her mum's brother", "brother's wife"].map((i) => g(i, 1)),
+    ...["me", "my brother", "wife", "her sister", "cousin 1", "cousin 2", "cousin 3"].map((i) => g(i, 0)), g("stranger", 1), g("stranger's child", 0)];
+  const ties = [...couple("g1", "g2", "h1"), ...couple("h1", "h2", "his mum", "his uncle"), s("h2", "great-aunt"), p("great-aunt", "his mum's cousin"), m("his mum's cousin", "cousin's wife"), ...couple("his dad", "his mum", "me", "my brother"), m("me", "wife"),
+    ...couple("w1", "w2", "her dad", "her dad's sister", "her dad's brother"), ...couple("w3", "w4", "her mum", "her mum's sister", "her mum's brother"), ...couple("her dad", "her mum", "wife", "her sister"), ...couple("her dad's sister", "sister's husband", "cousin 1"),
+    ...couple("her mum's sister", "mum's sister's husband", "cousin 2"), ...couple("her mum's brother", "brother's wife", "cousin 3"), p("stranger", "stranger's child")];
+  const mixed = [...people].sort((a, b) => a.name.slice(-2).localeCompare(b.name.slice(-2)));
+  for (const [how, list] of [["as entered", people], ["in another order", mixed], ["backwards", [...people].reverse()]] as const) it(`keeps brothers and sisters together and lines short, ${how}`, () => {
+    const plan = layout(list, ties, "me"), x = new Map(plan.placed.map((q) => [q.id, q.x])), row = (y: number) => plan.placed.filter((q) => q.y === y).sort((a, b) => a.x - b.x).map((q) => q.id), y = new Map(plan.placed.map((q) => [q.id, q.y]));
+    const between = (...ids: string[]) => { const r = row(y.get(ids[0]!)!), at = ids.map((i) => r.indexOf(i)); return r.slice(Math.min(...at), Math.max(...at) + 1).filter((i) => !ids.includes(i)); };
+    expect(between("me", "wife")).toEqual([]);
+    expect(between("me", "wife", "my brother", "her sister").length).toBeLessThanOrEqual(1);
+    expect(between("her mum", "her mum's sister", "mum's sister's husband", "her mum's brother", "brother's wife", "her dad")).toEqual([]);
+    for (const [child, a, b] of [["cousin 1", "her dad's sister", "sister's husband"], ["cousin 3", "her mum's brother", "brother's wife"]] as const) expect(Math.abs(x.get(child)! - (x.get(a)! + x.get(b)!) / 2)).toBeLessThan(2 * CARD.w);
+    for (const a of plan.placed) for (const b of plan.placed) if (a.id < b.id && a.y === b.y) expect(Math.abs(a.x - b.x)).toBeGreaterThanOrEqual(CARD.w);
+  });
+  it("puts people who aren't linked to me beside the tree, not in it", () => {
+    const plan = layout(people, ties, "me"), mine = plan.placed.filter((q) => !q.id.startsWith("stranger"));
+    for (const q of plan.placed) if (q.id.startsWith("stranger")) expect(q.x - Math.max(...mine.map((o) => o.x))).toBeGreaterThan(CARD.w);
+  });
+});

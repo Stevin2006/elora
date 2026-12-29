@@ -279,6 +279,10 @@ _SCRIPTS = ((0x0900, "hi-IN"), (0x0980, "bn-IN"), (0x0A00, "pa-IN"), (0x0A80, "g
             (0x0B80, "ta-IN"), (0x0C00, "te-IN"), (0x0C80, "kn-IN"), (0x0D00, "ml-IN"))
 
 
+_ROWS = {0x16: 0x15, 0x17: 0x15, 0x18: 0x15, 0x1b: 0x1a, 0x1d: 0x1c, 0x20: 0x1f, 0x21: 0x1f, 0x22: 0x1f,
+         0x25: 0x24, 0x26: 0x24, 0x27: 0x24, 0x2b: 0x2a, 0x2c: 0x2a, 0x2d: 0x2a}
+
+
 def one_script(text: str) -> str:
     """The model now and then slips letters of a neighbouring script into a word, as in "ரাজু" with a Bengali middle. India's
     scripts are laid out alike in Unicode, so such a letter has its twin at the same place of the word's own block."""
@@ -288,7 +292,10 @@ def one_script(text: str) -> str:
             return word
         own = blocks[0]
         out = [ch if b == own else chr(ord(ch) + (own - b) * 0x80) for ch, b in zip(word, blocks, strict=True)]
+        # Tamil writes ka, kha, ga and gha with one letter, so three of them have no twin there.
+        out = [ch if unicodedata.name(ch, "") else chr(ord(ch) - ord(ch) % 0x80 + _ROWS.get(ord(ch) % 0x80, ord(ch) % 0x80)) for ch in out]
         return "".join(new if unicodedata.name(new, "") else ch for new, ch in zip(out, word, strict=True))
+    text = re.sub(r"(?<=[\u0b80-\u0bff])gh?(?=[\u0b80-\u0bff])", "க", text)  # "ராghவன்"
     return re.sub(r"[\u0900-\u0963\u0966-\u0d7f]+", fix, text)
 
 

@@ -4,7 +4,7 @@ type E = Pick<Edge, "from_person_id" | "to_person_id" | "type">;
 type N = Pick<TreeNode, "id" | "generation" | "name"> & Partial<TreeNode>;
 export interface Placed { id: string; x: number; y: number }
 export interface Line { id: string; kind: "couple" | "child" | "sibling"; routed?: boolean; dashed: boolean; people: string[]; d: string }
-export const CARD = { w: 148, h: 168, gap: 28, couple: 14, row: 264 };
+export const CARD = { w: 148, h: 182, gap: 28, couple: 14, row: 276, apart: 120 };
 
 const DOWN = new Set(["PARENT_OF", "ADOPTIVE_PARENT_OF", "STEP_PARENT_OF", "GUARDIAN_OF"]);
 
@@ -25,6 +25,129 @@ function settle(want: number[], width: number[], gap: number): number[] {
   const pools: { sum: number; n: number }[] = [];
   want.forEach((w, i) => { pools.push({ sum: w - off[i]!, n: 1 }); while (pools.length > 1) { const b = pools.at(-1)!, a = pools.at(-2)!; if (a.sum / a.n <= b.sum / b.n) break; a.sum += b.sum; a.n += b.n; pools.pop(); } });
   return pools.flatMap((p) => Array.from({ length: p.n }, () => p.sum / p.n)).map((v, i) => v + off[i]!);
+}
+
+type Ties = { parents: Map<string, string[]>; kids: Map<string, string[]>; sibs: Map<string, string[]>; orphans: (id: string) => string[]; wide: (u: string[]) => number };
+type Family = { up: [number, number][]; down: [number, number][]; row: number };
+
+/** Where everyone in one connected family stands: `rows` of couples and single people, eldest generation first.
+ * An order is good when brothers and sisters stand together, lines are short and few of them cross. It starts from the
+ * root outwards, then moves one couple (with everybody below or above it) at a time for as long as that helps. */
+function arrange(rows: string[][][], root: string, { parents, kids, sibs, orphans, wide }: Ties): Map<string, number> {
+  const all = rows.flat(), rowOf = rows.flatMap((r, i) => r.map(() => i)), at = new Map(all.flatMap((u, i) => u.map((id, k) => [id, [i, k] as [number, number]] as const)));
+  const width = all.map(wide), step = CARD.w + CARD.couple, flipped = all.map(() => false);
+  const off = (u: number, k: number) => ((flipped[u] ? all[u]!.length - 1 - k : k) - (all[u]!.length - 1) / 2) * step;
+  const fams = new Map<string, Family>();
+  for (const [child, ps] of parents) {
+    if (!at.has(child)) continue;
+    const key = [...ps].sort().join(), f = fams.get(key) ?? { up: ps.map((p) => at.get(p)!), down: [], row: rowOf[at.get(child)![0]]! };
+    f.down.push(at.get(child)!); fams.set(key, f);
+  }
+  const tied = new Set<string>();
+  for (const u of all) for (const id of u) {
+    const group = [id, ...orphans(id)].sort(), key = `s${group.join()}`;
+    if (group.length > 1 && !tied.has(key)) { tied.add(key); fams.set(key, { up: [], down: group.map((i) => at.get(i)!), row: rowOf[at.get(id)![0]]! }); }
+  }
+  const list = [...fams.values()], mine = all.map(() => [] as [Family, number, boolean][]);
+  for (const f of list) { for (const [u, k] of f.up) mine[u]!.push([f, k, true]); for (const [u, k] of f.down) mine[u]!.push([f, k, false]); }
+
+  const c = all.map(() => 0);
+  const avg = (l: [number, number][]) => { let s = 0; for (const [u, k] of l) s += c[u]! + off(u, k); return s / l.length; };
+  const pull = (u: number, up = true, down = true) => {
+    let sum = 0, n = 0; const did = new Set<Family>();
+    for (const [f, k, above] of mine[u]!) {
+      if (above) { if (down && !did.has(f)) { did.add(f); const own = f.up.filter(([v]) => v === u); sum += avg(f.down) - own.reduce((s, [, i]) => s + off(u, i), 0) / own.length; n++; } }
+      else if (f.up.length ? up : true) { sum += (f.up.length ? avg(f.up) : avg(f.down)) - off(u, k); n++; }
+    }
+    return n ? sum / n : c[u]!;
+  };
+  const place = (order: number[][], passes: number) => {
+    for (const row of order) { let run = -row.reduce((s, u) => s + width[u]! + CARD.gap, 0) / 2; for (const u of row) { c[u] = run + width[u]! / 2; run += width[u]! + CARD.gap; } }
+    for (let p = 0; p < passes; p++) for (let i = 0; i < order.length; i++) {
+      const row = order[p % 2 ? order.length - 1 - i : i]!;
+      settle(row.map((u) => pull(u)), row.map((u) => width[u]!), CARD.gap).forEach((v, j) => { c[row[j]!] = v; });
+    }
+  };
+  /** Long lines, strangers standing between brothers and sisters, and lines that cross or run beside each other. */
+  const cost = (order: number[][], passes: number) => {
+    place(order, passes);
+    let sum = 0; const spans: [Family, number, number, number, number][] = [];
+    for (const f of list) {
+      const xs = f.down.map(([u, k]) => c[u]! + off(u, k)), lo = Math.min(...xs), hi = Math.max(...xs), from = f.up.length ? avg(f.up) : (lo + hi) / 2, own = new Set(f.down.map(([u]) => u));
+      sum += (Math.max(hi, from) - Math.min(lo, from)) + Math.abs(from - (lo + hi) / 2);
+      if (f.down.length > 1) for (const u of order[f.row]!) if (!own.has(u) && c[u]! > lo && c[u]! < hi) sum += CARD.w * 4 * all[u]!.length;
+      if (f.up.length) for (const [g, a, b, l, h] of spans) if (g.row === f.row) {
+        if (Math.min(b, Math.max(hi, from)) - Math.max(a, Math.min(lo, from)) > 1) sum += CARD.w;
+        const other = avg(g.up);
+        if (from < other ? hi > l : from > other && h > lo) sum += CARD.w * 3;
+      }
+      if (f.up.length) spans.push([f, Math.min(lo, from), Math.max(hi, from), lo, hi]);
+    }
+    return sum;
+  };
+
+  /** Rows filled outwards from the root, one branch after another, so that each branch stays in one piece. */
+  const branches = (split: boolean): number[][] => {
+    const out = rows.map(() => [] as number[]), done = new Set<number>();
+    const near = (id: string) => [...(parents.get(id) ?? []).flatMap((p) => kids.get(p) ?? []), ...(sibs.get(id) ?? [])].filter((s) => s !== id);
+    const visit = (id: string, right: boolean, halves = false) => {
+      const i = at.get(id)![0], u = all[i]!;
+      if (done.has(i)) return;
+      done.add(i);
+      if (right) out[rowOf[i]!]!.push(i); else out[rowOf[i]!]!.unshift(i);
+      for (const m of u) for (const k of kids.get(m) ?? []) visit(k, right);
+      const kin = (m: string, r: boolean) => { for (const s of near(m)) visit(s, r); for (const p of parents.get(m) ?? []) visit(p, r, halves); };
+      kin(id, right);
+      for (const m of u) if (m !== id) kin(m, halves ? !right : right);
+    };
+    visit(root, true, split);
+    for (const u of all) visit(u[0]!, true);
+    return out;
+  };
+  /** Each partner on the side their own family is on. */
+  const turn = (order: number[][]) => { for (const row of order) for (const u of row) if (all[u]!.length === 2) {
+    const own = (k: number) => { const l = mine[u]!.filter(([, m, above]) => m === k && !above).map(([f]) => avg(f.up.length ? f.up : f.down.filter(([v]) => v !== u))); return l.length ? l.reduce((a, b) => a + b, 0) / l.length : null; };
+    const a = own(0), b = own(1), mid = c[u]!;
+    if (a !== null || b !== null) flipped[u] = (a ?? mid) > (b ?? mid);
+  } };
+  const follow = (order: number[][], from: number, dir: 1 | -1) => { for (let r = from + dir; r >= 0 && r < order.length; r += dir) {
+    const want = new Map(order[r]!.map((u) => [u, pull(u, dir === 1, dir === -1)])); order[r]!.sort((a, b) => want.get(a)! - want.get(b)!);
+    settle(order[r]!.map((u) => want.get(u)!), order[r]!.map((u) => width[u]!), CARD.gap).forEach((v, j) => { c[order[r]![j]!] = v; });
+  } };
+
+  const quick = 6, slow = 60;
+  let best: number[][] = [], low = Infinity, turned: boolean[] = [];
+  const consider = (order: number[][]) => { const v = cost(order, quick); if (v < low - 1) { low = v; best = order.map((r) => [...r]); turned = [...flipped]; return true; } return false; };
+  for (const first of [rows.map((_, r) => all.flatMap((_, u) => (rowOf[u] === r ? [u] : []))), branches(false), branches(true)]) {
+    flipped.fill(false); place(first, quick); turn(first); consider(first);
+    for (let i = 0; i < 4; i++) { const o = first.map((r) => [...r]); follow(o, 0, 1); turn(o); follow(o, o.length - 1, -1); turn(o); consider(o); first.forEach((_, r) => { first[r] = o[r]!; }); }
+  }
+  let left = Math.min(400, Math.floor(16_000 / all.length));
+  for (let better = true; better && left > 0;) {
+    better = false;
+    for (let r = 0; r < best.length; r++) for (const u of [...best[r]!]) for (let j = 0; j < best[r]!.length && left > 0; j++) {
+      const i = best[r]!.indexOf(u);
+      if (i === j) continue;
+      for (const way of [0, 1, 2] as const) {
+        const o = best.map((l) => [...l]); o[r]!.splice(i, 1); o[r]!.splice(j, 0, u); turned.forEach((v, k) => { flipped[k] = v; });
+        if (way) { place(o, 1); if (way === 1) follow(o, r, 1); else { follow(o, r, -1); follow(o, 0, 1); } }
+        place(o, 2); turn(o); left--;
+        if (consider(o)) { better = true; break; }
+      }
+      if (best[r]!.indexOf(u) !== i) break;
+    }
+  }
+  turned.forEach((v, k) => { flipped[k] = v; });
+  place(best, slow);
+  // A line with a small sideways step looks like a mistake: where there is room, one of its ends moves under or over the other.
+  for (const f of list) if (f.up.length && f.down.length === 1) {
+    const [u, k] = f.down[0]!, slip = avg(f.up) - c[u]! - off(u, k);
+    if (Math.abs(slip) < 0.5 || Math.abs(slip) > 60) continue;
+    const free = (v: number, by: number) => { const row = best[rowOf[v]!]!, n = row[row.indexOf(v) + Math.sign(by)]; return n === undefined || Math.abs(c[n]! - c[v]! - by) >= (width[n]! + width[v]!) / 2 + CARD.gap; };
+    const only = f.up.every(([v]) => v === f.up[0]![0]) && mine[f.up[0]![0]]!.every(([g, , above]) => !above || g === f) ? f.up[0]![0] : null;
+    if (!mine[u]!.some(([g, , above]) => above && g.down.length === 1) && free(u, slip)) c[u]! += slip; else if (only !== null && free(only, -slip)) c[only]! -= slip;
+  }
+  return new Map([...at].map(([id, [u, k]]) => [id, c[u]! + off(u, k)]));
 }
 
 /** Generations are rows, partners sit side by side, and parents are centred over their children where space allows. */
@@ -62,71 +185,22 @@ export function layout(nodes: N[], edges: E[], root: string | null = null): { pl
   }
   const gens = [...units.keys()].sort((a, b) => b - a), unitOf = new Map([...units.values()].flat().flatMap((u) => u.map((id) => [id, u] as const)));
   const wide = (u: string[]) => u.length * CARD.w + (u.length - 1) * CARD.couple;
-  const mean = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
   // Brothers and sisters whose parents aren't in the tree have nothing else to hold them together.
-  const orphans = (id: string) => (sibs.get(id) ?? []).filter((s) => !(parents.get(id) ?? []).some((p) => parents.get(s)?.includes(p)));
+  const orphans = (id: string) => (sibs.get(id) ?? []).filter((s) => by.get(s)!.generation === by.get(id)!.generation && !(parents.get(id) ?? []).some((p) => parents.get(s)?.includes(p)));
 
-  /** Rows filled outwards from the root, one branch after another, so that each branch stays in one piece. */
-  const branches = (split: boolean): Map<number, string[][]> => {
-    const out = new Map(gens.map((g) => [g, [] as string[][]])), done = new Set<string[]>();
-    const near = (id: string) => [...(parents.get(id) ?? []).flatMap((p) => kids.get(p) ?? []), ...(sibs.get(id) ?? [])].filter((s) => s !== id);
-    const visit = (id: string, right: boolean, halves = false) => {
-      const u = unitOf.get(id)!;
-      if (done.has(u)) return;
-      done.add(u);
-      const row = out.get(by.get(id)!.generation)!; if (right) row.push(u); else row.unshift(u);
-      for (const m of u) for (const k of kids.get(m) ?? []) visit(k, right);
-      const kin = (m: string, r: boolean) => { for (const s of near(m)) visit(s, r); for (const p of parents.get(m) ?? []) visit(p, r, halves); };
-      kin(id, right);
-      for (const m of u) if (m !== id) kin(m, halves ? !right : right);
-    };
-    if (root && by.has(root)) visit(root, true, split);
-    for (const row of units.values()) for (const u of row) visit(u[0]!, true);
-    return out;
-  };
-
-  const arrange = (start: Map<number, string[][]>, sorting: boolean) => {
-    const order = new Map([...start].map(([g, row]) => [g, row.map((u) => [...u])])), x = new Map<string, number>();
-    const put = (u: string[], centre: number) => u.forEach((id, i) => x.set(id, centre - wide(u) / 2 + CARD.w / 2 + i * (CARD.w + CARD.couple)));
-    const at = (ids: string[] | undefined) => (ids ?? []).flatMap((i) => (x.has(i) ? [x.get(i)!] : []));
-    const middle = (u: string[]) => mean(at(u))!;
-    for (const g of gens) { const row = order.get(g)!, total = row.reduce((s, u) => s + wide(u) + CARD.gap, 0); let run = -total / 2; for (const u of row) { put(u, run + wide(u) / 2); run += wide(u) + CARD.gap; } }
-    for (let pass = 0; pass < 24; pass++) {
-      const down = pass % 2 === 0;
-      for (const g of down ? gens : [...gens].reverse()) {
-        const row = order.get(g)!;
-        const pull = (u: string[]) => {
-          const up = u.flatMap((id) => { const m = mean(at(parents.get(id))); return m === null ? [] : [m]; });
-          const dn = [...new Set(u.flatMap((id) => kids.get(id) ?? []))];
-          const near = down ? up : at(dn), other = down ? at(dn) : up, side = mean(u.flatMap((id) => at(orphans(id)))), own = mean(near) ?? mean(other);
-          return own === null ? side ?? middle(u) : side === null ? own : (own + side) / 2;
-        };
-        const want = new Map(row.map((u) => [u, pull(u)]));
-        if (pass < 18) {
-          if (sorting) row.sort((a, b) => want.get(a)! - want.get(b)! || middle(a) - middle(b));
-          for (const u of row) if (u.length === 2) { const [a, b] = u.map((id) => mean(at(parents.get(id))) ?? mean(at(orphans(id)))) as [number | null, number | null], c = middle(u); // each partner on the side their own family is on
-            if ((a !== null && b !== null && a > b) || (a !== null && b === null && a > c + 1) || (a === null && b !== null && b < c - 1)) u.reverse(); }
-        }
-        settle(row.map((u) => want.get(u)!), row.map(wide), CARD.gap).forEach((c, i) => put(row[i]!, c));
-      }
-    }
-    return x;
-  };
-  /** How far apart relatives stand, and how often their lines cross. */
-  const cost = (x: Map<string, number>) => {
-    const spans = new Map<number, Map<string, [number, number]>>(); let far = 0, crossed = 0;
-    for (const [child, ps] of parents) {
-      const from = mean(ps.map((p) => x.get(p)!))!, to = x.get(child)!, g = by.get(child)!.generation, l = spans.get(g) ?? new Map<string, [number, number]>();
-      far += Math.abs(from - to); l.set(child, [from, to]); spans.set(g, l);
-    }
-    for (const m of spans.values()) { const l = [...m.values()]; const pairs = new Set<string>(); for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) if ((l[i]![0] - l[j]![0]) * (l[i]![1] - l[j]![1]) < -1) pairs.add(`${l[i]![0]} ${l[j]![0]}`); crossed += pairs.size; }
-    for (const id of sibs.keys()) for (const s of orphans(id)) far += Math.abs(x.get(id)! - x.get(s)!) / 2;
-    return far + crossed * 4 * CARD.w;
-  };
-  // No single order suits every family, so a few are tried and the one that keeps relatives closest wins.
-  const tries = [units, branches(false), branches(true)].flatMap((o) => [arrange(o, true), arrange(o, false)]);
-  const x = tries.map((t) => [cost(t), t] as const).reduce((a, b) => (b[0] < a[0] - 1 ? b : a))[1];
+  // People with no link to each other are arranged apart, the root's own family first.
+  const x = new Map<string, number>(), placed = new Set<string>(); let edge = 0;
+  for (const start of [...(root && by.has(root) ? [root] : []), ...nodes.map((n) => n.id).sort((a, b) => a.localeCompare(b))]) {
+    if (placed.has(start)) continue;
+    const group = new Set([start]), todo = [start];
+    while (todo.length) { const id = todo.pop()!; for (const m of [parents, kids, partner, sibs]) for (const o of m.get(id) ?? []) if (!group.has(o)) { group.add(o); todo.push(o); } for (const o of unitOf.get(id)!) if (!group.has(o)) { group.add(o); todo.push(o); } }
+    const part = arrange(gens.map((g) => units.get(g)!.filter((u) => group.has(u[0]!))).filter((r) => r.length), start, { parents, kids, sibs, orphans, wide });
+    const left = Math.min(...[...part.values()]) - CARD.w / 2, shift = placed.size ? edge + CARD.apart - left : 0;
+    for (const [id, v] of part) { x.set(id, v + shift); placed.add(id); }
+    edge = Math.max(edge, ...[...part.values()].map((v) => v + shift + CARD.w / 2));
+  }
   const rows = gens.map((generation, i) => ({ generation, y: i * CARD.row })), y = new Map(rows.map((r) => [r.generation, r.y]));
+  const mean = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
   const top = (id: string) => y.get(by.get(id)!.generation)!, X = (id: string) => x.get(id)!, FACE = 46;
   const adjacent = (a: string, b: string) => top(a) === top(b) && Math.abs(X(a) - X(b)) <= CARD.w + CARD.couple + 0.01;
   const lines: Line[] = [];
@@ -146,7 +220,7 @@ export function layout(nodes: N[], edges: E[], root: string | null = null): { pl
     lines.push({ id: `c${a}${b}`, kind: "couple", dashed: false, people: [a, b], d: `M${X(a) + 36},${top(a) + FACE} L${X(b) - 36},${top(b) + FACE}` });
   }
   // One line per parent-set and child, leaving from between the parents, so siblings share a trunk.
-  // Lines that would run over each other get a level of their own.
+  // Lines that would run over each other get a level of their own. A child a few pixels to the side still gets a straight line.
   const spans = new Map<string, { g: number; from: number; to: number }>(), lanes = new Map<string, number>();
   for (const [child, ps] of parents) {
     const married = ps.length === 2 && adjacent(ps[0]!, ps[1]!) && partner.get(ps[0]!)?.includes(ps[1]!);
@@ -163,7 +237,7 @@ export function layout(nodes: N[], edges: E[], root: string | null = null): { pl
     const married = ps.length === 2 && adjacent(ps[0]!, ps[1]!) && partner.get(ps[0]!)?.includes(ps[1]!), groups = married ? [ps] : ps.map((p) => [p]);
     for (const g of groups) {
       const from = mean(g.map(X))!, y0 = Math.max(...g.map(top)) + (g.length === 2 ? FACE : CARD.h - 6), y1 = top(child) - 6;
-      const lane = Math.max(...g.map(top)) + CARD.h + 72 - (lanes.get([...g].sort().join())! % 5) * 13, to = X(child), r = Math.min(14, Math.abs(to - from) / 2), s = Math.sign(to - from);
+      const lane = Math.max(...g.map(top)) + CARD.h + 72 - (lanes.get([...g].sort().join())! % 5) * 13, near = Math.abs(X(child) - from) <= 8, to = near ? from : X(child), r = Math.min(14, Math.abs(to - from) / 2), s = Math.sign(to - from);
       const kind = links.find((e) => e.to_person_id === child && e.from_person_id === g[0] && DOWN.has(e.type))!.type;
       lines.push({ id: `p${g.join()}${child}`, kind: "child", dashed: kind !== "PARENT_OF", people: [...g, child], d: r < 1 ? `M${from},${y0} L${to},${y1}` : `M${from},${y0} L${from},${lane - r} Q${from},${lane} ${from + s * r},${lane} L${to - s * r},${lane} Q${to},${lane} ${to},${lane + r} L${to},${y1}` });
     }
