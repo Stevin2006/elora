@@ -23,6 +23,8 @@ Private family network: FastAPI backend, Next.js web, Expo Android. Assistant is
 - Two languages per person: `preferred_language` for menus (4), `communication_language` for April and chats (11). Chat translation is `elora/translation.py`; the author's consent decides (asked once in the chat, `translation.allow`), and it never opens a chat to April.
 - A reader sees a translation when `translation.wanted()` says so: automatic for that kind of message, or asked for with Translate. A chat's own switch (`conversation_members.auto_translate_*`, empty = follow Settings) comes first. Use it in every query that shows or makes one.
 - Kinship comes from `kinship/engine.py`, never from a model. A note that says who is whose relative is dropped (`retrieval.says_kinship`). `problems_with` refuses couples who are close blood relatives; cousins and uncle-niece are allowed on purpose.
+- Where people stand in the tree is `arrange` in `packages/core/src/tree-layout.ts`, for web and Android. Its result may not depend on the order people come in.
+- Facts about two relatives are worked out in `tools.between`, an unknown name in `tools.unknown_name`; both reach April as `turn.about`. Don't leave either to the prompt.
 - Every message April sees says who it was written to (`Evidence.to`). "What did I tell X" reads the chat with X (`retrieval.chat_with`).
 - April proposes; the user confirms. No tool sends, calls or shares.
 - Side effects go through `infra.enqueue` in the same transaction. Job handlers re-read state and must be safe to run twice.

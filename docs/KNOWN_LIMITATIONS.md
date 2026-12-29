@@ -13,6 +13,8 @@
 
 ## Family tree
 
+- A wide family opens small on a computer, so that all of it fits. Zoom in to read it.
+- The tree leaves out "maternal" and "paternal" under a name. The window beside the tree says it in full.
 - Links added before 27 December 2026 are completed only when someone runs `python -m elora.old_links --write` on the server (without `--write` it only lists them). Run it once: a worked-out link that somebody removed since would come back.
 - A husband or wife from another of your families isn't added by itself: you ask with one tap, and they join once they accept. Only husbands and wives are suggested. For anyone else, choose them under Add a relative.
 - Someone without an account can't be asked, so a relative from another family who isn't on Elora has to be added again as someone new.
@@ -30,6 +32,8 @@
 - She can still misstate how two *other* people are related, mostly aloud. In one of six tries she named a relation where the tree has none. The tree page is always right.
 - Asked what you told someone, she reads the latest eight messages in your chat with them, not voice messages or calls, and only what each writer lets her read. She can still say a message wasn't about a person it does mention.
 - A wrong note about who is whose relative, made before 29 December 2026, is no longer used but stays under April, Remembered until you delete it.
+- She gets who is whose brother or sister, and who is older, from the tree. In a longer answer she can still use a wrong family word for somebody she mentions in passing.
+- An unknown name is recognised only in a short question such as "Who is Farhan?", in English letters.
 - She can get details wrong when translating. Check a recipe or a date in its source.
 - Noticing a tense chat is a guess. It can be wrong and can miss things.
 - Rehearsal shows one way a talk might go. It can't predict a person, and the partner may still invent a detail or mix up who did what.
