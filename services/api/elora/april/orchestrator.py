@@ -17,7 +17,7 @@ from ..models import Reminder, UserProfile
 from ..security import now
 from ..views import user_cards
 from . import briefing, prompts, provider, tools
-from .memory import WHEN, named_day, relative_day, spoken_date
+from .memory import WHEN, named_day, relative_day, spoken_date, undated
 from .retrieval import Evidence, Scope, route, time_window
 
 LANG = provider.SPOKEN
@@ -182,8 +182,9 @@ async def _plan(ctx: tools.Ctx, kin, friends: list, turn: Turn, history: list[di
         if not p.get("corrects") and not ASKED.search(turn.question):
             if want == "REMIND" and not WHEN.search(turn.question) and not relative_day(turn.question, today.date()):
                 want = "CHAT"  # "Thanks", after a card
-            elif want in ("CALENDAR", "CHAT") and p.get("only_plan") is True and "?" not in turn.question and (
-                    WHEN.search(turn.question) or relative_day(turn.question, today.date())):
+            elif want in ("CALENDAR", "CHAT", "FIND", "ADVICE") and "?" not in turn.question and (
+                    p.get("only_plan") is True and WHEN.search(turn.question) or MY_PLAN.search(turn.question) and (
+                    relative_day(turn.question, today.date()) or spoken_date(turn.question, today.date()))):
                 want = "REMIND"  # "I have a dentist appointment on Friday" tells her something, it asks nothing
         if want == "CHAT" and (person or named or turn.route in ("CALL_MEMORY_QUERY", "EVENT_QUERY", "POST_QUERY")):
             want = "FIND"  # taken for small talk, she would look nothing up
@@ -236,7 +237,9 @@ async def _remind(ctx: tools.Ctx, p: dict, turn: Turn, text: str, person_id, old
         late = re.search(r"pm|evening|night|afternoon", m[3], re.I)
         if (hour := int(m[1]) % 12 + (12 if late else 0)) < 24:
             due = due.replace(hour=hour, minute=int(m[2] or 0))
-    text = text or " ".join(turn.question.split())
+    if old and (said or WHEN.search(turn.question)):  # only the day or hour is wrong; the form would write "Correcting the date"
+        text = old.proposal.text
+    text = undated(text or turn.question)  # "in 4 days" would be wrong on the day it is read
     day = said or named_day(turn.question, here.date(), due.date())
     due = datetime.combine(day, due.time(), zone)
     if p.get("only_plan") is True if old else not ASKED.search(turn.question):  # "I have a trip on Saturday": a reminder at that hour comes too late
@@ -293,10 +296,10 @@ def parse_when(q: str, tz: str) -> datetime:
     day = local
     if said := spoken_date(q, local.date()):
         day = datetime.combine(said, local.timetz())
-    elif said := relative_day(q, local.date()):
-        day = datetime.combine(said, local.timetz())
     elif m := re.search(r"\bin (\d{1,3}) (minute|hour|day|week)s?", s):
         return local + timedelta(**{m[2] + "s": int(m[1])})
+    elif said := relative_day(q, local.date()):
+        day = datetime.combine(said, local.timetz())
     else:
         for i, name in enumerate(("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")):
             if name in s:
@@ -333,6 +336,9 @@ NEWS = re.compile(r"\bwhat('?s| is| has| have)?\b.{0,25}\b(happen\w*|new|going o
                   r"(परिवार|घर).{0,25}(क्या हुआ|क्या चल रहा|क्या नया|कोई ख़?खबर)", re.I)
 REMINDERS = re.compile(r"\breminders?\b|நினைவூட்ட|ரிமைண்டர்|ഓർമ്മപ്പെടുത്ത|റിമൈൻഡർ|रिमाइंडर", re.I)
 
+# Telling her about a plan of their own: "I have a trip in 4 days". Only looked at together with a day.
+MY_PLAN = re.compile(r"^\W*((i|we)(\s+(have|am|are|will|leave|fly|got)|['’](m|re|ll|ve))\b|my\b.{0,40}\bis\b)(?!.{0,60}\b(what|how|should|help)\b)|(இருக்கு|போறேன்|போறோம்|கிளம்புறேன்)\W*$|"
+                     r"(ഉണ്ട്|പോകുന്നു|പോകുവാ|പോവാ)\W*$|(रहा|रही|रहे) (हूँ|हूं|हैं)\W*$|(मेरा|मेरी|हमारा|हमारी).{0,60}है\W*$", re.I)
 HOUR_SAID = re.compile(r"\b(\d{1,2})(?::([0-5]\d))?\s*(am\b|pm\b|(?:in the|at)\s+(?:morning|afternoon|evening|night))", re.I)
 # Whether they asked to be reminded, or only told her about a plan of theirs.
 ASKED = re.compile(r"\bremind|\bremember\b|don'?t let me forget|\b(gnabaga|nyabaga|gyabaga|ninaivu|yaad|orma|ormi)\w*|ஞாபக|நியாபக|நினைவு|நினைவூ|ரிமைண்ட|"
