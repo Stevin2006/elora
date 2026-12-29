@@ -314,6 +314,15 @@ def test_days_counted_from_today_are_worked_out_here(words, days):
     assert relative_day(words, today) == (days and today + timedelta(days=days))
 
 
+@pytest.mark.parametrize(("told", "kept"), [
+    ("I have a trip to Kashmir 4 days after today", "Trip to Kashmir"), ("I have a dentist appointment on Friday at 4", "Dentist appointment"),
+    ("நாலு நாள் கழிச்சு காஷ்மீர் ட்ரிப் இருக்கு", "காஷ்மீர் ட்ரிப் இருக்கு"), ("Trip to Kashmir", "Trip to Kashmir"),
+    ("ring Amma", "Ring Amma"), ("tomorrow", "tomorrow"), ("Order the album", "Order the album")])
+def test_a_reminder_does_not_repeat_the_day_it_was_told(told, kept):
+    from elora.april.memory import undated
+    assert undated(told) == kept
+
+
 async def test_a_plan_is_remembered_the_evening_before_and_a_correction_changes_that_reminder(family, stub):
     _, (a, b) = await family("Asha", "Bala")
     local = datetime.now(ZoneInfo("Asia/Kolkata"))
@@ -352,6 +361,12 @@ async def test_a_form_with_holes_still_makes_the_reminder_and_thanks_makes_none(
     assert (due.date() - datetime.now(due.tzinfo).date()).days == 3 and "Kashmir" in r["proposal"]["text"]
     stub.plans = [{"want": "CALENDAR", "only_plan": True, "text": "Dentist", "when": f"{datetime.now(due.tzinfo) + timedelta(days=5):%Y-%m-%d} 16:00"}]
     assert (await a.post("/april/ask", {"text": "I have a dentist appointment in 5 days at 4"}))["proposal"]["text"] == "Dentist"
+    for text, card in (("I have a trip to Kashmir 4 days after today", True), ("நாலு நாள் கழிச்சு காஷ்மீர் ட்ரிப் இருக்கு", True),
+                       ("Who is free in 4 days", False), ("I have a trip in 4 days, what should I pack", False)):
+        stub.plans = [{"want": "CALENDAR"}]  # what the real model says when the family is large
+        assert bool((await a.post("/april/ask", {"text": text}))["proposal"]) == card, text
+    stub.plans = [{"want": "REMIND", "text": "Trip", "when": f"{datetime.now(due.tzinfo) + timedelta(days=5):%Y-%m-%d} 16:00"}]
+    await a.post("/april/ask", {"text": "Remind me of the trip in 5 days"})
     sid = (await a.get("/april/sessions"))[0]["id"]
     stub.plans = [{"want": "REMIND", "corrects": True}]
     r = await a.post("/april/ask", {"text": "make it 8 in the evening", "session_id": sid})

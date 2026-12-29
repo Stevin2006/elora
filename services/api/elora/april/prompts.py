@@ -145,7 +145,8 @@ interest is 1 to 5: how much {name} would enjoy asking about it.
 text is one short sentence of at most 16 words in {language}, spoken to {name}. For WAITING say what {name} should do and by when. For \
 SERIOUS say kindly how things are. For HAPPY and SMALL say only what it is about and what to ask, and keep back the best part: \
 the result, the funny detail, the numbers. Never say that something is kept back. Don't exaggerate and invent nothing.
-Finish with one line: RING | one friendly sentence in {language} saying whom {name} could ring first and what to ask.
+Finish with one line: RING | one friendly sentence in {language} saying whom {name} could ring first and what to ask. \
+Pick a post judged HAPPY, not somebody who asked to be left alone.
 Example, for other posts and in English:
 1. Bala (cousin): Passed my driving test on the fifth try! The examiner cried.
 2. Mala (aunt): Who is coming on Sunday? I need to order food by Thursday.

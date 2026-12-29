@@ -80,7 +80,7 @@ _DAY, _WEEK = r"days?|naal\w*|நா(?:ள்|ளை|ளு)[\w\u0b80-\u0bff]*|�
 _AWAY = re.compile(
     rf"\b(?:in|after)\s+(?:a\s+(?=couple))?{_NUM}(?:({_DAY})|({_WEEK}))(?!\w)|"
     rf"{_NUM}(?:({_DAY})|({_WEEK}))\s*(?:after\s+(?:today|now)|from\s+(?:today|now)|later|kazhi\w*|kali[ck]\w*|baad|"
-    r"கழி\w*|அப்புறம்|பிறகு|കഴിഞ്\w*|ശേഷം|के\s+बाद|बाद)", re.I)
+    r"கழி[\w\u0b80-\u0bff]*|அப்புறம்|பிறகு|കഴിഞ്[\w\u0d00-\u0d7f]*|ശേഷം|के\s+बाद|बाद)", re.I)
 _SPAN = re.compile(rf"{_NUM}(?:{_DAY}|{_WEEK})", re.I)
 _BEFORE = re.compile(r"\b(before|earlier|prior|munna\w*|munbu|pehle|mump\w*)\b|முன்|മുമ്പ|മുൻപ|पहले", re.I)
 _AFTER_NEXT = re.compile(r"\bday after tomorrow\b|\bnaal[ai]n?nai?kku\b|\bparso|நாளான்னை|நாளன்னை|நாளை மறு|മറ്റന്നാ|परसों", re.I)
@@ -104,6 +104,16 @@ def relative_day(text: str, today: date) -> date | None:
     if _AFTER_NEXT.search(text):
         return today + timedelta(days=2)
     return today + timedelta(days=1) if _TOMORROW.search(text) else None
+
+
+def undated(text: str) -> str:
+    """A plan as told, without its day and "I have a": "I have a trip to Kashmir in 4 days" is "Trip to Kashmir"."""
+    s = re.sub(r"\b(?:on\s+)?(?:next\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b", " ", _AWAY.sub(" ", text), flags=re.I)
+    for pat in (_AFTER_NEXT, _TOMORROW, _SAID, re.compile(r"\bat\s+\d{1,2}(?::\d\d)?\s*(?:[ap]m\b)?", re.I),
+                re.compile(r"^\W*(?:i|we)(?:\s+have|['’]ve)(?:\s+got)?\s+(?:an?\s+|the\s+)?", re.I)):
+        s = pat.sub(" ", s)
+    s = re.sub(r"\s+(?:on|at|in)?\s*$", "", " ".join(s.split())).strip(" ,.")
+    return s[0].upper() + s[1:] if len(s) > 2 else " ".join(text.split())
 
 
 # Monday first. Written as people say them; Tamil also typed in English letters.
